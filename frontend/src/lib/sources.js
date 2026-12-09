@@ -17,6 +17,19 @@ export function sourceName(s) {
   return s.tool === "instaloader" ? `@${s.target}` : s.target.replace(/^https:\/\//, "");
 }
 
+// A source as an account handle, the same for every tool (a job's name,
+// #267): Instagram's profile name, else its link's last part ("@" dropped),
+// "r/<name>" for a subreddit; null when the link has no path.
+export function sourceHandle(s) {
+  if (s.tool === "instaloader") return `@${s.target}`;
+  let parts;
+  try { parts = new URL(s.url || s.target).pathname.split("/").filter(Boolean); } catch { return null; }
+  const last = parts.at(-1);
+  if (!last) return null;
+  if (parts.at(-2) === "r") return `r/${last}`;
+  return `@${decodeURIComponent(last).replace(/^@/, "")}`;
+}
+
 // A source's Download option (#218, docs/API.md "Profile only"): [value, label, what it does].
 export const DOWNLOADS = [
   ["platform", "Follow platform", ""],
