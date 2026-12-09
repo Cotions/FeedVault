@@ -1676,10 +1676,13 @@ def list_links():
         return jsonify({"ok": False, "error": f"sort must be one of {', '.join(links.SORTS)}"}), 400
     cfg = config.load()
     # person: an id, "none" (the links of no one) or "any" (those of someone, whoever).
-    out = links.listing(db.connect(), person=None if v in ("none", "any") else _person_arg(), no_person=v == "none",
+    conn = db.connect()
+    out = links.listing(conn, person=None if v in ("none", "any") else _person_arg(), no_person=v == "none",
                         any_person=v == "any", kind_=kind, site_=request.args.get("site") or None, q=q or None,
                         q_sites=linklabels.matching(cfg, q) if q else (), download=download, sort=sort)
     _labelled(out["links"], cfg)
+    # A link of no one: the person its address names, if one does (the page's one-click Assign).
+    links.suggest(out["links"], people.people(conn))
     return jsonify(out)
 
 

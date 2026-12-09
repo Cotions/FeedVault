@@ -209,7 +209,7 @@ def test_duplicate_url_is_a_409_with_the_existing_id(client):
     first = add(client, "https://linktr.ee/alice")["link"]["id"]
     r = add(client, "HTTPS://LINKTR.EE/alice", 409)
     assert r == {"ok": False, "error": "that link is saved already", "id": first,
-                 "link": get(client, "/api/links")["links"][0]}
+                 "link": {k: v for k, v in get(client, "/api/links")["links"][0].items() if k != "suggested"}}
     assert r["link"]["id"] == first and r["link"]["people"] == []
     other = add(client, "https://linktr.ee/bob")["link"]["id"]
     assert post(client, f"/api/links/{other}", {"url": "https://linktr.ee/alice"}, 409)["id"] == first
@@ -1423,3 +1423,77 @@ def test_changes_mark_links_for_export(client, monkeypatch):
     post(client, f"/api/people/{alice}", {"name": "Alice B"})          # exported by person name
     delete(client, f"/api/links/{lid}")
     assert seen.count("links") >= 5
+
+
+# ---------------------------------------------------------------------------
+# Suggested person (#261)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("url, parts", [
+    ("https://linktr.ee/juniper.makes", ["juniper.makes"]),
+    ("https://www.patreon.com/@junipervale/posts", ["junipervale"]),
+    ("https://juniper.substack.com/p/hello", ["juniper", "hello"]),
+    ("https://www.youtube.com/c/SomeOne/videos", ["SomeOne"]),
+    ("https://example.org", []),
+    ("https://a.example/one/two/three", ["one", "two"]),
+])
+def test_handles_in(url, parts):
+    assert links.handles_in(url) == parts
+
+
+def _p(pid, name, handles=(), aliases=(), ids=()):
+    accounts = [{"platform": "instagram", "id": i, "handle": None, "handles": [], "aliases": []} for i in ids]
+    if handles:
+        accounts.append({"platform": "instagram", "id": "1", "handle": handles[0],
+                         "handles": [{"handle": h} for h in handles], "aliases": []})
+    return {"id": pid, "name": name, "aliases": list(aliases), "accounts": accounts}
+
+
+def _suggested(url, persons):
+    item = {"url": url, "people": []}
+    links.suggest([item], persons)
+    return item["suggested"]
+
+
+def test_suggest_matches_handles_old_handles_aliases_and_names():
+    juniper = _p(1, "Juniper Vale", handles=["juniper.makes", "juniper_old"], aliases=["JV Studio"])
+    other = _p(2, "Quiet Kiln", ids=["quietkiln"])
+    persons = [juniper, other]
+    hit = {"id": 1, "name": "Juniper Vale"}
+    assert _suggested("https://linktr.ee/juniper.makes", persons) == {**hit, "match": "@juniper.makes"}
+    assert _suggested("https://ko-fi.com/JUNIPER_OLD", persons) == {**hit, "match": "@juniper_old"}
+    assert _suggested("https://www.patreon.com/junipervale", persons) == {**hit, "match": "Juniper Vale"}
+    assert _suggested("https://jvstudio.example.com/", persons) == {**hit, "match": "JV Studio"}
+    assert _suggested("https://www.etsy.com/shop/quietkiln", persons) == {"id": 2, "name": "Quiet Kiln", "match": "@quietkiln"}
+    assert _suggested("https://example.org/nobody", persons) is None
+
+
+def test_suggest_skips_ambiguous_short_numeric_and_assigned():
+    persons = [_p(1, "Sam", handles=["samx"]), _p(2, "Samx", ids=["12345"]), _p(3, "Ann")]
+    assert _suggested("https://linktr.ee/samx", persons) is None          # two people answer to it
+    assert _suggested("https://x.example/12345", persons) is None         # an id that is a number
+    assert _suggested("https://x.example/an", persons) is None            # too short to tell
+    item = {"url": "https://linktr.ee/ann", "people": [{"id": 9, "name": "Z"}]}
+    links.suggest([item], persons)
+    assert "suggested" not in item
+
+
+def test_listing_suggests_from_an_account_handle_and_counts_the_total(client, env):
+    from fakes import owner, write_post
+    import scanner
+    write_post(env["media"] / "juniper.makes", "J1", 1717243200, owner("juniper.makes", 777, "Juniper"), "image")
+    scanner.scan(env["roots"])
+    acc = next(a for a in get(client, "/api/authors") if a["handle"] == "juniper.makes")
+    pid = post(client, "/api/people", {"name": "Juniper Vale",
+                                       "accounts": [{"platform": acc["platform"], "id": acc["id"]}]})["person"]["id"]
+    add(client, "https://linktr.ee/juniper.makes")
+    add(client, "https://www.patreon.com/someone-else", download=True)
+    add(client, "https://juniper.example/", person=pid)
+    out = get(client, "/api/links?person=none")
+    by_url = {x["url"]: x for x in out["links"]}
+    assert by_url["https://linktr.ee/juniper.makes"]["suggested"] == {"id": pid, "name": "Juniper Vale",
+                                                                     "match": "@juniper.makes"}
+    assert by_url["https://www.patreon.com/someone-else"]["suggested"] is None
+    assert out["total"] == 3
+    assert get(client, "/api/links?download=todo")["total"] == 3
+    assert "suggested" not in get(client, f"/api/links?person={pid}")["links"][0]
