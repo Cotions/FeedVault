@@ -101,17 +101,33 @@ test("Duplicates: copies in folders of one name show their parents", async ({ pa
 
 test("Unmatched: a dismissed copy links to the Dismissed list, not to compare", async ({ page }) => {
   const g = await stressGroup(page);
+  // A row's ⋯ menu (#267): its items, the menu shut again after.
+  const itemsOf = async row => {
+    await row.getByRole("button", { name: /^More for / }).click();
+    const menu = page.getByRole("menu");
+    const items = (await menu.getByRole("menuitem").allTextContents()).map(t => t.trim());
+    return { menu, items };
+  };
   try {
     await openPage(page, { name: "Unmatched", path: "/unmatched" });
     const row = page.locator("tr", { has: page.locator(`td.path[title="${g.copy}"]`) });
-    await expect(row.getByRole("link", { name: "compare in Duplicates" })).toHaveAttribute("href", "/duplicates");
+    // Shown inside its media root, the whole path in the title; the reason
+    // short, without the other file's path.
+    await expect(row.locator("td.path")).not.toHaveText(g.copy);
+    expect(g.copy.endsWith(await row.locator("td.path").innerText())).toBe(true);
+    await expect(row.locator("td.reason")).toHaveText("Duplicate of a post");
+    let { menu, items } = await itemsOf(row);
+    expect(items).toEqual(["Copy path", "Compare in Duplicates"]);
+    await expect(menu.getByRole("menuitem", { name: "Compare in Duplicates" })).toHaveAttribute("href", "/duplicates");
+    await page.keyboard.press("Escape");
 
     const r = await page.request.post("/api/duplicates/dismiss", { headers: H, data: { group: g.id } });
     expect(await r.json()).toEqual({ ok: true });
     await page.reload();
-    await expect(row.getByRole("link", { name: "compare in Duplicates" })).toHaveCount(0);
     await expect(row.locator("td.reason")).toContainText("marked not a duplicate");
-    const link = row.getByRole("link", { name: "restore in Duplicates" });
+    ({ menu, items } = await itemsOf(row));
+    expect(items).toEqual(["Copy path", "Restore in Duplicates"]);
+    const link = menu.getByRole("menuitem", { name: "Restore in Duplicates" });
     await expect(link).toHaveAttribute("href", "/duplicates#dismissed");
 
     await link.click();
@@ -122,7 +138,9 @@ test("Unmatched: a dismissed copy links to the Dismissed list, not to compare", 
     await expect(groupOf(page, g.copy)).toHaveCount(1);
 
     await page.goto("/unmatched");
-    await expect(row.getByRole("link", { name: "compare in Duplicates" })).toHaveAttribute("href", "/duplicates");
+    ({ menu, items } = await itemsOf(row));
+    expect(items).toEqual(["Copy path", "Compare in Duplicates"]);
+    await page.keyboard.press("Escape");
     await idle(page);
   } finally {
     await cleanUp(page, g.id);

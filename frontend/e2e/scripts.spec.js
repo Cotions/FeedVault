@@ -205,11 +205,12 @@ test("Scripts: Cancel… on the log stops a long script (#139)", async ({ page, 
     await expect(page.locator(".toast", { hasText: "cancelled" })).toHaveClass(/toast-info/);
     expect((await getJob(request, job.id)).exit_code).toBe(-15);
 
-    // Jobs' history: no raw signal in the Exit column; the title has it.
+    // Jobs' history: no Exit column (#267); the state chip's title has the code.
     await page.goto("/jobs");
-    const exit = page.locator(".job-table tbody tr", { hasText: `#${job.id}` }).locator('td[data-label="Exit"]');
-    await expect(exit).toHaveText("—");
-    await expect(exit).toHaveAttribute("title", "Cancelled: ended by signal 15 (exit code -15)");
+    const chip = page.locator(".job-table tbody tr", { hasText: `#${job.id}` }).locator(".job-state");
+    await expect(chip).toHaveText("cancelled");
+    await expect(chip).toHaveAttribute("title", "Cancelled: ended by signal 15 (exit code -15)");
+    await expect(page.locator(".job-table thead th", { hasText: /^(Exit|Took)$/ })).toHaveCount(0);
     await idle(page);
   });
 });
@@ -217,7 +218,7 @@ test("Scripts: Cancel… on the log stops a long script (#139)", async ({ page, 
 test("an open Jobs page shows a job started elsewhere within seconds (#139)", async ({ page, request }) => {
   await withTicker(request, async ({ jobs }) => {
     await page.goto("/jobs");
-    await expect(page.getByRole("region", { name: "Running and queued jobs" }).locator(".job-list, .empty")).toBeVisible();
+    await expect(page.locator(".page-head .page-count")).toHaveText(/running/);
     await idle(page, 500);
     // Started from another client: the page hears of it only by polling.
     const r = await (await request.post("/api/scripts/ticker/run", { headers: H, data: {} })).json();

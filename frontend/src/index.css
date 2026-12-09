@@ -2017,6 +2017,8 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
   .unmatched-table th:nth-child(1) { width: 42%; }
   .unmatched-table th:nth-child(3) { width: 100px; }
   .unmatched-table th:nth-child(4) { width: 160px; }
+  .unmatched-table th:nth-child(5) { width: 56px; }
+  .unmatched-table td.cell-actions { text-align: right; }
 }
 /* A phone: each row of a .card-table is a small card, its main cell (the
    creator, path or job) on the first line and the others as label / value
@@ -3335,6 +3337,7 @@ a.btn-primary { color: var(--on-accent); }
 }
 .job-spin { color: var(--blue); }
 .job-title { font-size: var(--fs-md); font-weight: 600; color: var(--text); }
+.job-account .platform-icon { display: inline-block; vertical-align: -2px; margin-right: 3px; }
 .job-params { font-size: var(--fs-sm); font-weight: 500; color: var(--text-dim); }
 .job-argv {
   flex: 1; min-width: 120px;
@@ -3412,6 +3415,12 @@ details.dl-row[open] .settings-more-chev { transform: none; }
 .script-refused { margin: 0; }
 .script-meta { font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .script-path { font-size: var(--fs-sm); overflow-wrap: anywhere; user-select: all; }
+/* Scripts' intro: one line, the folder in a chip with its Copy (#267). */
+.script-dir-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.script-dir-line .script-path { padding: 2px 8px; border: 1px solid var(--border-soft); border-radius: 6px; background: var(--bg-soft); }
+.script-id { display: block; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+/* A template's command, whole: wraps instead of being cut (#267). */
+.script-row .job-argv { white-space: pre-wrap; overflow-wrap: anywhere; text-overflow: clip; }
 .script-content {
   margin: 0; max-height: 360px; overflow: auto;
   padding: 10px 12px;

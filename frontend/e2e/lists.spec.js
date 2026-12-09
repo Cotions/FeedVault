@@ -58,11 +58,11 @@ test.describe("Unmatched, 3,000 files", () => {
     await expect(page.locator(".page-head .page-count")).toHaveText(/^1 of 3,000 files · /);
     await page.getByLabel("Search unmatched files").fill("");
 
-    // Tab walks the rows' links past the first viewport, each one in view.
-    const first = page.locator(".data-table tbody tr", { hasText: path(0) }).getByRole("link");
+    // Tab walks the rows' ⋯ buttons past the first viewport, each one in view.
+    const first = page.locator(".data-table tbody tr", { hasText: path(0) }).getByRole("button", { name: /^More for / });
     await first.focus();
     for (let i = 0; i < 40; i++) await page.keyboard.press("Tab");
-    const at40 = page.locator(".data-table tbody tr", { hasText: path(40) }).getByRole("link");
+    const at40 = page.locator(".data-table tbody tr", { hasText: path(40) }).getByRole("button", { name: /^More for / });
     await expect(at40).toBeFocused();
     await expect(at40).toBeInViewport();
 
@@ -70,7 +70,7 @@ test.describe("Unmatched, 3,000 files", () => {
     await scrollToBottom(page);
     await expect(page.locator("td.path", { hasText: path(N - 1) })).toBeInViewport();
     await expect(at40).toBeFocused();
-    expect(await focused(page)).toBe("compare in Duplicates");
+    expect(await focused(page)).toBe(`More for ${path(40)}`);
     await idle(page);
   });
 });

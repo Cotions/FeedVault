@@ -1,8 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { cancelJob, getJobLog } from "../lib/api";
-import { useJobs, ENDED, SAVE_KINDS, SLIM_KIND, jobDuration, jobExit, shownParams } from "../lib/jobs";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { cancelJob, getJobLog, getSources } from "../lib/api";
+import { useJobs, ENDED, SAVE_KINDS, SLIM_KIND, jobDuration, jobExitTitle, shownParams } from "../lib/jobs";
+import { SYNC_KINDS, sourceHandle } from "../lib/sources";
+import { useApi } from "../lib/useApi";
 import { fmtAgo, fmtFullDate, fmtIn, fmtStamp } from "../lib/fmt";
 import Icon from "../components/Icon";
+import PlatformIcon from "../components/PlatformIcon";
 import ConfirmDialog from "../components/ConfirmDialog";
 import PageHeader from "../components/PageHeader";
 import { useKeepFocus } from "../lib/layout";
@@ -83,17 +86,30 @@ export function JobLog({ jobId }) {
   );
 }
 
-function StateChip({ state }) {
-  return <span className={`chip job-state job-state-${state}`}>{state}</span>;
+/* The state, its exit code in the title once it has ended. */
+function StateChip({ job }) {
+  return (
+    <span className={`chip job-state job-state-${job.state}`} title={jobExitTitle(job) ?? undefined}>{job.state}</span>
+  );
 }
 
+// The page's sources by id: a sync job is named after its account.
+const SourcesById = createContext(null);
+
 function JobTitle({ job }) {
-  // A source sync's label names its profile (its param is only an id); a
-  // save's names its post.
+  // A source sync names its account the same way for every tool, the
+  // platform's icon and @handle (#267); its label is the fallback (a source
+  // since removed). A save's label names its post.
+  const byId = useContext(SourcesById);
+  const source = SYNC_KINDS.has(job.kind) ? byId?.get(String(job.params?.source)) : null;
+  const handle = source && sourceHandle(source);
   const params = job.params?.source || SAVE_KINDS.has(job.kind) ? [] : shownParams(job);
   return (
     <span className="job-title">
-      <span className="dim mono">#{job.id}</span> {job.label}
+      <span className="dim mono">#{job.id}</span>{" "}
+      {handle ? (
+        <span className="job-account" title={job.label}>Sync <PlatformIcon platform={source.platform} size={13} />{handle}</span>
+      ) : job.label}
       {params.length > 0 && <span className="job-params mono"> {params.join(" · ")}</span>}
     </span>
   );
@@ -146,16 +162,19 @@ export function CancelJobDialog({ job, onClose }) {
 
 export default function Jobs() {
   const { list } = useJobs();
+  const sources = useApi(getSources);
+  const byId = useMemo(() => new Map((sources.data?.sources || []).map(s => [String(s.id), s])), [sources.data]);
   const [picked,   setPicked]   = useState(null);   // a job clicked in the history
   const [closed,   setClosed]   = useState(null);   // the log closed by the user, not shown again
   const [confirm,  setConfirm]  = useState(null);   // job to cancel
   const listRef   = useRef(null);
+  const historyRef = useRef(null);
 
   // A job that ends (or is cancelled) takes its row away, with its Cancel…
   // and Show log; Show log and the log's Close go once clicked. Focus that
   // was on one would fall onto <body> (#136): it goes to the list of jobs
-  // instead.
-  const { onFocus, onBlur } = useKeepFocus(listRef);
+  // instead, or to the history once nothing runs (the list's card goes).
+  const { onFocus, onBlur } = useKeepFocus(() => listRef.current || historyRef.current);
 
   const jobs    = list?.jobs || [];
   const running = jobs.filter(j => j.state === "running");
@@ -174,7 +193,7 @@ export default function Jobs() {
   function activeRow(j) {
     return (
       <li key={j.id} className="job-row">
-        <StateChip state={j.state} />
+        <StateChip job={j} />
         {j.state === "running" && <Icon name="refresh" size={13} className="spin job-spin" />}
         <JobTitle job={j} />
         <code className="job-argv" title={j.argv.join(" ")}>{j.argv.join(" ")}</code>
@@ -195,31 +214,26 @@ export default function Jobs() {
   }
 
   return (
+    <SourcesById.Provider value={byId}>
     <div className="jobs-page" onFocus={onFocus} onBlur={onBlur}>
-      <PageHeader title="Jobs" sub={list ? `${list.running} running · ${list.queued} queued` : "…"} />
-      <div className="card" ref={listRef} tabIndex={-1} role="region" aria-label="Running and queued jobs">
-        <p className="page-lede">
-          Downloads and other command-line tools FeedVault runs for you, one at a time per tool.
-          When a download ends, its folder is indexed right away. Check your tools in Settings.
-        </p>
-        {!list ? (
-          <div className="empty">Loading…</div>
-        ) : running.length + queued.length === 0 ? (
-          <div className="empty">Nothing is running.</div>
-        ) : (
+      <PageHeader title="Jobs" sub={!list ? "…" : running.length + queued.length === 0 ? "Nothing running"
+        : `${list.running} running · ${list.queued} queued`} />
+      {/* Idle: no card at all, the header says so (#267). */}
+      {running.length + queued.length > 0 && (
+        <div className="card" ref={listRef} tabIndex={-1} role="region" aria-label="Running and queued jobs">
           <ul className="job-list">
             {running.map(activeRow)}
             {queued.map(activeRow)}
           </ul>
-        )}
-      </div>
+        </div>
+      )}
 
       {shown && (
         <div className="card">
           <div className="job-log-head">
             <div className="card-title">Log</div>
             <JobTitle job={shown} />
-            <StateChip state={shown.state} />
+            <StateChip job={shown} />
             <div className="page-head-spacer" />
             {ENDED.has(shown.state) && shown.message && (
               <span className={`job-message${shown.state === "failed" ? " is-err" : ""}`}>{shown.message}</span>
@@ -232,7 +246,7 @@ export default function Jobs() {
         </div>
       )}
 
-      <div className="card">
+      <div className="card" ref={historyRef} tabIndex={-1} role="region" aria-label="Job history">
         <div className="card-title">History</div>
         {history.length === 0 ? (
           <div className="empty">{list ? "No job has run yet." : "Loading…"}</div>
@@ -244,8 +258,6 @@ export default function Jobs() {
                   <th scope="col" role="columnheader">State</th>
                   <th scope="col" role="columnheader">Job</th>
                   <th scope="col" role="columnheader" className="num">Started</th>
-                  <th scope="col" role="columnheader" className="num">Took</th>
-                  <th scope="col" role="columnheader" className="num">Exit</th>
                   <th scope="col" role="columnheader">Result</th>
                 </tr>
               </thead>
@@ -258,15 +270,16 @@ export default function Jobs() {
                     style={{ animationDelay: `${Math.min(i, 30) * 20}ms` }}
                     onClick={() => pick(j.id)}
                   >
-                    <td role="cell" data-label="State"><StateChip state={j.state} /></td>
+                    <td role="cell" data-label="State"><StateChip job={j} /></td>
                     <td role="cell" className="cell-main" data-label="Job">
                       <button type="button" className="btn-link" onClick={e => { e.stopPropagation(); pick(j.id); }} title="Show its log">
                         <JobTitle job={j} />
                       </button>
                     </td>
-                    <td role="cell" className="num" data-label="Started" title={fmtFullDate(j.started_at ?? j.created_at)}>{fmtStamp(j.started_at ?? j.created_at)}</td>
-                    <td role="cell" className="num" data-label="Took">{jobDuration(j) ?? "—"}</td>
-                    <td role="cell" className="num" data-label="Exit" title={jobExit(j).title}>{jobExit(j).text}</td>
+                    <td role="cell" className="num" data-label="Started"
+                        title={fmtFullDate(j.started_at ?? j.created_at) + (jobDuration(j) ? `, took ${jobDuration(j)}` : "")}>
+                      {fmtStamp(j.started_at ?? j.created_at)}
+                    </td>
                     <td role="cell" className={j.state === "failed" ? "job-message is-err" : "job-message"} data-label="Result">{j.message || "—"}</td>
                   </tr>
                 ))}
@@ -278,5 +291,6 @@ export default function Jobs() {
 
       <CancelJobDialog job={confirm} onClose={() => setConfirm(null)} />
     </div>
+    </SourcesById.Provider>
   );
 }
