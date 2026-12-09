@@ -397,7 +397,7 @@ test("a Twitch clip is never asked about: Save, then View goes to the post FeedV
                             job: { id: 7, state: "done", result: { post: "twitch:1234567890" } } });
   const view = itemOf(page, "View in FeedVault");
   assert.ok(view, JSON.stringify(labels(page)));
-  assert.equal(view.getAttribute("href"), "http://localhost:3380/p/twitchclips/1234567890");
+  assert.equal(view.getAttribute("href"), "http://localhost:3380/p/twitch/1234567890");
   assert.equal(calls(page, "POST", "/api/saved").length, 0);
 });
 
