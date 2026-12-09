@@ -12,16 +12,20 @@ import Icon from "../components/Icon";
 import ConfirmDialog from "../components/ConfirmDialog";
 import DiscardDialog from "../components/DiscardDialog";
 import PageHeader from "../components/PageHeader";
+import ActionMenu from "../components/ActionMenu";
+import TagChips from "../components/TagChips";
 
 // The colours a tag can wear: distinct on the dark surface, readable as text.
 const COLORS = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#14b8a6", "#3b82f6", "#8b5cf6", "#ec4899", "#94a3b8"];
 
-/* Every tag with its post count. Rename in place; renaming to the name of
+/* Every tag as its chip, with its post count, and its Colour, Rename and
+   Delete behind one ⋯ per row. Rename in place; renaming to the name of
    another tag merges the two (asked first). Delete asks first too. A tag
    can wear a colour, shown on its chips everywhere. Tags on no post are
    dimmed; "Delete unused" removes them (asked first, never on its own).
    A name typed and not saved is asked about before another rename starts
-   or the app leaves the page. */
+   or the app leaves the page. With more than 8 tags, a filter and a sort
+   (most posts, the server's order, or by name). */
 export default function Tags() {
   const { refreshKey } = useScan();
   const { data, error, loading, reload } = useApi(getTags, refreshKey);
@@ -29,6 +33,7 @@ export default function Tags() {
   const [coloring, setColoring] = useState(null);   // the tag whose palette is open
   const toast = useToast();
   const [filter,  setFilter]  = useState("");
+  const [sort,    setSort]    = useState("count");  // "count" (the server's order) or "name"
   const [editing, setEditing] = useState(null);     // { name, text }
   const [confirm, setConfirm] = useState(null);     // { type: "merge" | "delete" | "unused", name?, to?, count?, names? }
   const [busy,    setBusy]    = useState(false);
@@ -48,8 +53,9 @@ export default function Tags() {
 
   const tags = useMemo(() => {
     const f = filter.trim().toLowerCase();
-    return (data || []).filter(t => !f || t.name.toLowerCase().includes(f));
-  }, [data, filter]);
+    const list = (data || []).filter(t => !f || t.name.toLowerCase().includes(f));
+    return sort === "name" ? [...list].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })) : list;
+  }, [data, filter, sort]);
 
   async function doRename(from, to) {
     setBusy(true);
@@ -150,6 +156,12 @@ export default function Tags() {
             </button>
           )}
           {total > 8 && (
+            <select className="sort-select" aria-label="Sort tags" value={sort} onChange={e => setSort(e.target.value)}>
+              <option value="count">Most posts</option>
+              <option value="name">Name</option>
+            </select>
+          )}
+          {total > 8 && (
             <input
               type="text"
               className="page-filter"
@@ -194,28 +206,25 @@ export default function Tags() {
                     </button>
                   </form>
                 ) : (
-                  <Link to={tagFeedPath(t.name)} className="tag-row-main" title={`Show the posts tagged ${t.name}`}
-                        style={t.color ? { "--tag": t.color } : undefined}>
-                    <Icon name="tag" size={14} className={t.color ? "tag-row-icon has-color" : "tag-row-icon"} />
-                    <span className="tag-row-name">{t.name}</span>
+                  <Link to={tagFeedPath(t.name)} className="tag-row-main" title={`Show the posts tagged ${t.name}`}>
+                    <TagChips tags={[t.name]} plain />
                     <span className="creator-count">{t.count}</span>
                   </Link>
                 )}
                 {editing?.name !== t.name && (
-                  <span className="tag-row-actions">
-                    <button type="button" className="btn-ghost tag-color-btn" aria-expanded={coloring === t.name}
-                            onClick={() => setColoring(coloring === t.name ? null : t.name)} title="Pick a colour for this tag's chips">
-                      <span className={`tag-swatch${t.color ? "" : " is-none"}`} style={t.color ? { background: t.color } : undefined} />
-                      Colour
-                    </button>
-                    <button type="button" className="btn-ghost" onClick={() => startRename(t.name)}
-                            title="Rename; a name that already exists merges the two">
-                      Rename
-                    </button>
-                    <button type="button" className="btn-ghost" onClick={() => { setDlgError(null); setConfirm({ type: "delete", name: t.name, count: t.count }); }}>
-                      Delete
-                    </button>
-                  </span>
+                  <ActionMenu
+                    className="tag-row-menu"
+                    label={`More for ${t.name}`}
+                    items={[
+                      { label: coloring === t.name ? "Hide colours" : "Colour…", icon: "palette", onSelect: () => setColoring(coloring === t.name ? null : t.name),
+                        title: "Pick a colour for this tag's chips" },
+                      { label: "Rename", icon: "pencil", onSelect: () => startRename(t.name),
+                        title: "Rename; a name that already exists merges the two" },
+                      "separator",
+                      { label: "Delete", icon: "trash", danger: true,
+                        onSelect: () => { setDlgError(null); setConfirm({ type: "delete", name: t.name, count: t.count }); } },
+                    ]}
+                  />
                 )}
                 {coloring === t.name && (
                   <div className="tag-palette" role="group" aria-label={`Colour of ${t.name}`}>
