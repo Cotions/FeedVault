@@ -3467,13 +3467,20 @@ main[tabindex]:focus-visible { outline: none; box-shadow: none; }
 .filter.creators-sort { flex-direction: row; align-items: center; gap: 8px; }
 .filter.creators-sort .sort-select { min-width: 0; height: 30px; }
 .creator-grid + .creators-section { margin-top: 22px; }
-/* The header's search on Creators: Creators, Accounts, Links, one under
-   the other. */
-.creator-search-section + .creator-search-section { margin-top: 22px; }
-.creator-search-section:first-child .creators-section { margin-top: 4px; }
-/* Wider cards than the page's: an account carries its person's chip too. */
-.creator-search .creator-grid { grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr)); }
-.creator-search .person-chip { max-width: 160px; }
+/* The header's search on Creators: the links that match, under the cards. */
+.creator-grid + .creator-search-section { margin-top: 22px; }
+/* A card's post count, said as one ("12 posts"): quiet, not a big green
+   number with no label (#235). */
+.post-count { font-size: var(--fs-sm); font-weight: 700; color: var(--text); text-shadow: none; white-space: nowrap; }
+.post-count-unit { font-weight: 500; color: var(--muted); }
+.person-card.is-portrait .creator-count.post-count { font-size: var(--fs-sm); }
+/* A card's one mark when a source needs a look (#235); the details are in
+   Sources, the mark's title says which. */
+.card-look {
+  display: inline-flex; align-items: center; gap: 4px; align-self: flex-start;
+  font-size: var(--fs-2xs); font-weight: 600; color: #ffd59a; white-space: nowrap;
+}
+.card-look .icon { color: #ffd59a; flex-shrink: 0; }
 .creators-view .links-tab { min-height: 28px; padding: 3px 12px; font-size: var(--fs-sm); }
 
 /* Portraits: a grid of tall cards, as Stash shows performers. The picture
@@ -4230,8 +4237,6 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
 .source-rename .btn-link { min-height: 24px; }
 .source-rename > span { min-width: 0; overflow-wrap: anywhere; }
 .source-rename > .source-rename-actions { display: inline-flex; gap: 10px; flex-shrink: 0; white-space: nowrap; }
-.warn-badge { margin-left: 0; align-self: flex-end; white-space: nowrap; color: #ffd59a; background: rgba(255, 196, 102, 0.12); border-color: rgba(255, 196, 102, 0.4); }
-.warn-badge .icon { color: #ffd59a; }
 .source-suggestion .suggestion-why { gap: 3px; }
 @media (max-width: 760px) {
   .source-row { flex-wrap: wrap; }

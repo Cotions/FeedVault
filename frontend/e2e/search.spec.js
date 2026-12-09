@@ -1,6 +1,6 @@
 // Desktop, 1440x900: the header's search box searches the page it is on
-// (lib/search.js). On Creators it stays there and lists the creators,
-// accounts and links that match, in that order; on a person's page it
+// (lib/search.js). On Creators it stays there, narrows the cards and lists
+// the links that match under them; on a person's page it
 // narrows their accounts, sources and links; elsewhere it opens the Feed.
 import { test, expect, openPage, idle, openLinkMenu } from "./fixtures.js";
 
@@ -28,7 +28,7 @@ async function cleanUp(request, { person, link }) {
   await request.delete(`/api/people/${person.id}`, { headers: H });
 }
 
-test("Creators: the header search stays on the page, creators, accounts and links in that order", async ({ page, request }) => {
+test("Creators: the header search is the page's one search; it narrows the cards, the links that match under them", async ({ page, request }) => {
   const stamp = Date.now();
   const made = await setUp(request, stamp);
   try {
@@ -36,41 +36,36 @@ test("Creators: the header search stays on the page, creators, accounts and link
     const box = page.locator("input.header-search");
     await expect(box).toHaveAttribute("placeholder", "Search creators, accounts, links…");
     await expect(box).toHaveAccessibleName("Search creators, accounts and links");
+    // One search box on the page (#235): no filter box of its own.
+    await expect(page.locator(".page-head input")).toHaveCount(0);
 
     // "/" jumps to it, as on every page.
     await page.keyboard.press("/");
     await expect(box).toBeFocused();
     await page.keyboard.type(made.account.handle);
     await expect(page).toHaveURL(`/creators?q=${encodeURIComponent(made.account.handle)}`);
-    const results = page.locator(".creator-search");
-    await expect(results).toBeVisible();
-    const heads = results.locator(".creator-search-section > h3");
-    await expect(heads).toHaveCount(3);
-    await expect(heads.nth(0)).toHaveText(/^Creators/);
-    await expect(heads.nth(1)).toHaveText(/^Accounts/);
-    await expect(heads.nth(2)).toHaveText(/^Links/);
-    const section = name => results.getByRole("region", { name, exact: true });
-    await expect(section("Creators").getByRole("link", { name: new RegExp(`Search ${made.account.handle} ${stamp}`) })).toBeVisible();
-    await expect(section("Accounts").getByRole("link", { name: new RegExp(`@${made.account.handle}`) }).first()).toBeVisible();
-    // The link opens its site; its person is one click away.
-    const row = section("Links").locator(".link-row", { has: page.locator(`a[href="${made.link.url}"]`) });
+    // The cards it matches, as cards (their ⋯ menus and Select with them).
+    const personCard = page.locator(".person-card", { hasText: made.person.name });
+    const accountCard = page.locator(".creator-card:not(.person-card)", { has: page.getByRole("button", { name: `More for @${made.account.handle}`, exact: true }) });
+    await expect(personCard).toHaveCount(1);
+    await expect(accountCard).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Select", exact: true })).toBeVisible();
+    // The links that match, under them: the link opens its site; its person is one click away.
+    const links = page.getByRole("region", { name: "Links", exact: true });
+    const row = links.locator(".link-row", { has: page.locator(`a[href="${made.link.url}"]`) });
     await expect(row.locator("a.link-row-title")).toHaveAttribute("href", made.link.url);
     await expect(row.locator("a.link-person")).toHaveAttribute("href", `/people/${made.person.id}`);
-    // Read only: its Copy, and no menu (no other browser to open it in here).
-    await expect(row.getByRole("button")).toHaveCount(1);
-    await expect(row.getByRole("button", { name: /^Copy the address of / })).toBeVisible();
-    // Not the page's own parts while it searches.
+    // Not the Sources fold while it searches.
     await expect(page.getByRole("region", { name: "Sources" })).toBeHidden();
-    await expect(page.locator(".creator-filters")).toHaveCount(0);
 
     // A reload keeps it; one word only the person and link have narrows it.
     await page.reload();
     await expect(box).toHaveValue(made.account.handle);
     await box.fill(`${made.account.handle} ${stamp}`);
     await expect(page).toHaveURL(`/creators?${new URLSearchParams({ q: `${made.account.handle} ${stamp}` })}`);
-    await expect(heads).toHaveCount(2);
-    await expect(heads.nth(0)).toHaveText(/^Creators/);
-    await expect(heads.nth(1)).toHaveText(/^Links/);
+    await expect(accountCard).toHaveCount(0);
+    await expect(personCard).toHaveCount(1);
+    await expect(row).toBeVisible();
 
     // Nothing at all: one line says so.
     await box.fill(`zz-nothing-${stamp}`);
@@ -78,19 +73,19 @@ test("Creators: the header search stays on the page, creators, accounts and link
 
     // A creator clicked through, then Back: the search is there again.
     await box.fill(`${made.account.handle} ${stamp}`);
-    await section("Creators").getByRole("link").first().click();
+    await personCard.locator("a.creator-main").click();
     await expect(page).toHaveURL(`/people/${made.person.id}`);
     await expect(box).toHaveValue("");
     await page.goBack();
     await expect(box).toHaveValue(`${made.account.handle} ${stamp}`);
-    await expect(heads).toHaveCount(2);
+    await expect(personCard).toHaveCount(1);
 
     // Esc drops the search: the page as it was.
     await box.focus();
     await page.keyboard.press("Escape");
     await expect(box).toHaveValue("");
     await expect(page).toHaveURL("/creators");
-    await expect(results).toHaveCount(0);
+    await expect(links).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Sources" })).toBeVisible();
     await idle(page);
   } finally {
