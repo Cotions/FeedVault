@@ -260,11 +260,11 @@ def test_tiktok_video_saved_without_its_cookies(env, client, fake):
     for tool, params in (("yt-dlp", {"platform": "tiktok", "id": "7100000000000000099", "handle": "someone"}),
                          ("gallery-dl", {"platform": "twitter", "id": "1800000000000000099"})):
         set_config(**{tool: {"pause": 0, "session": {"mode": "cookies", "browser": "firefox", "profile": "test"}}})
-        args = save_tools._build(params, params["platform"])["args"]
+        args = save_tools._build(params, tool)["args"]
         assert args[-4:-2] == ["--cookies-from-browser", "firefox:" + firefox["test"]]
     os.rmdir(firefox["test"])
     with pytest.raises(jobs.BadRequest, match='the firefox profile "test" was not found'):
-        save_tools._build(params, "twitter")
+        save_tools._build(params, "gallery-dl")
     folder = os.path.join(env["roots"][0], "tiktok", "someone")
     base = f"6800000000000000009-20240602-{TT_ID}"
     assert sorted(os.listdir(folder)) == [f"{base}.image", f"{base}.info.json", f"{base}.mp4"]

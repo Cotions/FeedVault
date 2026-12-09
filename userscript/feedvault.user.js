@@ -1,13 +1,36 @@
 // ==UserScript==
 // @name         FeedVault
 // @namespace    https://github.com/Cotions/feedvault
-// @version      0.7.2
-// @description  Marks Instagram, X and TikTok posts you already have in FeedVault, saves the ones you don't, and keeps link-in-bio pages' links in its Links
+// @version      0.8.0
+// @description  Marks posts you already have in FeedVault (Instagram, X, TikTok, Reddit, Bluesky, Pixiv, Tumblr, Pinterest, DeviantArt, Imgur, Twitch clips, Bilibili, YouTube Shorts and more), saves the ones you don't, and keeps link-in-bio pages' links in its Links
 // @author       Cotions
 // @match        https://www.instagram.com/*
 // @match        https://x.com/*
 // @match        https://twitter.com/*
 // @match        https://www.tiktok.com/*
+// @match        https://www.reddit.com/*
+// @match        https://old.reddit.com/*
+// @match        https://new.reddit.com/*
+// @match        https://sh.reddit.com/*
+// @match        https://bsky.app/*
+// @match        https://www.pixiv.net/*
+// @match        https://www.tumblr.com/*
+// @match        https://www.pinterest.com/*
+// @match        https://www.pinterest.co.uk/*
+// @match        https://www.pinterest.de/*
+// @match        https://www.pinterest.fr/*
+// @match        https://www.pinterest.ca/*
+// @match        https://www.pinterest.com.au/*
+// @match        https://www.deviantart.com/*
+// @match        https://imgur.com/*
+// @match        https://www.twitch.tv/*
+// @match        https://clips.twitch.tv/*
+// @match        https://www.bilibili.com/*
+// @match        https://m.bilibili.com/*
+// @match        https://space.bilibili.com/*
+// @match        https://www.youtube.com/*
+// @match        https://m.youtube.com/*
+// @match        https://www.redgifs.com/*
 // @match        https://linktr.ee/*
 // @match        https://beacons.ai/*
 // @match        https://lnk.bio/*
@@ -53,8 +76,16 @@ const SETTINGS_ERRORS = new Set(["missing", "login_required"]);   // fixed in Se
 // badge, no error.
 // ---------------------------------------------------------------------------
 
-// An X or TikTok post id: digits, as POST /api/save accepts them.
+// A numeric post id (X, TikTok, Pixiv, Tumblr, Pinterest, DeviantArt):
+// digits, as POST /api/save accepts them.
 const DIGITS = "[1-9][0-9]{0,19}";
+// A title in a post's link, which FeedVault drops.
+const SLUG = "[A-Za-z0-9_%.~-]{0,300}";
+// A Bluesky handle (a domain name) or did:plc.
+const BSKY_HANDLE = "did:plc:[a-z2-7]{24}|[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?";
+// Tumblr's own pages at www.tumblr.com/<name>, never a blog.
+const TUMBLR_PAGES = ["blog", "tagged", "search", "explore", "dashboard", "settings", "inbox", "likes", "following",
+  "new", "communities", "login", "register", "about", "policy", "docs", "safe-mode", "post", "help"];
 
 const SITES = {
   instagram: {
@@ -109,6 +140,179 @@ const SITES = {
     resolveQuery: (name) => ({ url: `https://www.tiktok.com/@${name}` }),
     addBody: (name) => ({ target: `https://www.tiktok.com/@${name}` }),
   },
+  // The sites below send POST /api/save the post's link, as FeedVault
+  // builds the tool's link from it (backend/save_tools.py PLATFORMS);
+  // ``platform`` is the name its posts are indexed under. ``tiles`` null:
+  // no badge or Save on links, ``blind``: the page's id is not the one
+  // FeedVault indexes (it is only known once saved), so it is not asked
+  // about beforehand.
+  reddit: {
+    hosts: ["www.reddit.com", "old.reddit.com", "new.reddit.com", "sh.reddit.com"],
+    platform: "reddit",
+    tiles: 'a[href*="/comments/"]',
+    tileRe: /^\/(?:(?:r|u|user)\/[A-Za-z0-9_-]{1,21}\/)?comments\/([a-z0-9]{1,12})(?:\/|$)/,
+    postRe: new RegExp(`^/(?:(?:r|u|user)/[A-Za-z0-9_-]{1,21}/)?comments/([a-z0-9]{1,12})(?:/${SLUG})?/?$`),
+    saveBody: (m) => ({ url: `https://www.reddit.com/comments/${m[1]}` }),
+    profileRe: /^\/(?:u|user)\/([A-Za-z0-9_-]{3,20})(?:\/(?:submitted|posts|overview))?\/?$/,
+    notProfiles: new Set(),
+    resolveQuery: (name) => ({ url: `https://www.reddit.com/user/${name}` }),
+    addBody: (name) => ({ target: `https://www.reddit.com/user/${name}` }),
+  },
+  bluesky: {
+    hosts: ["bsky.app"],
+    platform: "bluesky",
+    tiles: 'a[href*="/post/"]',
+    tileRe: /^\/profile\/[^/]+\/post\/([a-z2-7]{13})(?:\/|$)/,
+    postRe: new RegExp(`^/profile/(${BSKY_HANDLE})/post/([a-z2-7]{13})/?$`),
+    saveBody: (m) => ({ url: `https://bsky.app/profile/${m[1]}/post/${m[2]}` }),
+    postId: (m) => m[2],
+    profileRe: new RegExp(`^/profile/(${BSKY_HANDLE})(?:/(?:media|posts|replies|likes))?/?$`),
+    notProfiles: new Set(),
+    resolveQuery: (name) => ({ url: `https://bsky.app/profile/${name}` }),
+    addBody: (name) => ({ target: `https://bsky.app/profile/${name}` }),
+  },
+  pixiv: {
+    hosts: ["www.pixiv.net"],
+    platform: "pixiv",
+    tiles: 'a[href*="/artworks/"]',
+    tileRe: new RegExp(`^/(?:[a-z]{2}/)?artworks/(${DIGITS})(?:/|$)`),
+    postRe: new RegExp(`^/(?:[a-z]{2}/)?artworks/(${DIGITS})/?$`),
+    saveBody: (m) => ({ url: `https://www.pixiv.net/artworks/${m[1]}` }),
+    profileRe: /^\/(?:[a-z]{2}\/)?users\/([0-9]{1,12})(?:\/(?:artworks|illustrations|manga))?\/?$/,
+    notProfiles: new Set(),
+    resolveQuery: (name) => ({ url: `https://www.pixiv.net/users/${name}` }),
+    addBody: (name) => ({ target: `https://www.pixiv.net/users/${name}` }),
+  },
+  tumblr: {
+    hosts: ["www.tumblr.com"],
+    platform: "tumblr",
+    tiles: 'a[href^="/"], a[href^="https://www.tumblr.com/"]',
+    tileRe: new RegExp(`^/(?!(?:${TUMBLR_PAGES.join("|")})/)[a-z0-9][a-z0-9-]{0,31}/(${DIGITS})(?:/|$)`),
+    postRe: new RegExp(`^/(?!(?:${TUMBLR_PAGES.join("|")})/)([a-z0-9][a-z0-9-]{0,31})/(${DIGITS})(?:/${SLUG})?/?$`),
+    saveBody: (m) => ({ url: `https://www.tumblr.com/${m[1]}/${m[2]}` }),
+    postId: (m) => m[2],
+    profileRe: /^\/([a-z0-9][a-z0-9-]{0,31})\/?$/,
+    notProfiles: new Set(TUMBLR_PAGES),
+    resolveQuery: (name) => ({ url: `https://www.tumblr.com/${name}` }),
+    addBody: (name) => ({ target: `https://www.tumblr.com/${name}` }),
+  },
+  pinterest: {
+    hosts: ["www.pinterest.com", "www.pinterest.co.uk", "www.pinterest.de", "www.pinterest.fr", "www.pinterest.ca",
+      "www.pinterest.com.au"],
+    platform: "pinterest",
+    tiles: 'a[href*="/pin/"]',
+    tileRe: new RegExp(`^/pin/(?:[A-Za-z0-9-]{1,200}--)?(${DIGITS})(?:/|$)`),
+    postRe: new RegExp(`^/pin/(?:[A-Za-z0-9-]{1,200}--)?(${DIGITS})/?$`),
+    saveBody: (m) => ({ url: `https://www.pinterest.com/pin/${m[1]}/` }),
+    profileRe: /^\/([A-Za-z0-9_]{3,30})(?:\/(?:_created|_saved))?\/?$/,
+    notProfiles: new Set(["pin", "search", "ideas", "today", "settings", "business", "login", "explore", "about",
+      "news_hub", "categories", "videos", "topics", "homefeed", "notifications", "resource", "_"]),
+    resolveQuery: (name) => ({ url: `https://www.pinterest.com/${name}/` }),
+    addBody: (name) => ({ target: `https://www.pinterest.com/${name}/` }),
+  },
+  deviantart: {
+    hosts: ["www.deviantart.com"],
+    platform: "deviantart",
+    tiles: 'a[href*="/art/"]',
+    tileRe: new RegExp(`^/[A-Za-z0-9-]{1,32}/art/(?:${SLUG}-)?(${DIGITS})(?:/|$)`),
+    postRe: new RegExp(`^/([A-Za-z0-9-]{1,32})/art/(?:${SLUG}-)?(${DIGITS})/?$`),
+    saveBody: (m) => ({ url: `https://www.deviantart.com/${m[1]}/art/${m[2]}` }),
+    postId: (m) => m[2],
+    profileRe: /^\/([A-Za-z0-9-]{1,32})(?:\/gallery(?:\/all)?)?\/?$/,
+    notProfiles: new Set(["home", "watch", "notifications", "search", "daily-deviations", "popular", "topic", "tag",
+      "settings", "users", "about", "core-membership", "shop", "groups", "deviation", "view", "join", "team",
+      "account", "_"]),
+    resolveQuery: (name) => ({ url: `https://www.deviantart.com/${name}` }),
+    addBody: (name) => ({ target: `https://www.deviantart.com/${name}` }),
+  },
+  imgur: {
+    // An album's files are posts of their own in FeedVault: no badge on links.
+    hosts: ["imgur.com"],
+    platform: "imgur",
+    tiles: null,
+    tileRe: /^\/(?:(?:a|gallery)\/(?:[A-Za-z0-9_%.~-]{0,300}-)?)?([A-Za-z0-9]{7}|[A-Za-z0-9]{5})(?:\/|$)/,
+    postRe: /^\/(?:(a|gallery)\/(?:[A-Za-z0-9_%.~-]{0,300}-)?)?([A-Za-z0-9]{7}|[A-Za-z0-9]{5})\/?$/,
+    saveBody: (m) => ({ url: `https://imgur.com/${m[1] ? `${m[1]}/` : ""}${m[2]}` }),
+    postId: (m) => m[2],
+    blind: (m) => Boolean(m[1]),
+    notPosts: new Set(["privacy", "explore", "emerald", "account", "removal", "upgrade", "contact", "signin",
+      "upload", "search", "random", "rules", "about", "apps"]),
+    profileRe: /^\/user\/([A-Za-z0-9_-]{1,63})(?:\/(?:posts|favorites|comments))?\/?$/,
+    notProfiles: new Set(),
+    resolveQuery: (name) => ({ url: `https://imgur.com/user/${name}` }),
+    addBody: (name) => ({ target: `https://imgur.com/user/${name}` }),
+  },
+  twitch: {
+    hosts: ["www.twitch.tv"],
+    platform: "twitch",
+    tiles: null,
+    tileRe: /^\/[A-Za-z0-9_]{1,25}\/clip\/([A-Za-z0-9][A-Za-z0-9_-]{0,99})(?:\/|$)/,
+    postRe: /^\/[A-Za-z0-9_]{1,25}\/clip\/([A-Za-z0-9][A-Za-z0-9_-]{0,99})\/?$/,
+    saveBody: (m) => ({ url: `https://clips.twitch.tv/${m[1]}` }),
+    blind: () => true,
+    profileRe: /^\/([A-Za-z0-9_]{3,25})(?:\/(?:videos|clips|about|schedule))?\/?$/,
+    notProfiles: new Set(["directory", "search", "settings", "subscriptions", "inventory", "wallet", "drops",
+      "downloads", "jobs", "p", "turbo", "prime", "store", "login", "signup", "videos", "moderator", "popout",
+      "friends", "messages", "following", "embed"]),
+    resolveQuery: (name) => ({ url: `https://www.twitch.tv/${name}` }),
+    addBody: (name) => ({ target: `https://www.twitch.tv/${name}` }),
+  },
+  twitchclips: {
+    hosts: ["clips.twitch.tv"],
+    platform: "twitch",
+    tiles: null,
+    tileRe: /^\/(?!embed\/?$)([A-Za-z0-9][A-Za-z0-9_-]{0,99})(?:\/|$)/,
+    postRe: /^\/(?!embed\/?$)([A-Za-z0-9][A-Za-z0-9_-]{0,99})\/?$/,
+    saveBody: (m) => ({ url: `https://clips.twitch.tv/${m[1]}` }),
+    blind: () => true,
+    profileRe: null,
+  },
+  bilibili: {
+    hosts: ["www.bilibili.com", "m.bilibili.com"],
+    platform: "bilibili",
+    tiles: 'a[href*="/video/BV"]',
+    tileRe: /^\/video\/(BV[0-9A-Za-z]{10})(?:\/|$)/,
+    postRe: /^\/video\/(BV[0-9A-Za-z]{10})\/?$/,
+    saveBody: (m) => ({ url: `https://www.bilibili.com/video/${m[1]}` }),
+    profileRe: null,
+  },
+  bilibilispace: {
+    // A Bilibili profile: space.bilibili.com/<number>.
+    hosts: ["space.bilibili.com"],
+    platform: "bilibili",
+    tiles: 'a[href*="/video/BV"]',
+    tileRe: /^\/video\/(BV[0-9A-Za-z]{10})(?:\/|$)/,
+    postRe: null,
+    profileRe: /^\/([0-9]{1,16})(?:\/(?:video|upload\/video))?\/?$/,
+    notProfiles: new Set(),
+    resolveQuery: (name) => ({ url: `https://space.bilibili.com/${name}` }),
+    addBody: (name) => ({ target: `https://space.bilibili.com/${name}` }),
+  },
+  youtube: {
+    // Shorts only: a video's page is not saved from here.
+    hosts: ["www.youtube.com", "m.youtube.com"],
+    platform: "youtube",
+    tiles: 'a[href*="/shorts/"]',
+    tileRe: /^\/shorts\/([A-Za-z0-9_-]{11})(?:\/|$)/,
+    postRe: /^\/shorts\/([A-Za-z0-9_-]{11})\/?$/,
+    saveBody: (m) => ({ url: `https://www.youtube.com/shorts/${m[1]}` }),
+    profileRe: /^\/@([A-Za-z0-9._-]{3,30})(?:\/(?:shorts|videos|featured|streams))?\/?$/,
+    notProfiles: new Set(),
+    resolveQuery: (name) => ({ url: `https://www.youtube.com/@${name}` }),
+    addBody: (name) => ({ target: `https://www.youtube.com/@${name}` }),
+  },
+  redgifs: {
+    hosts: ["www.redgifs.com"],
+    platform: "redgifs",
+    tiles: 'a[href*="/watch/"]',
+    tileRe: /^\/watch\/([a-z]{3,80})(?:\/|$)/,
+    postRe: /^\/watch\/([a-z]{3,80})\/?$/,
+    saveBody: (m) => ({ url: `https://www.redgifs.com/watch/${m[1]}` }),
+    profileRe: /^\/users\/([A-Za-z0-9_.-]{1,60})\/?$/,
+    notProfiles: new Set(),
+    resolveQuery: (name) => ({ url: `https://www.redgifs.com/users/${name}` }),
+    addBody: (name) => ({ target: `https://www.redgifs.com/users/${name}` }),
+  },
 };
 
 const SITE = Object.values(SITES).find((s) => s.hosts.includes(location.hostname)) || null;
@@ -148,9 +352,12 @@ function postOf(href, re = SITE.tileRe) {
 
 // The post a path is, with what POST /api/save is sent for it, or null.
 function postAt(path) {
-  const m = path.match(SITE.postRe);
+  const m = SITE.postRe ? path.match(SITE.postRe) : null;
   if (!m) return null;
-  return { id: `${SITE.platform}:${SITE.postId ? SITE.postId(m) : m[1]}`, body: SITE.saveBody(m) };
+  const code = SITE.postId ? SITE.postId(m) : m[1];
+  if (SITE.notPosts?.has(code.toLowerCase())) return null;
+  const post = { id: `${SITE.platform}:${code}`, body: SITE.saveBody(m) };
+  return SITE.blind?.(m) ? { ...post, blind: true } : post;
 }
 
 // The post the open page is.
@@ -413,6 +620,7 @@ function frameOf(a, img) {
 // saved one gets the badge, one known not saved its own Save, both in the
 // tile's own frame.
 function paintTiles() {
+  if (!SITE.tiles) return;
   for (const a of document.querySelectorAll(SITE.tiles)) {
     if (a.closest(".fv-bubble, .fv-toast")) continue;   // our own links to FeedVault
     const id = postOf(a.getAttribute("href"));
@@ -555,7 +763,7 @@ async function startSave(id, post = savePost()) {
   const b = r.body || {};
   if (!b.ok) { setSave(id, { state: "failed", message: b.error || `FeedVault answered ${r.status}` }); return; }
   if (b.have) {
-    cache.set(id, { saved: true, at: Date.now() });
+    cache.set(id, { saved: true, at: Date.now(), post: typeof b.post?.id === "string" ? b.post.id : null });
     saves.delete(id);
     paint();
     return;
@@ -570,7 +778,9 @@ async function startSave(id, post = savePost()) {
 // A Save job's state, as GET /api/jobs/<id> says it.
 function applyJob(id, job) {
   if (job.state === "done" && job.result?.post) {
-    cache.set(id, { saved: true, at: Date.now() });
+    // The post FeedVault has: for a page whose id is not the indexed one
+    // (blind), View in FeedVault goes there.
+    cache.set(id, { saved: true, at: Date.now(), post: typeof job.result.post === "string" ? job.result.post : null });
     saves.delete(id);
     paint();
     return;
@@ -846,9 +1056,10 @@ function paintBubble() {
 // ---------------------------------------------------------------------------
 
 function postPart() {
-  const id = postOf(location.pathname);
   const post = savePost();
-  const fresh = id ? known(id) : null;
+  const id = post?.blind ? post.id : postOf(location.pathname);
+  // A blind page is never asked about: not saved until a save says so.
+  const fresh = !id ? null : post?.blind ? cache.get(id)?.saved ?? false : known(id);
   if (id && fresh === null) pending.add(id);
   // While a stale "not saved" is asked again, keep showing it (no flicker).
   const have = fresh ?? (id ? cache.get(id)?.saved ?? null : null);
@@ -866,7 +1077,7 @@ function postPart() {
     status,
     build: () => {
       const out = [head("This post")];
-      if (st === "have") out.push(linkItem(`${API_BASE}${postPath(id)}`, "View in FeedVault", { state: "done", title: "This post in FeedVault" }));
+      if (st === "have") out.push(linkItem(`${API_BASE}${postPath(cache.get(id)?.post || id)}`, "View in FeedVault", { state: "done", title: "This post in FeedVault" }));
       else if (st === "checking") out.push(item("Save post", null, { state: "busy", why: "Asking FeedVault…" }));
       else if (st === "sending") out.push(item("Sending…", null, { state: "busy" }));
       else if (st === "queued") out.push(item("Queued", null, { state: "busy", title: jobTitle(s) }));
@@ -900,7 +1111,7 @@ function postPart() {
 const profiles = new Map();
 
 function profileName() {
-  const m = location.pathname.match(SITE.profileRe);
+  const m = SITE.profileRe ? location.pathname.match(SITE.profileRe) : null;
   if (!m || SITE.notProfiles.has(m[1].toLowerCase()) || !m[1].replace(/\./g, "")) return null;
   return m[1].toLowerCase();
 }

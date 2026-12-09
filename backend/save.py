@@ -47,7 +47,7 @@ SHORTCODE_RE = re.compile(r"[A-Za-z0-9_-]{5,40}", re.ASCII)
 SAVED = sources.SAVED                          # under the first media root: posts of owners with no folder
 QUEUE_MAX_DEFAULT = 20                         # Save jobs queued or running at once (config save_queue_max)
 QUEUE_MAX_LIMIT = 500
-KINDS = {KIND}                                 # every Save kind (save_tools adds X's and TikTok's)
+KINDS = {KIND}                                 # every Save kind (save_tools adds gallery-dl's and yt-dlp's)
 
 
 def valid_shortcode(value):

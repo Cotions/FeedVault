@@ -240,7 +240,7 @@ A **full post** (`GET /api/posts/<platform>/<post_id>`) adds:
 | POST | `/api/yt-dlp/info-json-cookies` | body `{ "apply": false }` (default: only counts) or `{ "apply": true }`; see [Cookies in info JSONs](#cookies-in-info-jsons) |
 | GET | `/api/browse` | native folder picker (zenity): `{ "path": "/abs" }` or `{ "path": null }` if cancelled; `{ "ok": false, "error": "zenity is not installed", "path": null }` without zenity |
 | POST | `/api/saved` | body `{ "ids": ["instagram:C8x…"] }` (the first 500 are looked up) → `{ "saved": ["instagram:C8x…"] }` (used by the userscript) |
-| POST | `/api/save` | body `{ "platform": "instagram", "shortcode": "…" }` or `{ "url": "<an X or TikTok post's link>" }`: download one post (used by the userscript), see [Save from the browser](#save-from-the-browser-userscript) |
+| POST | `/api/save` | body `{ "platform": "instagram", "shortcode": "…" }` or `{ "url": "<a post's link>" }` (X, TikTok, Reddit, Bluesky, Pixiv, Tumblr, Pinterest, DeviantArt, Imgur, Twitch clips, Bilibili, YouTube Shorts and one more video site): download one post (used by the userscript), see [Save from the browser](#save-from-the-browser-userscript) |
 | POST | `/api/quit` | stops the backend |
 | GET | `/media/<id>` | the media file bytes (Range supported, for video) |
 | GET | `/media/<id>/poster` | poster image for a video, 404 if none |
@@ -3304,8 +3304,14 @@ confirm.
 The userscript puts one small movable bubble on every page it runs on, its
 menu holding what the page offers: **Save post** on a post's page (and a
 Save on each grid tile linking to a post), **Add profile** and **Sync now**
-on a profile page, on Instagram, X (x.com, twitter.com) and TikTok
-(www.tiktok.com). A tile's
+on a profile page, on Instagram, X (x.com, twitter.com), TikTok
+(www.tiktok.com), Reddit (www., old., new. and sh.reddit.com), Bluesky
+(bsky.app), Pixiv (www.pixiv.net), Tumblr (www.tumblr.com), Pinterest
+(www.pinterest.com and its .co.uk, .de, .fr, .ca and .com.au sites),
+DeviantArt (www.deviantart.com), Imgur (imgur.com), Twitch (www.twitch.tv,
+clips.twitch.tv), Bilibili (www. and m.bilibili.com, space.bilibili.com for
+profiles), YouTube (www. and m.youtube.com: Shorts only) and one more video
+site, each host with its own `@match`. A tile's
 Save sends the same body as the post page's, built from the tile link's
 `href` (read again at the click, held to the same whole-path pattern as a
 post page, on the site's own host), and stops the click from opening the
@@ -3322,8 +3328,8 @@ outbound links as rendered, read from its `<a href>`s at the click
 (`http`/`https`, no login part, none on the site's own hosts, each once, at
 most 200), to `POST /api/links/import`; it says what came of it ("4 saved,
 2 already there"). See [Save links from the browser](#save-links-from-the-browser).
-On every page the script runs on (those sites and Instagram, X and
-TikTok, nowhere else), the bubble's **Add this page to Links** and the
+On every page the script runs on (those sites and the sites above,
+nowhere else), the bubble's **Add this page to Links** and the
 userscript manager's menu item **Add this page to FeedVault Links** send the
 page's address and title, to no one, by `POST /api/links`.
 
@@ -3333,8 +3339,9 @@ itself never does, and is given nothing to do it with: no function on
 `unsafeWindow`, no `window.postMessage` handler, nothing read from the
 page's JavaScript objects. The post id comes from `location.pathname` or
 a post link's `href`, the profile name from `location.pathname`, each
-checked against a strict pattern before it is sent; an X or TikTok post's
-link is built again from the name and id it found, not taken from the page. The buttons act on a
+checked against a strict pattern before it is sent; a post's link (every
+site but Instagram) is built again from the name and id it found, not taken
+from the page. The buttons act on a
 real click only (`event.isTrusted`): the page's scripts can call
 `element.click()` or dispatch a click on them, and that does nothing.
 
@@ -3366,7 +3373,7 @@ this machine is a 403 as for any URL. The host stays `localhost`, and
 
 - Instagram: `platform` must be `"instagram"`; `shortcode` must match
   `^[A-Za-z0-9_-]{5,40}$` (ASCII only, the whole string).
-- X and TikTok: `url` alone, a post's link, parsed as below. Any other key,
+- Every other site: `url` alone, a post's link, parsed as below. Any other key,
   value or type is a 400 (with why, for a link). Nothing else is read from
   the request.
 - `existing`: `true` when a Save job for that post was already queued
@@ -3379,12 +3386,21 @@ this machine is a 403 as for any URL. The host stays `localhost`, and
   try again once some are done" }`.
 - `POST /api/jobs` refuses kinds `instaloader-post`, `gallery-dl-post` and
   `yt-dlp-post`: they are only started here, with the checks above.
-- `POST /api/saved` and `have` answer for `twitter:<id>` and `tiktok:<id>`
-  as for `instagram:<shortcode>` (`path` `/p/twitter/<id>`).
+- `POST /api/saved` and `have` answer for `twitter:<id>`, `tiktok:<id>`,
+  `reddit:<id>` and the others (`<platform>:<id>`, the platform and id the
+  post is indexed under) as for `instagram:<shortcode>` (`path`
+  `/p/twitter/<id>`). Where the link does not carry that id (a Twitch clip:
+  yt-dlp indexes it as `twitchclips:<number>`; an Imgur album or gallery
+  post, whose files are posts of their own), `have` is never answered
+  beforehand: the job runs, and its `result.post` names the post saved. The
+  userscript shows no badge on such links, and asks nothing about such a
+  page until it saved it.
 - **Add profile** and **Sync now** use the source endpoints as they are:
   `GET /api/sources/resolve` (`?tool=instaloader&url=<name>` on Instagram,
-  `?url=https://x.com/<name>` or `?url=https://www.tiktok.com/@<name>`
-  elsewhere: the tool, the target, the folder, and the source already
+  `?url=<the profile's link>` elsewhere, for example
+  `https://x.com/<name>`, `https://www.reddit.com/user/<name>`,
+  `https://bsky.app/profile/<handle>`, `https://www.youtube.com/@<name>`:
+  the tool, the target, the folder, and the source already
   there, if any) and `GET /api/sources/<id>` for that source. **Add
   profile** sends `POST /api/sources` with `{ "tool": "instaloader",
   "target": "<name>" }` or `{ "target": "<the profile's link>" }` (the
@@ -3395,25 +3411,42 @@ this machine is a 403 as for any URL. The host stays `localhost`, and
   [Scripts](#scripts)): Sync now says it is synced from the dashboard and
   links to its person, else Creators.
 
-**Post links (X and TikTok).** Parsed strictly, nothing fetched:
+**Post links.** Parsed strictly, nothing fetched (`PLATFORMS` in
+`backend/save_tools.py`). The tool gets a link built again from the checked
+id (and name, where the site's link needs one), after `--`:
 
-| | X | TikTok |
-|---|---|---|
-| Hosts (whole, any case) | `x.com`, `www.x.com`, `mobile.x.com`, `twitter.com`, `www.twitter.com`, `mobile.twitter.com` | `tiktok.com`, `www.tiktok.com`, `m.tiktok.com` |
-| Path | `/<name>/status/<id>`, `/i/web/status/<id>`, `/i/status/<id>`, then optionally `/photo/<1-4>` or `/video/<1-4>`, a trailing `/` | `/@<name>/video/<id>`, a trailing `/` |
-| Name | `[A-Za-z0-9_]{1,15}` (not used) | `[A-Za-z0-9._]{1,24}` |
-| Tool, and the link it gets after `--` | gallery-dl, `https://x.com/i/web/status/<id>` | yt-dlp, `https://www.tiktok.com/@<name>/video/<id>` |
+| Site | Hosts (whole, any case) | Path | Id | Tool, and the link it gets |
+|---|---|---|---|---|
+| X | `x.com`, `www.x.com`, `mobile.x.com`, `twitter.com`, `www.twitter.com`, `mobile.twitter.com` | `/<name>/status/<id>`, `/i/web/status/<id>`, `/i/status/<id>`, then optionally `/photo/<1-4>` or `/video/<1-4>`; the name `[A-Za-z0-9_]{1,15}` (not used) | digits | gallery-dl, `https://x.com/i/web/status/<id>` |
+| TikTok | `tiktok.com`, `www.tiktok.com`, `m.tiktok.com` | `/@<name>/video/<id>`; the name `[A-Za-z0-9._]{1,24}` | digits | yt-dlp, `https://www.tiktok.com/@<name>/video/<id>` |
+| Reddit | `reddit.com`, `www.`, `old.`, `new.`, `np.`, `m.`, `sh.reddit.com`, `redd.it` | `/r/<sub>/comments/<id>[/<title>[/<comment>]]` (or `/u/<name>/…`, or no prefix), `/gallery/<id>`; `redd.it/<id>` | `[a-z0-9]{1,12}` | gallery-dl, `https://www.reddit.com/gallery/<id>` |
+| Bluesky | `bsky.app` | `/profile/<handle>/post/<id>`; the handle a domain name or `did:plc:<24>` | `[a-z2-7]{13}` | gallery-dl, `https://bsky.app/profile/<handle>/post/<id>` |
+| Pixiv | `pixiv.net`, `www.pixiv.net` | `/artworks/<id>`, `/<language>/artworks/<id>` | digits | gallery-dl, `https://www.pixiv.net/artworks/<id>` |
+| Tumblr | `tumblr.com`, `www.tumblr.com`, `<blog>.tumblr.com` | `/<blog>/<id>[/<slug>]`, `/blog/view/<blog>/<id>`; on a blog's host `/post/<id>[/<slug>]`; the blog `[a-z0-9][a-z0-9-]{0,31}`, not one of Tumblr's own pages | digits | gallery-dl, `https://www.tumblr.com/<blog>/<id>` |
+| Pinterest | `pinterest.com`, `www.` or a two-letter subdomain, and `www.pinterest.<country>` (co.uk, de, fr, ca, com.au, …) | `/pin/<id>/`, `/pin/<title>--<id>/` | digits | gallery-dl, `https://www.pinterest.com/pin/<id>/` |
+| DeviantArt | `deviantart.com`, `www.deviantart.com` | `/<name>/art/<title>-<id>`, `/<name>/art/<id>`, `/deviation/<id>`, `/view/<id>` | digits | gallery-dl, `https://www.deviantart.com/<name>/art/<id>` (or `/view/<id>`) |
+| Imgur | `imgur.com`, `www.`, `m.imgur.com`, `i.imgur.com` | `/<id>`, `/a/<id>`, `/gallery/<id>`, `/t/<tag>/<id>` (each optionally `<title>-<id>`); `i.imgur.com/<id>.<jpg, png, gif, gifv, mp4, webp>` | 5 or 7 of `[A-Za-z0-9]` | gallery-dl, `https://imgur.com/<id>`, `https://imgur.com/a/<id>` or `https://imgur.com/gallery/<id>` |
+| Twitch | `clips.twitch.tv`, `twitch.tv`, `www.`, `m.twitch.tv` | `clips.twitch.tv/<clip>`, `/<channel>/clip/<clip>`: clips only | `[A-Za-z0-9][A-Za-z0-9_-]{0,99}` | yt-dlp, `https://clips.twitch.tv/<clip>` |
+| Bilibili | `bilibili.com`, `www.`, `m.bilibili.com` | `/video/<id>` (old `av` links are refused, with a hint) | `BV[0-9A-Za-z]{10}` | yt-dlp, `https://www.bilibili.com/video/<id>` |
+| YouTube | `youtube.com`, `www.`, `m.youtube.com` | `/shorts/<id>`: Shorts only | `[A-Za-z0-9_-]{11}` | yt-dlp, `https://www.youtube.com/shorts/<id>` |
 
-- `<id>`: ASCII digits, no leading zero, at most 20 (`^[1-9][0-9]{0,19}$`).
-- `http` or `https`; no login part, no port but 80 or 443, at most 500
-  characters, ASCII, no spaces or control characters. Query and fragment are
-  dropped.
+One more video site follows the same rules (`/watch/<id>`, lowercase
+letters, gallery-dl); see `PLATFORMS`.
+
+- Digits: ASCII, no leading zero, at most 20 (`^[1-9][0-9]{0,19}$`).
+- A trailing `/` is allowed. `http` or `https`; no login part, no port but
+  80 or 443, at most 500 characters, ASCII, no spaces or control
+  characters. Query and fragment are dropped.
 - Refused: any other host, a host that only ends with one of these
-  (`x.com.evil.com`), and short links (`t.co`, `vm.tiktok.com`,
-  `vt.tiktok.com`: only the site can resolve them, and FeedVault does not
-  fetch them; the error says to open the post and save from there). TikTok
-  photo posts (`/@<name>/photo/<id>`) are refused: yt-dlp downloads videos.
-- X and TikTok always use these tools, whatever the link routing says for
+  (`x.com.evil.com`, `reddit.com.evil.example`), and short links (`t.co`,
+  `vm.tiktok.com`, `vt.tiktok.com`, `pin.it`, `b23.tv`, `youtu.be`,
+  `fav.me`, `tmblr.co`, and Reddit's `/r/<sub>/s/<code>` share links: only
+  the site can resolve them, and FeedVault does not fetch them; the error
+  says to open the post and save from there). TikTok photo posts
+  (`/@<name>/photo/<id>`) are refused: yt-dlp downloads videos. So are a
+  YouTube video that is not a Short and a Twitch video or channel (not a
+  clip), each with why.
+- These sites always use these tools, whatever the link routing says for
   their hosts.
 
 ### How a save runs
@@ -3462,11 +3495,14 @@ instaloader --dirname-pattern <data_directory>/instaloader/saving/<shortcode>
   says "see Settings → Downloaders" for `missing` and `login_required`.
 - The saving folder is emptied before each run and removed after.
 
-### How an X or TikTok save runs
+### How a post link's save runs
 
-Job kinds `gallery-dl-post` and `yt-dlp-post`, params `{ "platform":
-"twitter" | "tiktok", "id": "<digits>", "handle": "<name>" (TikTok only) }`,
-checked again when the job is built; groups `gallery-dl` and `yt-dlp`
+Job kinds `gallery-dl-post` and `yt-dlp-post`, params `{ "platform": "<a
+site above>", "id": "<its id>", "handle": "<name>" (TikTok, Bluesky,
+Tumblr; DeviantArt when the link has one), "kind": "album" | "gallery"
+(Imgur only, when the link is one) }`, checked again when the job is built
+against the site's patterns and its tool (a `gallery-dl-post` for a yt-dlp
+site is refused); groups `gallery-dl` and `yt-dlp`
 (never beside a sync of the same tool), with the tool's pause. Each runs
 as its tool's sync does (the tool's `ignore_config` and cookies settings),
 into a folder of its own in the data directory, with the file names a sync
@@ -3489,13 +3525,18 @@ yt-dlp [--ignore-config] --write-info-json --write-thumbnail --no-playlist
   account, else by the name in its link), else the folder holding most of
   the owner's gallery-dl and yt-dlp posts, else `<first media
   root>/<platform>/<name>` (made: the folder a new source for the profile
-  would download into), else `<first media root>/_saved`. A file already
+  would download into; `twitch` for a clip), else `<first media
+  root>/_saved`. The post is the one the link names (an X retweet's link
+  saves the original, under its own id, which is not taken for it); for a
+  Twitch clip, a DeviantArt deviation, or an Imgur album or gallery post,
+  whose ids in the metadata are not the link's, the saved post with the
+  lowest id (an album's files all move). A file already
   there is never overwritten. Then that folder is indexed, as for an
   Instagram save (a source of it with no account yet takes the owner's).
 - The indexed post's entries go into the download archives as trashing
   would add them (gallery-dl's per file, yt-dlp's `<platform> <id>`
   line): a later sync of the profile skips it (with either tool for X;
-  with yt-dlp for TikTok: a TikTok save is a yt-dlp post, which has no
+  with the tool that saved it for the others: a yt-dlp post has no
   gallery-dl entry). Only a run that exits 0 moves or records anything.
 - `result`: as for an Instagram save, plus `archived` (how many archive
   entries were new). A tweet with no media leaves no post: `generic`,
@@ -3744,8 +3785,8 @@ Built-in kinds:
 | `tool-update` | `tool`: `instaloader`, `gallery-dl` or `yt-dlp` | pip or pipx, picked from how the tool is installed, see [Downloaders](#downloaders) | the tool's name |
 | `yt-dlp-sync` | `source`, `scheduled` as above | yt-dlp for that source, see [gallery-dl and yt-dlp syncs](#gallery-dl-and-yt-dlp-syncs); `result` as above | `yt-dlp` |
 | `instaloader-post` | `shortcode` | instaloader for one post, see [How a save runs](#how-a-save-runs); started by `POST /api/save` only | `instaloader` |
-| `gallery-dl-post` | `platform` (`twitter`), `id`, `handle` (optional); the same params as `yt-dlp-post` | gallery-dl for one X post, see [How an X or TikTok save runs](#how-an-x-or-tiktok-save-runs); started by `POST /api/save` only | `gallery-dl` |
-| `yt-dlp-post` | `platform` (`tiktok`), `id`, `handle` (optional) | yt-dlp for one TikTok video, as above | `yt-dlp` |
+| `gallery-dl-post` | `platform` (a gallery-dl site: `twitter`, `reddit`, `bluesky`, `pixiv`, `tumblr`, `pinterest`, `deviantart`, `imgur`, …), `id`, `handle` (optional), `kind` (optional); the same params as `yt-dlp-post` | gallery-dl for one post, see [How a post link's save runs](#how-a-post-links-save-runs); started by `POST /api/save` only | `gallery-dl` |
+| `yt-dlp-post` | `platform` (a yt-dlp site: `tiktok`, `twitch`, `bilibili`, `youtube`), `id`, `handle` (optional), `kind` (optional) | yt-dlp for one video, as above | `yt-dlp` |
 | `slim-metadata` | `mode`: `preview` or `apply` | no tool: FeedVault's own work, see [instaloader metadata](#instaloader-metadata); `argv` is `["feedvault", "slim-metadata", mode]`, `exit_code` `null` | `instaloader` |
 | `script` | `script`, `target`, `url`, `folder`, `sha256` | a script on its own, see [Scripts](#scripts); started by `POST /api/scripts/<id>/run` only | the tool's name for a downloader's command, else `scripts` |
 | `script-sync` | `source`, `script`, `target`, `sha256` or `why`, `scheduled` | a source's script instead of its tool's command, see [Scripts](#scripts); started by the source's Sync (or the scheduler) only; `result` as a sync's; one with `why` is `failed` at once, never queued | the source's tool |
