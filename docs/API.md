@@ -192,10 +192,14 @@ A **full post** (`GET /api/posts/<platform>/<post_id>`) adds:
   "album": "Summer trip",
   "hashtags": ["travel", "paris"],
   "collections": [{ "id": 3, "name": "Moodboard" }],
-  "source": { "tool": "instaloader", "version": "4.15.1", "meta_path": "/abs/path/2024-06-01_12-00-00_UTC.json" }
+  "source": { "tool": "instaloader", "version": "4.15.1", "meta_path": "/abs/path/2024-06-01_12-00-00_UTC.json" },
+  "disk": { "files": 4, "bytes": 5458210 }
 }
 ```
 
+- `disk`: what deleting the post would move to the trash right now: its media,
+  posters, metadata and side files that exist on disk (`files`, `bytes`), the
+  same count the delete's `files` and `bytes` report
 - `album`: highlight title (or other collection name); for gallery-dl posts a
   note such as `"Retweeted by @someone"` or `"Quoted by @someone"`; `null` otherwise
 - `collections`: the user's collections this post is in (see

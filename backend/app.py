@@ -458,7 +458,8 @@ def get_post(platform, post_id):
     post = db.get_post(db.connect(), platform, post_id)
     if post is None:
         return jsonify({"ok": False, "error": "not found"}), 404
-    return jsonify(post)
+    # What Trash post would move, metadata included: the confirm and the toast say the same size.
+    return jsonify({**post, "disk": trash.post_size(db.connect(), post["id"])})
 
 
 @app.get("/api/authors")

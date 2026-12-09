@@ -575,15 +575,15 @@ test("Feed: a delete's Undo puts the post back and says what came back", async (
 
 // The post's page goes back to the Feed right after its delete: the
 // toast's Undo is the app's, not the page's, and works from there.
-test("Post page: Delete post goes back, and the toast's Undo still brings it back", async ({ page, request }) => {
+test("Post page: Trash post goes back, and the toast's Undo still brings it back", async ({ page, request }) => {
   const { feed, handle, posts } = await smallCreatorsPosts(request, 2);
   const p = posts[0];
   await page.goto(feed);
   const card = page.locator(`article.post-card[data-post-id="${p.id}"]`);
   await card.locator("a.post-cover, a.post-textbody").first().click();
   await expect(page).toHaveURL(postHref(p));
-  await page.locator(".post-page-head").getByRole("button", { name: "Delete post" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Delete post" }).click();
+  await page.locator(".post-page-head").getByRole("button", { name: "Trash post" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Trash post" }).click();
   await expect(page).toHaveURL(feed);
   await expect(page.locator("article.post-card").first()).toBeVisible();
   await expect(card).toHaveCount(0);
@@ -593,7 +593,7 @@ test("Post page: Delete post goes back, and the toast's Undo still brings it bac
   await expect(card).toBeVisible();
   await told.getByRole("link", { name: "Open post" }).click();
   await expect(page).toHaveURL(postHref(p));
-  await expect(page.locator(".post-page-head")).toContainText(`@${handle}`);
+  await expect(page.locator(".post-byline-handle")).toHaveText(`@${handle}`);
   await idle(page);
 });
 
@@ -613,8 +613,11 @@ test("Post page: an item's Undo puts that item back, never one deleted after it"
     await page.goto(postHref(p));
     await expect(count).toHaveText(`1/${n}`);
     for (const left of [n - 1, n - 2]) {
-      await page.getByRole("button", { name: "Delete this item" }).click();
-      await page.getByRole("alertdialog").getByRole("button", { name: "Delete item" }).click();
+      // In File details, folded, and folded again once the post reloads.
+      const trashItem = page.getByRole("button", { name: `Trash item 1 of ${left + 1}…` });
+      if (!await trashItem.isVisible()) await page.locator(".post-source > summary").click();
+      await trashItem.click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Trash item" }).click();
       await expect(count).toHaveText(`1/${left}`);
     }
     const deleted = page.locator(".toast", { hasText: "Item moved to the trash" });

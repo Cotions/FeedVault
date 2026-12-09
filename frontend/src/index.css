@@ -1585,10 +1585,11 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
 /* A phone: the stage ends 12px above the screen's bottom and the home bar
    (#159), from where it starts (--stage-top, MediaCarousel.jsx), so a
    video's controls show without a scroll; at least 160px on a phone on
-   its side, where the page head takes most of the screen. */
+   its side, where the page head takes most of the screen. No taller than
+   the tallest item needs (--stage-fit), so a wide picture has no tall frame. */
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   .carousel-stage {
-    height: max(160px, calc(100svh - var(--stage-top, 0px) - env(safe-area-inset-bottom) - 12px));
+    height: max(160px, min(var(--stage-fit, 100svh), calc(100svh - var(--stage-top, 0px) - env(safe-area-inset-bottom) - 12px)));
     max-height: 820px;
   }
 }
@@ -1887,7 +1888,7 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
 
 .post-dates {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));   /* Posted and Saved side by side on a phone */
   gap: 12px;
   padding-top: 14px;
   border-top: 1px solid var(--border-soft);
@@ -1901,6 +1902,7 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
 .post-dates dd { font-family: var(--body); font-variant-numeric: tabular-nums; font-size: var(--fs-sm); color: var(--text-dim); }
 .post-location { display: flex; align-items: center; gap: 5px; font-family: var(--body) !important; }
 .btn-original { align-self: flex-start; }
+.post-trash-item { margin-top: 12px; }
 .vp-stat-label { display: inline-flex; align-items: center; gap: 5px; }
 
 .kv-row {
@@ -2457,9 +2459,6 @@ button.toast-link:disabled { cursor: progress; opacity: 0.75; }
 
 /* ── Post page delete ───────────────────────────────────── */
 .post-page-head .btn-danger-soft { padding: 8px 14px; }
-.carousel-foot { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; }
-.carousel-del { color: #ffb3b5; font-size: var(--fs-sm); }
-.carousel-del:hover { color: #ffd0d2 !important; background: rgba(229, 72, 77, 0.12) !important; }
 
 /* ── Feed select mode ───────────────────────────────────── */
 .select-toggle, .review-link { padding: 7px 13px; font-size: var(--fs-sm); height: 34px; }
@@ -2942,6 +2941,9 @@ a.big-file-author:hover { color: var(--accent-hover); text-decoration: underline
 }
 .trash-event-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .trash-event.is-gone .trash-event-thumb { opacity: 0.6; }
+.trash-event-thumb-link { display: block; border-radius: 8px; }
+.trash-event-open { color: inherit; text-decoration: none; }
+.trash-event-open:hover { color: var(--accent-hover); text-decoration: underline; }
 .trash-event-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .trash-event-what { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .trash-event-title { font-size: var(--fs-md); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2964,13 +2966,12 @@ a.big-file-author:hover { color: var(--accent-hover); text-decoration: underline
 /* As wide as "Restoring…", so the button does not change size under the pointer. */
 .trash-event-btn { padding: 6px 12px; font-size: var(--fs-sm); height: 32px; min-width: 124px; white-space: nowrap; text-decoration: none; }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
-  .trash-event { grid-template-columns: 44px minmax(0, 1fr); row-gap: 8px; }
+  /* One line per row where it fits: Restore stays on the right, not on a row of its own. */
+  .trash-event { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 10px; min-height: 56px; }
   .trash-event-thumb { width: 44px; height: 44px; }
   .trash-event-what { flex-wrap: wrap; row-gap: 4px; }
   .trash-event-title { white-space: normal; }
-  .trash-event-act { grid-column: 2; justify-content: flex-start; }
-  .trash-event-act:empty { display: none; }
-  .trash-event-btn { height: 40px; }
+  .trash-event-btn { height: 40px; min-width: 112px; padding: 6px 10px; }
 }
 
 /* ── Duplicates page ────────────────────────────────────── */

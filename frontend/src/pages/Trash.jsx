@@ -9,6 +9,7 @@ import { useApi } from "../lib/useApi";
 import { restoredToast } from "../lib/restore";
 import { fmtAgo, fmtBytes, fmtClock, fmtDay, fmtFullDate, fmtInt, platformLabel, postPath } from "../lib/fmt";
 import Icon from "../components/Icon";
+import ActionMenu from "../components/ActionMenu";
 import ConfirmDialog from "../components/ConfirmDialog";
 import DeleteErrors from "../components/DeleteErrors";
 import SelectionBar from "../components/SelectionBar";
@@ -123,6 +124,11 @@ function TrashEntry({ entry: e, index, selectMode, selected, onToggle, onRestore
   const deleted = `deleted ${fmtAgo(e.at)}`;
   const label = `${who}, ${partial ? `${partial}, ` : ""}${deleted}, ${fmtBytes(e.bytes)}`;
   const selectable = selectMode && !state;
+  // A tap on the tile opens the post when there is one to open: the rest of
+  // a post an item was taken from, or the post once restored. A whole post
+  // in the trash has no page until it is restored.
+  const opens = !selectMode && state !== "restoring" && (partial || state === "restored") && e.platform && e.post_id;
+  const Tile = opens ? Link : "div";
 
   function toggle(ev) {
     ev.stopPropagation();
@@ -136,7 +142,7 @@ function TrashEntry({ entry: e, index, selectMode, selected, onToggle, onRestore
       onClick={selectable ? toggle : undefined}
       aria-busy={state === "restoring" || undefined}
     >
-      <div className="big-file-link">
+      <Tile className="big-file-link" {...(opens ? { to: postPath(e), title: partial && state !== "restored" ? "Open the rest of the post" : "Open the post", "aria-label": `Open ${who}'s post` } : {})}>
         {e.thumb_url && !broken ? (
           <img src={e.thumb_url} alt="" loading="lazy" onError={() => setBroken(true)} />
         ) : (
@@ -164,25 +170,15 @@ function TrashEntry({ entry: e, index, selectMode, selected, onToggle, onRestore
           </span>
         )}
         <span className="big-file-size mono">{fmtBytes(e.bytes)}</span>
-      </div>
+      </Tile>
       <div className="big-file-foot">
         <span className="trash-entry-meta">
-          {partial && e.platform && e.post_id ? (
-            <Link to={postPath(e)} className="big-file-author" title={`${who} · open the rest of the post`} onClick={ev => selectMode && ev.preventDefault()}>{who}</Link>
-          ) : (
-            <span className="big-file-author" title={e.post && e.post !== who ? `${who} · ${e.post}` : who}>{who}</span>
-          )}
+          <span className="big-file-author" title={e.post && e.post !== who ? `${who} · ${e.post}` : who}>{who}</span>
           <span className="trash-entry-when" title={`${deleted}: ${fmtFullDate(e.at)}${e.posted_at ? ` · posted ${fmtFullDate(e.posted_at)}` : ""}`}>
             {deleted}
           </span>
         </span>
-        {state === "restored" ? (
-          e.platform && e.post_id && (
-            <Link to={postPath(e)} className="icon-btn big-file-trash" title="Open the post" aria-label={`Open ${who}'s post`}>
-              <Icon name="external" size={14} />
-            </Link>
-          )
-        ) : !selectMode && (
+        {state !== "restored" && !selectMode && (
           <button
             type="button"
             className="icon-btn big-file-trash"
@@ -429,12 +425,6 @@ function TrashContents({ tabs }) {
         </span>
       )}
       actions={<>
-        {trash?.entries > 0 && !sel.active && (
-          <button type="button" className="btn-secondary" onClick={checkFiles} disabled={busy} aria-label="Check for missing files"
-            title="Look at every trashed file now. The list checks the entries it shows; this finds files moved or deleted by hand anywhere in the trash">
-            <Icon name="search" size={14} /><span className="head-btn-label">Check for missing files</span>
-          </button>
-        )}
         {items.length > 0 && !sel.active && (
           <button type="button" className="btn-secondary" onClick={sel.enter}>
             <Icon name="check" size={14} />Select
@@ -446,6 +436,13 @@ function TrashContents({ tabs }) {
             title="Permanently delete everything in the trash">
             Empty trash…
           </button>
+        )}
+        {/* Rare upkeep: behind ⋯, not a header button. */}
+        {trash?.entries > 0 && !sel.active && (
+          <ActionMenu label="More for the trash" items={[{
+            label: "Check for missing files", icon: "search", onSelect: checkFiles, disabled: busy,
+            title: "Look at every trashed file now. The list checks the entries it shows; this finds files moved or deleted by hand anywhere in the trash",
+          }]} />
         )}
         {sel.active && (
           <button type="button" className="btn-secondary" onClick={sel.exit}>Done</button>
@@ -644,12 +641,38 @@ const STATE = {
   restored: { label: "Now: restored", title: "Back where it was, and in the feed" },
   gone:     { label: "Now: gone", title: "Deleted for good: nothing left to restore" },
 };
+// Where an event left its post: the pill shows only when that changed since.
+const LEFT = { deleted: "in_trash", restored: "restored" };
+
+// A deletion undone at once (Undo on its toast) is one row, not two: each
+// "Restored by Undo" takes the newest older deletion of the same post, when
+// nothing else happened to that post in between. ``events``: newest first.
+// Returns the rows, a deletion with ``undone`` (its Undo's event) in place of the pair.
+function pairUndos(events) {
+  const rows = [];
+  const taken = new Set();
+  events.forEach((e, i) => {
+    if (taken.has(i)) return;
+    if (e.action === "restored" && e.from === "undo" && e.post) {
+      const j = events.findIndex((d, k) => k > i && d.post === e.post);
+      if (j > 0 && events[j].action === "deleted" && !taken.has(j)) {
+        taken.add(j);
+        rows.push({ ...events[j], undone: e });
+        return;
+      }
+    }
+    rows.push(e);
+  });
+  return rows;
+}
 
 function HistoryRow({ event: e, pending, onRestore }) {
   const [broken, setBroken] = useState(false);
   const summary = e.action === "emptied" || e.entries != null;   // counts, no post
-  const state = pending === "restored" ? "restored" : e.state;
-  const open = e.open || pending === "restored";
+  // An undone pair's state is its Undo's: the newer of the two.
+  const now = e.undone || e;
+  const state = pending === "restored" ? "restored" : now.state;
+  const open = (now.open || pending === "restored") && e.platform && e.post_id;
   const who = summary ? null : whoOf(e);
   const parts = [
     who,
@@ -658,21 +681,33 @@ function HistoryRow({ event: e, pending, onRestore }) {
     e.files ? plural(e.files, "file") : null,
     e.bytes ? fmtBytes(e.bytes) : null,
   ].filter(Boolean);
-  // A purge or an empty is the row that says it is gone: no badge to repeat it.
-  const badge = e.action === "deleted" || e.action === "restored" ? STATE[state] : null;
+  // Only when it says something new: a deletion still in the trash, or a
+  // restore still back, needs no pill. A purge or an empty is gone itself.
+  const left = e.undone ? "restored" : LEFT[e.action];
+  const badge = left && state !== left ? STATE[state] : null;
+  const title = e.undone ? `${whatHappened(e)}, undone` : whatHappened(e);
+  const restorable = state === "in_trash" && now.restore_key;
 
+  // The thumbnail and the title open the post when it is in the feed.
+  const thumb = (
+    <span className="trash-event-thumb">
+      {e.thumb_url && !broken && state !== "gone" ? (
+        <img src={e.thumb_url} alt="" loading="lazy" onError={() => setBroken(true)} />
+      ) : (
+        <Icon name={summary ? "trash" : e.kind === "video" ? "play" : "image"} size={18} />
+      )}
+    </span>
+  );
   return (
-    <li className={`trash-event is-${state}`}>
-      <span className="trash-event-thumb">
-        {e.thumb_url && !broken && state !== "gone" ? (
-          <img src={e.thumb_url} alt="" loading="lazy" onError={() => setBroken(true)} />
-        ) : (
-          <Icon name={summary ? "trash" : e.kind === "video" ? "play" : "image"} size={18} />
-        )}
-      </span>
+    <li className={`trash-event is-${state}${e.undone ? " is-undone" : ""}`}>
+      {open ? <Link to={postPath(e)} tabIndex={-1} aria-hidden="true" className="trash-event-thumb-link">{thumb}</Link> : thumb}
       <div className="trash-event-text">
         <div className="trash-event-what">
-          <span className="trash-event-title">{whatHappened(e)}</span>
+          {open ? (
+            <Link to={postPath(e)} className="trash-event-title trash-event-open" aria-label={`Open ${who}'s post: ${title}`}>{title}</Link>
+          ) : (
+            <span className="trash-event-title">{title}</span>
+          )}
           {badge && <span className={`trash-state trash-state-${state}`} title={badge.title}>{badge.label}</span>}
         </div>
         <div className="trash-event-meta">
@@ -680,21 +715,16 @@ function HistoryRow({ event: e, pending, onRestore }) {
           {parts.map((p, i) => <span key={i}>{p}</span>)}
         </div>
       </div>
-      <div className="trash-event-act">
-        {state === "in_trash" && e.restore_key && (
-          <button type="button" className="btn-secondary trash-event-btn" onClick={() => onRestore(e)} disabled={pending === "restoring"}
+      {restorable && (
+        <div className="trash-event-act">
+          <button type="button" className="btn-secondary trash-event-btn" onClick={() => onRestore(now)} disabled={pending === "restoring"}
             aria-label={`Restore ${who || "it"}`}>
             {pending === "restoring"
               ? <><Icon name="refresh" size={13} className="spin" />Restoring…</>
               : <><Icon name="undo" size={13} />Restore</>}
           </button>
-        )}
-        {state === "restored" && open && e.platform && e.post_id && (
-          <Link to={postPath(e)} className="btn-secondary trash-event-btn" aria-label={`Open ${who}'s post`}>
-            <Icon name="external" size={13} />Open post
-          </Link>
-        )}
-      </div>
+        </div>
+      )}
     </li>
   );
 }
@@ -771,7 +801,7 @@ function TrashHistory({ tabs }) {
 
   const events = data?.events || [];
   const days = [];
-  for (const e of events) {
+  for (const e of pairUndos(events)) {
     const day = fmtDay(e.at);
     if (days.at(-1)?.day !== day) days.push({ day, events: [] });
     days.at(-1).events.push(e);
@@ -814,7 +844,7 @@ function TrashHistory({ tabs }) {
                 <h3 className="trash-day-head">{d.day}</h3>
                 <ul className="trash-events">
                   {d.events.map(e => (
-                    <HistoryRow key={e.at_ms} event={e} pending={e.restore_key ? pending[e.restore_key] : undefined} onRestore={restore} />
+                    <HistoryRow key={e.at_ms} event={e} pending={(e.undone || e).restore_key ? pending[(e.undone || e).restore_key] : undefined} onRestore={restore} />
                   ))}
                 </ul>
               </section>
