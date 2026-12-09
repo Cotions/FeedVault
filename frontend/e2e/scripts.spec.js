@@ -379,6 +379,7 @@ test("a source's custom options: a link inside it asks before dropping changed c
     // Unchanged, with the page's own edit (a typed new source): the page
     // still asks for it, the dialog open over it.
     await page.goto("/creators");
+    await page.locator(".sources-panel-head").getByRole("button", { name: "Add source" }).click();
     const typed = page.getByRole("textbox", { name: "Profile link, or an Instagram name" });
     await typed.fill(`https://x.com/e2e_options_${id}`);
     await (await menuItem(page, row, /^More for /, "Edit custom…")).click();

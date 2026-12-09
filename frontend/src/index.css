@@ -4551,7 +4551,7 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
 .icon-btn.header-add { width: auto; height: 28px; padding: 0 10px 0 8px; gap: 5px; border-radius: 8px; font-size: var(--fs-sm); font-weight: 600; }
 
 /* ── Creators: sources and suggestions, folded (#ui-declutter) ── */
-.creators-manage { margin-bottom: 18px; border: 1px solid var(--border-soft); border-radius: 10px; background: rgba(10, 12, 17, 0.5); }
+.creators-manage { margin-top: 22px; border: 1px solid var(--border-soft); border-radius: 10px; background: rgba(10, 12, 17, 0.5); }
 .creators-manage[hidden] { display: none; }
 .creators-manage-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 8px 6px 4px; }
 .creators-manage-btn {
@@ -4566,6 +4566,19 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
 .creators-manage-body { padding: 4px 14px 14px; }
 .creators-manage-body[hidden] { display: none; }
 .creators-manage-body .suggestions:last-child { margin-bottom: 0; }
+/* What the list shows, Show all and Add source, on one line above it (#259). */
+.sources-panel-head { flex-basis: 100%; display: flex; align-items: center; gap: 8px; min-height: 32px; }
+/* A long path cut from its start: the end is what tells folders apart. */
+.source-folder.is-tail { direction: rtl; text-align: left; }
+.source-folder.is-tail > bdi { direction: ltr; unicode-bidi: isolate; }
+/* New person's "Also link": accounts linked to no one that match the name. */
+.also-link { border: 0; padding: 0; margin: 0; min-width: 0; }
+.also-link legend { padding: 0; margin-bottom: 4px; }
+.also-link-item { color: var(--text); display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 28px; cursor: pointer; }
+.also-link-item > :is(.also-link-handle, .creator-sub) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.also-link-item > .also-link-handle { flex: none; max-width: 60%; font-weight: 600; }
+/* A card's accounts: the platform icons, the handles in the titles. */
+.person-chips .platform-chip.is-icon { padding-inline: 6px; }
 
 /* ── Post page: one panel beside the media (#ui-declutter) ── */
 /* The head, stats, tags, collections and file details are sections of a

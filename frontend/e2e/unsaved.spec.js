@@ -365,6 +365,10 @@ test("Creators: a half-typed new source is asked about before it goes (#132)", a
     await page.goto("/creators");
     const source = page.getByRole("textbox", { name: "Profile link, or an Instagram name" });
     const dialog = page.getByRole("alertdialog");
+    // The field folds behind Sources' Add source until asked for (#259).
+    const openField = () => page.locator(".sources-panel-head").getByRole("button", { name: "Add source" }).click();
+    await expect(source).toHaveCount(0);
+    await openField();
     await expect(source).toHaveValue("");
     await idle(page);
 
@@ -373,6 +377,7 @@ test("Creators: a half-typed new source is asked about before it goes (#132)", a
     await expect(page).toHaveURL(/\/links$/);
     await expect(dialog).toHaveCount(0);
     await page.goBack();
+    await openField();
 
     // Typed: leaving asks; Keep editing keeps it, through a filter too.
     await source.fill(`https://x.com/e2e_creators_${stamp}`);
@@ -394,6 +399,7 @@ test("Creators: a half-typed new source is asked about before it goes (#132)", a
     await expect(page).toHaveURL(/\/links$/);
     await arrived(page, "Links");
     await page.goBack();
+    await openField();
     await expect(source).toHaveValue("");
 
     // Added: nothing left to ask about.

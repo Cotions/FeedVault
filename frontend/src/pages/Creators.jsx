@@ -45,7 +45,16 @@ const SUGGESTIONS_SHOWN = 4;
 const VIEW_KEY = "feedvault.creators.view";
 const VIEWS = [["portraits", "Portraits"], ["compact", "Compact"]];
 function storedView() {
-  try { return localStorage.getItem(VIEW_KEY) === "compact" ? "compact" : "portraits"; } catch { return "portraits"; }
+  try {
+    const v = localStorage.getItem(VIEW_KEY);
+    return v === "compact" || v === "portraits" ? v : null;
+  } catch { return null; }
+}
+/* Not chosen yet: Portraits once at least half the people have a picture,
+   else Compact. A grid of flat letters at 2:3 is mostly empty space (#259). */
+function defaultView(people) {
+  const pictured = people.filter(p => p.avatar).length;
+  return people.length && pictured * 2 >= people.length ? "portraits" : "compact";
 }
 /* The people's order, kept in this browser too: by name (the default), or
    by rating, the highest first and the unrated last. */
@@ -55,6 +64,22 @@ function storedSort() {
 }
 // A card's height before any is measured (lib/windowing), by view.
 const ESTIMATE = { portraits: 400, compact: 66 };
+
+/* New person's "Also link": the accounts linked to no one whose handle or
+   name holds a word of the name typed (3+ letters), or reads the same
+   ("Juniper Vale": @juni.vale, @junipervale, @juniper.makes). Creating
+   and linking is then one step (#259). */
+const ALSO_SHOWN = 6;
+const fold = t => (t || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function alsoLink(name, accounts) {
+  const words = fold(name).split(/[^a-z0-9]+/).filter(w => w.length >= 3);
+  if (!words.length) return [];
+  const whole = words.join("");
+  return accounts.filter(a => {
+    const text = [a.handle, a.name, ...(a.aliases || [])].map(t => fold(t).replace(/[^a-z0-9]+/g, "")).join(" ");
+    return text.includes(whole) || words.some(w => text.includes(w));
+  }).slice(0, ALSO_SHOWN);
+}
 
 // Person names are unique; a default that is taken gets " 2", " 3"…
 function freeName(name, people) {
@@ -168,23 +193,22 @@ function CardLabels({ labels }) {
   );
 }
 
-// A card's accounts on one line (lib/people accountChips): a platform with
-// several shows its icon and "×n", and "+n" counts the platforms past the
-// first few. Each chip's title names its accounts; the person page lists them.
+// A card's accounts on one line (lib/people accountChips): one chip per
+// platform, its icon, and "×n" when it has several; "+n" counts the accounts
+// of the platforms past the first few. No handles: at a card's width they
+// were cut to "@ju…" (#259). Each chip's title names its accounts; the
+// person page lists them.
 const accountLine = a => `${platformLabel(a.platform)} @${a.handle || a.id}`;
 function CardAccounts({ accounts }) {
   if (!accounts.length) return <span className="person-chips"><span className="creator-sub">No account linked</span></span>;
   const { chips, rest } = accountChips(accounts);
   return (
     <span className="person-chips">
-      {chips.map(([a, ...more]) => more.length ? (
-        <span key={a.platform} className="chip platform-chip is-group"
-              title={`${platformLabel(a.platform)}: ${[a, ...more].map(x => `@${x.handle || x.id}`).join(", ")}`}>
-          <PlatformIcon platform={a.platform} size={12} inChip /><span className="chip-text">×{more.length + 1}</span>
-        </span>
-      ) : (
-        <span key={accountKey(a)} className="chip platform-chip" title={accountLine(a)}>
-          <PlatformIcon platform={a.platform} size={12} inChip /><span className="chip-text">@{a.handle || a.id}</span>
+      {chips.map(([a, ...more]) => (
+        <span key={a.platform} className={`chip platform-chip is-icon${more.length ? " is-group" : ""}`}
+              title={more.length ? `${platformLabel(a.platform)}: ${[a, ...more].map(x => `@${x.handle || x.id}`).join(", ")}` : accountLine(a)}>
+          <PlatformIcon platform={a.platform} size={12} inChip />
+          {more.length > 0 && <span className="chip-text">×{more.length + 1}</span>}
         </span>
       ))}
       {rest.length > 0 && (
@@ -364,7 +388,16 @@ function AccountCard({ account: a, index, settled, query, selectMode, selected, 
 // as sources. Nothing is added until the user says so.
 const MANAGE_KEY = "feedvault.creatorsSources";
 
-function SourceSuggestions({ list, busy, onAdd, onAddAll }) {
+/* A folder as the part that tells it apart: under a media root, the path
+   in it ("pixel_bakery/"), else the whole path, cut from its start in CSS
+   (#259); the title has it in full either way. */
+function folderShown(folder, roots) {
+  const root = (roots || []).map(r => r.replace(/\/+$/, "")).filter(r => folder.startsWith(`${r}/`))
+    .sort((a, b) => b.length - a.length)[0];
+  return root ? `${folder.slice(root.length + 1)}/` : folder;
+}
+
+function SourceSuggestions({ list, busy, onAdd, onAddAll, roots }) {
   const [all, setAll] = useState(false);
   if (!list?.length) return null;
   const shown = all ? list : list.slice(0, SUGGESTIONS_SHOWN);
@@ -391,7 +424,7 @@ function SourceSuggestions({ list, busy, onAdd, onAddAll }) {
               {s.person && <span className="suggestion-into">for <Link to={personPath(s.person.id)} className="text-link">{s.person.name}</Link></span>}
             </div>
             <div className="suggestion-why">
-              <code className="source-folder" title={s.folder}>{s.folder}</code>
+              <code className="source-folder is-tail" title={s.folder}><bdi>{folderShown(s.folder, roots)}</bdi></code>
               <span>{fmtInt(s.count)} posts indexed</span>
             </div>
             <div className="suggestion-actions">
@@ -579,7 +612,8 @@ export default function Creators() {
   // Each grid renders the lines of cards near the viewport once it has many
   // (lib/windowing.js). The browser's find bar sees those only: the
   // header's search finds every name and handle.
-  const [view, setView] = useState(storedView);
+  const [chosenView, setView] = useState(storedView);
+  const view = chosenView || defaultView(peopleAll);
   const portraits = view === "portraits";
   function changeView(v) {
     setView(v);
@@ -634,6 +668,9 @@ export default function Creators() {
   const stopping = mergeStopping(merge, mergeKey);
 
   function reload() { setVersion(v => v + 1); }
+  // New person's "Also link" choices, for the name typed.
+  const unlinkedAll = useMemo(() => (data || []).filter(a => !a.person && a.id != null), [data]);
+  const alsoFound = useMemo(() => (adding ? alsoLink(adding.name, unlinkedAll) : []), [adding, unlinkedAll]);
   // Don't sync changed: the cards, and the sources marked Not synced.
   const sourcesReload = sources.reload;
   const onNoSync = useCallback(() => { setVersion(v => v + 1); sourcesReload(); }, [sourcesReload]);
@@ -674,6 +711,12 @@ export default function Creators() {
     : flashSource.person ? `person:${flashSource.person.id}`
     : flashSource.account ? `account:${accountKey(flashSource.account)}` : null;
   const manageShown = manageOpen || newSource || flashKey?.startsWith("source:");
+  // Every source, the ones above first, with "Show all"; Add source's
+  // field once asked for (or while something is typed in it).
+  const [allSources, setAllSources] = useState(false);
+  const listed = allSources ? [...loose, ...sourceList.filter(src => !loose.includes(src))] : loose;
+  const [addOpen, setAddOpen] = useState(false);
+  const addShown = addOpen || newSource;
 
   async function addSuggested(list) {
     setBusy(true);
@@ -763,9 +806,10 @@ export default function Creators() {
   // A person by hand: a name and the profile links to sync, before anything is downloaded.
   async function runAdd() {
     const profiles = adding.links.split(/\s+/).filter(Boolean);
+    const accounts = alsoFound.filter(a => adding.also.includes(accountKey(a))).map(accountRef);
     setBusy(true);
     try {
-      const r = await createPerson(adding.name.trim(), [], profiles);
+      const r = await createPerson(adding.name.trim(), accounts, profiles.length ? profiles : undefined);
       if (!r?.ok) { setAdding(a => ({ ...a, error: r?.error || "Could not add." })); return; }
       setAdding(null);
       sources.reload();
@@ -846,7 +890,7 @@ export default function Creators() {
           : "…"}
         actions={<>
           {!sel.active && (
-            <button type="button" className="btn-secondary" onClick={() => setAdding({ name: "", links: "", error: null })}
+            <button type="button" className="btn-secondary" onClick={() => setAdding({ name: "", links: "", also: [], error: null })}
                     title="A person and their profile links, before anything is downloaded">
               <Icon name="plus" size={14} /> New person
             </button>
@@ -866,47 +910,6 @@ export default function Creators() {
         </>}
       />
       <div className="card">
-        {/* Sources and suggestions fold under one line (#ui-declutter), so
-            the creators come first; the line says what waits inside. Hidden,
-            not gone, while searching, filtering or selecting: a source being
-            typed stays. */}
-        <section className={`creators-manage${manageShown ? " is-open" : ""}`} aria-label="Sources and suggestions"
-                 hidden={sel.active || filtering}>
-          <div className="creators-manage-bar">
-            <button type="button" className="creators-manage-btn" aria-expanded={manageShown}
-                    aria-controls="creators-manage-body" onClick={() => setManageOpen(!manageShown)}>
-              <Icon name="chevDown" size={14} className="creators-manage-chev" />
-              <span className="creators-manage-title">Sources</span>
-              <span className="creators-manage-sum">
-                {plural(sourceList.length, "source")}
-                {attention > 0 && <span className="warn-text"> · {fmtInt(attention)} need{attention === 1 ? "s" : ""} a look</span>}
-                {suggestCount > 0 && <span className="ok-text"> · {plural(suggestCount, "suggestion")}</span>}
-              </span>
-            </button>
-            <SyncAllBar count={sourceList.filter(src => !src.no_sync && !src.profile_only).length} syncAll={syncAll} />
-          </div>
-          <div className="creators-manage-body" id="creators-manage-body" hidden={!manageShown}>
-            <div className="sources-panel">
-              <AddSource onAdded={sources.reload} onDirty={setNewSource} />
-              {loose.length > 0 && (
-                <ul className="source-list">
-                  {loose.map(src => (
-                    // Linked to a person: it leaves this list for their card, which the cards' reload shows.
-                    <SourceRow key={src.id} source={src} job={sources.jobOf(src)} onSync={sources.sync} onRemove={setRemoving}
-                               onSaved={sources.saved} onLinked={onNoSync} flash={flashKey === `source:${src.id}`} />
-                  ))}
-                </ul>
-              )}
-            </div>
-            <SourceSuggestions
-              list={sources.data?.suggestions}
-              busy={busy}
-              onAdd={s => addSuggested([s])}
-              onAddAll={() => setAddAll({ error: null })}
-            />
-            <Suggestions data={suggestApi.data} busy={busy} onLink={linkSuggestion} onDismiss={dismiss} />
-          </div>
-        </section>
 
         {peopleApi.data && <AttributeFilters people={peopleAll} accounts={data || []} value={attrs} onChange={changeAttrs} />}
 
@@ -1002,6 +1005,73 @@ export default function Creators() {
           </>
         )}
 
+        {/* Sources and suggestions fold under one line (#ui-declutter), below
+            the people and accounts (#259): upkeep comes after the creators.
+            The line says what waits inside. Hidden, not gone, while
+            searching, filtering or selecting: a source being typed stays. */}
+        <section className={`creators-manage${manageShown ? " is-open" : ""}`} aria-label="Sources and suggestions"
+                 hidden={sel.active || filtering}>
+          <div className="creators-manage-bar">
+            <button type="button" className="creators-manage-btn" aria-expanded={manageShown}
+                    aria-controls="creators-manage-body" onClick={() => setManageOpen(!manageShown)}>
+              <Icon name="chevDown" size={14} className="creators-manage-chev" />
+              <span className="creators-manage-title">Sources</span>
+              <span className="creators-manage-sum">
+                {plural(sourceList.length, "source")}
+                {attention > 0 && <span className="warn-text"> · {fmtInt(attention)} need{attention === 1 ? "s" : ""} a look</span>}
+                {suggestCount > 0 && <span className="ok-text"> · {plural(suggestCount, "suggestion")}</span>}
+              </span>
+            </button>
+            <SyncAllBar count={sourceList.filter(src => !src.no_sync && !src.profile_only).length} syncAll={syncAll} />
+          </div>
+          <div className="creators-manage-body" id="creators-manage-body" hidden={!manageShown}>
+            <div className="sources-panel">
+              {/* What the list shows: the sources that need a look or have no
+                  card; the others are on their cards, "Show all" lists them
+                  here too. Add source is a second step, not a field in the way. */}
+              <div className="sources-panel-head">
+                <span className="page-count">
+                  {!sourceList.length ? null : listed.length < sourceList.length && !allSources
+                    ? [attention > 0 && `${fmtInt(attention)} need${attention === 1 ? "s" : ""} a look`,
+                       loose.length > attention && `${fmtInt(loose.length - attention)} without a card`]
+                        .filter(Boolean).join(" · ") || "All on their cards"
+                    : plural(sourceList.length, "source")}
+                </span>
+                <div className="page-head-spacer" />
+                {sourceList.length > loose.length && (
+                  <button type="button" className="btn-ghost" aria-pressed={allSources} onClick={() => setAllSources(a => !a)}>
+                    {allSources ? "Show fewer" : `Show all ${fmtInt(sourceList.length)}`}
+                  </button>
+                )}
+                {!addShown && (
+                  <button type="button" className="btn-ghost" onClick={() => setAddOpen(true)}
+                          title="A profile link or an Instagram name, synced without a person (New person adds one with theirs)">
+                    <Icon name="plus" size={13} /> Add source
+                  </button>
+                )}
+              </div>
+              {addShown && <AddSource onAdded={sources.reload} onDirty={setNewSource} />}
+              {listed.length > 0 && (
+                <ul className="source-list">
+                  {listed.map(src => (
+                    // Linked to a person: it leaves this list for their card, which the cards' reload shows.
+                    <SourceRow key={src.id} source={src} job={sources.jobOf(src)} onSync={sources.sync} onRemove={setRemoving}
+                               onSaved={sources.saved} onLinked={onNoSync} flash={flashKey === `source:${src.id}`} />
+                  ))}
+                </ul>
+              )}
+            </div>
+            <SourceSuggestions
+              list={sources.data?.suggestions}
+              busy={busy}
+              onAdd={s => addSuggested([s])}
+              onAddAll={() => setAddAll({ error: null })}
+              roots={config?.media_roots}
+            />
+            <Suggestions data={suggestApi.data} busy={busy} onLink={linkSuggestion} onDismiss={dismiss} />
+          </div>
+        </section>
+
         {sel.active && (
           <SelectionBar selection={sel} loaded={items.filter(i => i.id).length}>
             <button type="button" className="btn-secondary" disabled={!canEach || busy} onClick={() => setEach({ error: null })}
@@ -1046,7 +1116,7 @@ export default function Creators() {
           initialFocus={addRef}
           confirmDisabled={!adding?.name.trim()}
         >
-          <p>Each profile link becomes a source of theirs. Nothing is downloaded until you sync them.</p>
+          <p>Each profile link becomes a source of theirs, and the accounts ticked are linked. Nothing is downloaded until you sync them.</p>
           <label className="dialog-field">
             <span>Name</span>
             <input
@@ -1069,6 +1139,25 @@ export default function Creators() {
               onChange={e => setAdding(a => ({ ...a, links: e.target.value, error: null }))}
             />
           </label>
+          {alsoFound.length > 0 && (
+            <fieldset className="dialog-field also-link">
+              <legend>Also link</legend>
+              {alsoFound.map(a => {
+                const k = accountKey(a);
+                const on = adding.also.includes(k);
+                return (
+                  <label key={k} className="also-link-item" title={`${platformLabel(a.platform)} · ${plural(a.count || 0, "post")}`}>
+                    <input type="checkbox" checked={on}
+                           onChange={() => setAdding(x => ({ ...x, error: null,
+                             also: on ? x.also.filter(y => y !== k) : [...x.also, k] }))} />
+                    <PlatformIcon platform={a.platform} size={13} />
+                    <span className="also-link-handle">@{a.handle || a.id}</span>
+                    {a.name && a.name !== a.handle && <span className="creator-sub">{a.name}</span>}
+                  </label>
+                );
+              })}
+            </fieldset>
+          )}
         </ConfirmDialog>
 
         <ConfirmDialog

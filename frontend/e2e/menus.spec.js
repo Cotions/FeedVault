@@ -184,7 +184,8 @@ test("an account card with a source: Sync in its menu, one mark when it needs a 
 
 test("a ⋯ menu near the bottom of the window turns upward", async ({ page }) => {
   await openPage(page, { name: "Creators", path: "/creators" });
-  const button = page.locator(".creator-card:not(.person-card) .action-menu-btn").nth(3);
+  // The last account card's: with Sources below the cards (#259), the page goes on under it.
+  const button = page.locator(".creator-card:not(.person-card) .action-menu-btn").last();
   await button.scrollIntoViewIfNeeded();
   await button.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().bottom - innerHeight + 12));
   const b = await button.boundingBox();
