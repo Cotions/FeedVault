@@ -250,10 +250,15 @@ def test_remove_only_forgets_the_profile(env, client, scans):
     assert activate(client, pid).status_code == 200
     assert activate(client, "default").status_code == 200
     data, media = env["tmp"] / "data-work", env["tmp"] / "media-work"
-    before = sorted(os.listdir(data)), sorted(os.listdir(media / "bob_example"))
+    # SQLite's -wal and -shm files come and go as connections close: not the
+    # profile's data, and their timing made this test flaky on CI.
+    def files():
+        return (sorted(f for f in os.listdir(data) if not f.endswith(("-wal", "-shm"))),
+                sorted(os.listdir(media / "bob_example")))
+    before = files()
     r = client.delete(f"/api/profiles/{pid}", headers=H)
     assert r.status_code == 200 and [p["id"] for p in r.get_json()["profiles"]] == ["default"]
-    assert (sorted(os.listdir(data)), sorted(os.listdir(media / "bob_example"))) == before
+    assert files() == before
     assert os.path.isfile(data / "feedvault.db")
     # Made again on that data directory, it is all back.
     again = create(client, env, name="Work again").get_json()["profile"]
