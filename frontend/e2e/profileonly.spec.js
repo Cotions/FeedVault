@@ -103,7 +103,7 @@ test("Profile only: shown with the accounts, never synced, Add profile, Download
 
     // Add profile: an unrouted profile link is offered as a profile only.
     const field = page.getByRole("textbox", { name: "Profile link, or an Instagram name" });
-    await field.fill("https://www.twitch.tv/e2e_profile_only");
+    await field.fill("https://letterboxd.com/e2e_profile_only");
     await expect(page.getByRole("button", { name: "Add profile" })).toBeEnabled();
     await expect(page.locator(".source-add .profile-only-chip, .source-resolved .profile-only-chip").first()).toBeVisible();
     await idle(page);
