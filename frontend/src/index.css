@@ -2798,7 +2798,7 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
 .split-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
 .storage-table td.cell-actions { text-align: right; white-space: nowrap; }
 /* A 24px target, as the icon buttons it replaced. */
-.storage-review { display: inline-block; padding: 4px 2px; }
+.storage-review { display: inline-flex; align-items: center; min-height: 28px; padding: 0 2px; }
 
 .big-files {
   display: grid;
