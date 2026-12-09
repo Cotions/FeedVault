@@ -99,7 +99,7 @@ test("Post page: a wide picture gets a stage its own height", async ({ page }) =
   const stage = page.locator(".carousel-stage");
   await expect.poll(async () => {
     const b = await stage.boundingBox();
-    return Math.abs(b.height - b.width * h / w);
+    return Math.abs(b.height - Math.max(160, b.width * h / w));   // 160px: the stage's least height
   }).toBeLessThan(4);
   // Posted and Saved side by side.
   const [posted, saved] = await page.locator(".post-dates > div").evaluateAll(els => els.slice(0, 2).map(el => el.getBoundingClientRect().top));
