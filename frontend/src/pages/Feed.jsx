@@ -21,7 +21,8 @@ import BulkTagDialog from "../components/BulkTagDialog";
 import CollectionDialog from "../components/CollectionDialog";
 import CreatorPicker from "../components/CreatorPicker";
 import FiltersToggle from "../components/FiltersToggle";
-import { useFiltersOpen, usePhone } from "../lib/useFiltersOpen";
+import ActionMenu from "../components/ActionMenu";
+import { useFiltersOpen } from "../lib/useFiltersOpen";
 import PageHeader from "../components/PageHeader";
 
 const PAGE = 60;
@@ -85,6 +86,12 @@ export default function Feed() {
   // Only with a filter: unfiltered, it is the whole archive (see Storage).
   // Built from the cleaned values, so ?review=bogus or a blank q is no filter.
   const anyFilter  = !!(rawQ || FILTERS.some(f => f !== "sort" && params.get(f)));
+  // A creator's (or a person's) feed: the creator is the page's scope, not
+  // one of its filters. "← All posts" leaves it; the Filters count and
+  // "clear filters" are about the rest (#238).
+  const scoped     = !!(author || person);
+  const SCOPE      = person ? ["person"] : author ? ["platform", "author"] : [];
+  const otherFilter = !!(rawQ || FILTERS.some(f => f !== "sort" && !SCOPE.includes(f) && params.get(f)));
   const summaryKey = q || platform || kind || author || person || collection || review || tagFilter.length || untagged || newOnly || notification
     ? JSON.stringify({ q, platform, kind, author, person, collection, review, tag: tagFilter, untagged, new: newOnly, notification }) : null;
   const [summary, setSummary] = useState({ key: null, data: null });
@@ -322,18 +329,20 @@ export default function Feed() {
   // Counted as Review counts them: a creator account sets its platform too,
   // so the two are one filter (a person and a platform are two). Each tag
   // counts. Sort does not: it stays in sight, as does the header's search.
-  const activeFilters = [author || person, !author && platform, ...tagFilter, untagged, kind, collection, review, newOnly, notification]
+  // A creator's feed leaves its scope out of the count.
+  const activeFilters = [!scoped && (author || person), !author && platform, ...tagFilter, untagged, kind, collection, review, newOnly, notification]
     .filter(Boolean).length;
   // The filters fold behind a toggle; Sort stays beside it.
   const [filtersOpen, setFiltersOpen] = useFiltersOpen();
-  // Sort's choices in short on a phone, so they fit beside the toggle.
-  const phone = usePhone();
 
+  // Keeps the sort, and a creator's feed its creator.
   function clearFilters() {
     const next = new URLSearchParams();
+    for (const k of SCOPE) if (params.get(k)) next.set(k, params.get(k));
     if (sort === "saved") next.set("sort", "saved");
     setParams(next);
   }
+  const allPosts = sort === "saved" ? "/?sort=saved" : "/";
 
   const firstLoad = result.key === null && !result.error;
   const error = current ? result.error : null;
@@ -357,11 +366,17 @@ export default function Feed() {
               : "…"}
           </span>
         }
+        back={scoped && (
+          <Link to={allPosts} className="btn-secondary btn-back feed-all-posts" title="Leave this creator: the whole feed">
+            <Icon name="back" size={15} /><span className="feed-head-label">All posts</span>
+          </Link>
+        )}
         actions={<>
-          {newCount > 0 && !rawQ && !author && !person && (
-            <button type="button" className="btn-secondary" onClick={runMarkSeen} disabled={marking}
+          {newCount > 0 && !rawQ && !scoped && (
+            // Its name in short on a phone, so the head keeps one row.
+            <button type="button" className="btn-secondary feed-mark-seen" onClick={runMarkSeen} disabled={marking}
                     title="These new posts stop being new; any indexed since stay new">
-              <Icon name="check" size={14} />{marking ? "Marking…" : "Mark all seen"}
+              <Icon name="eye" size={14} /><span className="feed-head-label">{marking ? "Marking…" : "Mark all seen"}</span>
             </button>
           )}
           {/* In the head, as on Creators: the filter bar keeps its row. */}
@@ -479,27 +494,22 @@ export default function Feed() {
           <label className="filter filter-sort">
             <span>Sort</span>
             <select className="sort-select" value={sort} onChange={e => setParam({ sort: e.target.value === "saved" ? "saved" : "" })}>
-              <option value="posted">{phone ? "Posted" : "Newest posted"}</option>
-              <option value="saved">{phone ? "Saved" : "Newest saved"}</option>
+              <option value="posted">Newest posted</option>
+              <option value="saved">Newest saved</option>
             </select>
           </label>
-          {anyFilter && (
+          {otherFilter && (
             <button type="button" className="btn-ghost filter-clear" onClick={clearFilters}>
               <Icon name="close" size={12} /> {rawQ && !activeFilters ? "clear search" : "clear filters"}
             </button>
           )}
           <div className="page-head-spacer" />
-          {person && (
-            <Link className="btn-secondary review-link" to={personPath(person)} title="Accounts, handles and notes of this person">
-              <Icon name="users" size={14} />Person
-            </Link>
-          )}
           {newOnly && !author && !person && (
             <Link className="btn-secondary review-link" to="/review?new=1" title="Keep or trash the new posts, one by one">
               <Icon name="review" size={14} />Review new posts
             </Link>
           )}
-          {(author || person) && (
+          {scoped && (
             <>
               <Link
                 className="btn-secondary review-link"
@@ -508,13 +518,16 @@ export default function Feed() {
               >
                 <Icon name="review" size={14} />Review this {person ? "person" : "creator"}
               </Link>
-              <Link
-                className="btn-secondary review-link"
-                to={`/review?${new URLSearchParams({ ...reviewScope, again: "1" })}`}
-                title={`Go through all of this ${person ? "person" : "creator"}'s posts again, the kept ones too: they stay kept unless you trash them`}
-              >
-                <Icon name="refresh" size={14} />Re-review
-              </Link>
+              {/* Re-review, and a person's page, wait in its ⋯ menu. */}
+              <ActionMenu
+                className="feed-scope-menu"
+                label={`More for this ${person ? "person" : "creator"}`}
+                items={[
+                  { label: "Re-review", icon: "refresh", to: `/review?${new URLSearchParams({ ...reviewScope, again: "1" })}`,
+                    title: `Go through all of this ${person ? "person" : "creator"}'s posts again, the kept ones too: they stay kept unless you trash them` },
+                  person && { label: "Person", icon: "users", to: personPath(person), title: "Accounts, handles and notes of this person" },
+                ]}
+              />
             </>
           )}
         </div>
@@ -537,8 +550,10 @@ export default function Feed() {
             </div>
           ) : anyFilter ? (
             <div className="empty">
-              No posts match{q ? <> “{q}”</> : ""}.{" "}
-              <button type="button" className="btn-link" onClick={clearFilters}>Clear filters</button>
+              {otherFilter || !scoped ? <>No posts match{q ? <> “{q}”</> : ""}.</> : "No posts here."}{" "}
+              {otherFilter
+                ? <button type="button" className="btn-link" onClick={clearFilters}>Clear filters</button>
+                : <Link to={allPosts} className="btn-link">All posts</Link>}
             </div>
           ) : (
             <div className="feed-empty">
@@ -573,6 +588,7 @@ export default function Feed() {
                   key={p.id}
                   post={p}
                   index={i}
+                  hideAuthor={!!author}
                   selectMode={sel.active}
                   selected={sel.isSelected(p.id)}
                   onToggle={sel.toggle}
