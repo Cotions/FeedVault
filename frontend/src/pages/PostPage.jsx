@@ -18,6 +18,10 @@ import TagInput from "../components/TagInput";
 import CollectionDialog from "../components/CollectionDialog";
 import PageHeader from "../components/PageHeader";
 
+// A delete's size, as the post's `disk` gives it beforehand and the delete
+// reports after: every file, metadata included, so both say the same.
+const sizeText = r => `${plural(r.files ?? 0, "file")} including metadata, ${fmtBytes(r.bytes ?? 0)}`;
+
 /* The post's tags: remove with ×, add with autocomplete. */
 function PostTags({ post, onChanged }) {
   const toast = useToast();
@@ -86,6 +90,7 @@ export default function PostPage() {
   const [dlgError,  setDlgError]  = useState(null);
   const [delErrors, setDelErrors] = useState(null);
   const [collecting, setCollecting] = useState(false);
+  const [shownItem, setShownItem] = useState(0);     // the carousel's item, for File details' Trash item
 
   // Back returns to the feed exactly as it was (filters, scroll) when we came
   // from inside the app; a direct link has no history, so go to the feed.
@@ -107,8 +112,7 @@ export default function PostPage() {
           started();   // the new counts (jobs poll) follow now
           setConfirm(null);
           // Its Undo outlives this page, which goes back right away.
-          toast(`Post moved to the trash (${plural(r.files ?? 0, "file")} including metadata, ${fmtBytes(r.bytes ?? 0)}).`,
-            "ok", undoOf([post]));
+          toast(`Post moved to the trash (${sizeText(r)}).`, "ok", undoOf([post]));
           back();
           return;
         }
@@ -126,7 +130,8 @@ export default function PostPage() {
         // Either way its Undo is a restore of the post: its latest deletion.
         try {
           await getPost(platform, postId);
-          toast(`Item moved to the trash (${fmtBytes(r.bytes ?? 0)}).`, "ok", undoOf([post], "item"));
+          // No size: the confirm said the item's, and a poster may have gone with it.
+          toast("Item moved to the trash.", "ok", undoOf([post], "item"));
           reload();
         } catch (e) {
           if (e.status !== 404) throw e;
@@ -147,7 +152,6 @@ export default function PostPage() {
     <PageHeader
       className="post-page-head"
       title="Post"
-      sub={shown && `@${post.author?.handle || "unknown"} · ${platformLabel(post.platform)}`}
       back={(
         <button type="button" className="btn-secondary btn-back" onClick={back}>
           <Icon name="back" size={15} />Back
@@ -156,7 +160,7 @@ export default function PostPage() {
       actions={shown && (
         // Neutral: the red is for the confirm it opens.
         <button type="button" className="btn-secondary" onClick={() => ask({ type: "post" })}>
-          <Icon name="trash" size={14} />Delete post
+          <Icon name="trash" size={14} />Trash post
         </button>
       )}
     />
@@ -188,6 +192,7 @@ export default function PostPage() {
   ];
   const hasStats = statCells.some(s => s.v != null);
   const totalBytes = media.reduce((s, m) => s + (m.size || 0), 0);
+  const item = media.length > 1 ? Math.min(shownItem, media.length - 1) : null;
   const src = post.source || {};
 
   return (
@@ -199,8 +204,8 @@ export default function PostPage() {
         danger
         busy={busy}
         error={dlgError}
-        title={confirm?.type === "item" ? "Delete this item?" : "Delete this post?"}
-        confirmLabel={confirm?.type === "item" ? "Delete item" : "Delete post"}
+        title={confirm?.type === "item" ? "Trash this item?" : "Trash this post?"}
+        confirmLabel={confirm?.type === "item" ? "Trash item" : "Trash post"}
         onConfirm={runDelete}
         onCancel={() => setConfirm(null)}
       >
@@ -212,8 +217,8 @@ export default function PostPage() {
           </p>
         ) : (
           <p>
-            Move this post ({media.length} media item{media.length === 1 ? "" : "s"}, {fmtBytes(totalBytes)},
-            plus its thumbnails and metadata files) to the trash? Undo, or the Trash page, brings it back; the space is freed once the trash is emptied.
+            Move this post ({post.disk ? sizeText(post.disk) : plural(media.length, "media item")}) to the trash?
+            Undo, or the Trash page, brings it back; the space is freed once the trash is emptied.
           </p>
         )}
       </ConfirmDialog>
@@ -230,7 +235,7 @@ export default function PostPage() {
               key={post.id}
               media={media}
               alt={alt}
-              onDeleteItem={media.length > 1 ? (item, index) => ask({ type: "item", item, index }) : undefined}
+              onIndex={setShownItem}
             />
           </div>
         )}
@@ -340,6 +345,12 @@ export default function PostPage() {
               </span>
             </div>
             {src.meta_path && <CopyField label="meta" value={src.meta_path} />}
+            {/* Here, not by the carousel: away from the dots a wide tap could hit. */}
+            {item != null && (
+              <button type="button" className="btn-secondary post-trash-item" onClick={() => ask({ type: "item", item: media[item], index: item })}>
+                <Icon name="trash" size={14} />Trash item {item + 1} of {media.length}…
+              </button>
+            )}
           </details>
         </div>
       </div>

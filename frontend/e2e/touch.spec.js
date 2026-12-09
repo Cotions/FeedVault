@@ -88,6 +88,24 @@ test("Post page: the stage ends above the screen's bottom, under the page head",
   expect(video.y + video.height).toBeLessThanOrEqual(height);
 });
 
+// #233: a wide picture's stage is as tall as the picture, not a tall black
+// frame (the demo's tweet of @junipervale is about 1.9:1).
+test("Post page: a wide picture gets a stage its own height", async ({ page }) => {
+  await openPost(page, "/p/twitter/1790000000000000201");
+  const img = page.locator(".carousel-slide.is-active img");
+  await expect(img).toBeVisible();
+  await expect.poll(() => img.evaluate(el => el.naturalWidth)).toBeGreaterThan(0);
+  const { w, h } = await img.evaluate(el => ({ w: el.naturalWidth, h: el.naturalHeight }));
+  const stage = page.locator(".carousel-stage");
+  await expect.poll(async () => {
+    const b = await stage.boundingBox();
+    return Math.abs(b.height - b.width * h / w);
+  }).toBeLessThan(4);
+  // Posted and Saved side by side.
+  const [posted, saved] = await page.locator(".post-dates > div").evaluateAll(els => els.slice(0, 2).map(el => el.getBoundingClientRect().top));
+  expect(saved).toBe(posted);
+});
+
 // Every control listed in #159, at least 44px each way (height only for
 // those with a label: they are wider anyway).
 async function sizes(page, sel) {

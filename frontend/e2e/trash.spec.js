@@ -34,8 +34,8 @@ test("History: a deleted post shows as in the trash, comes back from there, and 
   try {
     await page.goto(href(post));
     await expect(page.locator(".post-page-head")).toBeVisible();
-    await page.getByRole("button", { name: "Delete post" }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Delete post" }).click();
+    await page.getByRole("button", { name: "Trash post" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Trash post" }).click();
     await expect(page.getByRole("alertdialog")).toBeHidden();
     await idle(page);
     await dismissToasts(page);
@@ -51,7 +51,8 @@ test("History: a deleted post shows as in the trash, comes back from there, and 
     const row = page.locator(".trash-event").filter({ hasText: /^Deleted/ }).first();
     await expect(row.locator(".trash-event-title")).toHaveText("Deleted from its post page");
     await expect(row.locator(".trash-event-meta")).toContainText(`@${post.author.handle}`);
-    await expect(row.locator(".trash-state")).toHaveText("Now: in the trash");
+    // Still where the deletion left it: no "Now:" pill to say so.
+    await expect(row.locator(".trash-state")).toHaveCount(0);
     await expect(row.locator(".trash-event-thumb img")).toBeVisible();
     await idle(page);
 
@@ -123,5 +124,40 @@ test("Trash: a restore shows on its entry at once, the rest stays usable, and no
   } finally {
     release();
     await putBack(request, posts);
+  }
+});
+
+// A deletion undone from its toast is one quiet row, not two; the row
+// opens the post, and Check for missing files is behind the header's ⋯.
+test("History: an undone deletion is one row that opens the post; Check for missing files is in the ⋯ menu", async ({ page, request }) => {
+  const [post] = await spare(request, 1);
+  try {
+    await trashPosts(request, [post]);
+    const r = await (await request.post("/api/trash/restore", { headers: H, data: { posts: [post.id], from: "undo" } })).json();
+    expect(r.posts).toEqual([post.id]);
+
+    await page.goto("/trash?view=history");
+    const row = page.locator(".trash-event").first();
+    await expect(row.locator(".trash-event-title")).toHaveText("Deleted from the Feed, undone");
+    await expect(row.locator(".trash-state")).toHaveCount(0);
+    await expect(row.getByRole("button")).toHaveCount(0);
+    await idle(page);
+    await row.getByRole("link", { name: `Open @${post.author.handle}'s post` }).click();
+    await expect(page).toHaveURL(new RegExp(`${esc(href(post))}$`));
+    await expect(page.locator(".post-byline-handle")).toHaveText(`@${post.author.handle}`);
+    await idle(page);
+    // Off the post's page before its files go: its media would fail to load.
+    await openPage(page, { name: "Trash", path: "/trash" });
+
+    // Something in the trash, so the header has its ⋯.
+    await trashPosts(request, [post]);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Check for missing files" })).toHaveCount(0);
+    await page.getByRole("button", { name: "More for the trash" }).click();
+    await page.getByRole("menuitem", { name: "Check for missing files" }).click();
+    await expect(page.locator(".toast", { hasText: /^Checked / })).toBeVisible();
+    await idle(page);
+  } finally {
+    await putBack(request, [post]);
   }
 });

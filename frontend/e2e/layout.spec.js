@@ -112,10 +112,10 @@ test.describe("pages", () => {
 
 const DIALOGS = [
   {
-    name: "Post › Delete post (confirm)",
+    name: "Post › Trash post (confirm)",
     open: async page => {
       await openUrl(page, `/p/${S.post.platform}/${S.post.post_id}`, pg => pg.locator(".post-page-head"));
-      await page.getByRole("button", { name: "Delete post" }).click();
+      await page.getByRole("button", { name: "Trash post" }).click();
     },
     scope: ".modal-overlay",
   },

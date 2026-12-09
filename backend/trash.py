@@ -118,6 +118,23 @@ def _post_files(conn, post):
                   post["meta_path"], json.loads(post["side_files"]))
 
 
+def post_size(conn, post_id):
+    """What deleting a post would move to the trash, as delete counts it:
+    {"files", "bytes"} of its media, posters, metadata and side files that
+    exist now. None for a post not in the index."""
+    post = conn.execute("SELECT * FROM posts WHERE id = ?", (post_id,)).fetchone()
+    if post is None:
+        return None
+    files = size = 0
+    for path, _ in _post_files(conn, post):
+        try:
+            size += os.lstat(path).st_size
+        except OSError:
+            continue                            # gone: delete skips it too
+        files += 1
+    return {"files": files, "bytes": size}
+
+
 def _files(media, meta, sides=()):
     files = []
     for m in media:
