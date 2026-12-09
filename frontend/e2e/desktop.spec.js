@@ -184,7 +184,7 @@ test("Review: re-review goes through a creator's kept posts too and leaves them 
     await expect(page).toHaveURL(`/review?${scope}&again=1`);
     await expect(page.getByRole("heading", { level: 2, name: "Re-review" })).toBeVisible();
     await openFilters(page);
-    await expect(page.getByRole("combobox", { name: "Posts to review" })).toHaveValue("1");
+    await expect(page.getByRole("combobox", { name: "Status" })).toHaveValue("1");
     await expect(page.locator(".review-progress")).toContainText("left in this pass");
     expect(await reviewLeft(page)).toBe(posts.length);
     await expect(open).toHaveAttribute("href", href(p0));
@@ -312,7 +312,7 @@ test("a mouse keeps the desktop's sizes", async ({ page, request }) => {
   expect([dot.width, dot.height].map(Math.round)).toEqual([22, 22]);
 
   await openPage(page, { name: "Review", path: "/review" });
-  await expect(page.locator(".review-actions").getByRole("button", { name: "Fullscreen" })).toBeVisible();
+  await expect(page.locator(".review-stage").getByRole("button", { name: "Fullscreen" })).toBeVisible();
   for (const b of await page.locator(".review-actions-row button").all()) {
     expect((await b.boundingBox()).height).toBeLessThan(40);
   }

@@ -178,7 +178,7 @@ test.describe("an iPhone: no Fullscreen API on the page", () => {
 
   test("Review offers Fullscreen on a video only, and it is the video's own", async ({ page }) => {
     await openPage(page, { name: "Review", path: "/review" });
-    const fs = page.locator(".review-actions").getByRole("button", { name: "Fullscreen" });
+    const fs = page.locator(".review-stage").getByRole("button", { name: "Fullscreen" });
     const skip = page.locator(".review-actions").getByRole("button", { name: /^Skip/ });
     const video = page.locator(".review-stage > video.review-media");
     // Anything else loaded: a picture, a text post, a missing file.
@@ -200,8 +200,8 @@ test.describe("an iPhone: no Fullscreen API on the page", () => {
         const row = await sizes(page, ".review-actions-row button");
         const bar = await page.locator(".review-actions").boundingBox();
         const right = await page.locator(".review-actions-row button:visible").last().boundingBox();
-        // ↑, Skip, Undo, Mute: no shortcuts button on a phone.
-        expect(row.length).toBe(4);
+        // ↑, Skip, Undo: no shortcuts button on a phone, Mute for a video only.
+        expect(row.length).toBe(3);
         expect(bar.x + bar.width - (right.x + right.width)).toBeLessThan(16);
         seen.picture = true;
       }
@@ -231,7 +231,7 @@ test.describe("a phone on its side, 812x375", () => {
     expect(await bar.evaluate(el => getComputedStyle(el).position)).toBe("fixed");
     const buttons = await bar.locator("button").evaluateAll(els => els.map(el => el.getBoundingClientRect())
       .filter(r => r.width > 0).map(r => ({ top: r.top, bottom: r.bottom })));
-    expect(buttons.length).toBeGreaterThan(5);
+    expect(buttons.length).toBeGreaterThanOrEqual(5);   // Keep, Trash post, ↑, Skip, Undo
     const height = page.viewportSize().height;
     for (const b of buttons) {
       expect(b.bottom).toBeLessThanOrEqual(height);

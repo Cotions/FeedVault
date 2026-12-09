@@ -2554,7 +2554,7 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
 .review-empty h3 { font-family: var(--display); font-size: 20px; font-weight: 800; color: var(--text); }
 .review-done-mark { color: var(--glow); filter: drop-shadow(0 0 12px rgba(var(--glow-rgb), 0.6)); }
 .review-busy {
-  position: absolute; top: 12px; left: 12px; z-index: 3;
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 3;
   padding: 5px; border-radius: 6px; color: var(--glow); background: rgba(6, 8, 12, 0.8);
 }
 /* The post an undo brought back: the stage lit for a moment, as Links
@@ -2568,7 +2568,28 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
   0%, 35% { box-shadow: inset 0 0 0 2px rgba(var(--glow-rgb), 0.75), inset 0 0 36px rgba(var(--glow-rgb), 0.28); }
   100%    { box-shadow: inset 0 0 0 2px rgba(var(--glow-rgb), 0), inset 0 0 36px rgba(var(--glow-rgb), 0); }
 }
+/* Fullscreen, on the media (F from the keyboard): shown with the pointer
+   on the stage on a desktop, always on a touch screen. */
+.review-fullscreen {
+  position: absolute; top: 10px; left: 10px; z-index: 3;
+  display: grid; place-items: center;
+  width: 34px; height: 34px; padding: 0;
+  color: var(--text); background: rgba(6, 8, 12, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 8px;
+  cursor: pointer;
+}
+.review-fullscreen:hover { background: rgba(6, 8, 12, 0.85); }
+@media (hover: hover) {
+  .review-fullscreen { opacity: 0; transition: opacity 0.15s; }
+  .review-stage:hover .review-fullscreen, .review-fullscreen:focus-visible { opacity: 1; }
+}
+@media (pointer: coarse) { .review-fullscreen { width: 44px; height: 44px; } }
+/* A text post starts under it. */
+.review-stage:has(.review-fullscreen) .review-text { padding-top: 64px; }
+/* As tall as what it holds, at most the stage's height (then it scrolls):
+   no empty box between the post's details and the bottom. */
 .review-side {
+  align-self: start; max-height: 100%;
   min-height: 0;
   display: flex; flex-direction: column; gap: 14px;
   overflow-y: auto;
@@ -2579,10 +2600,13 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
   backdrop-filter: blur(16px);
 }
 .review-scope { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
-/* 40px: a touch target on a phone, where the panel sits under the media. */
-.review-scope .sort-select { width: 100%; min-width: 0; height: 40px; font-size: var(--fs-sm); }
-.review-scope-author { grid-column: 1 / -1; }
-.review-scope-author .picker-input { max-width: none; }
+/* Each filter on its line, named on the left. */
+.review-field { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 8px; }
+.review-field > span { font-size: var(--fs-xs); font-weight: 600; color: var(--text-dim); }
+.review-scope .sort-select { width: 100%; min-width: 0; height: 34px; font-size: var(--fs-sm); }
+/* 40px: a touch target on a touch screen. */
+@media (pointer: coarse) { .review-scope .sort-select { height: 40px; } }
+.review-scope-author .picker-input { max-width: none; width: 100%; }
 .review-progress {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px;
   padding: 12px 14px;
@@ -2618,7 +2642,7 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
 .review-caption { max-height: 30vh; overflow-y: auto; font-size: var(--fs-md); padding: 3px; margin: -3px; scroll-padding: 3px; }
 .review-caption .rich-text { font-size: var(--fs-md); line-height: 1.55; }
 .review-open { font-size: var(--fs-sm); align-self: flex-start; padding-block: 4px; min-height: 24px; }
-.review-actions { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
+.review-actions { display: flex; flex-direction: column; gap: 8px; }
 .review-actions > button { padding: 9px 14px; }
 .review-actions-row { display: flex; gap: 6px; }
 .review-actions-row .btn-secondary { flex: 1; padding: 7px 8px; font-size: var(--fs-sm); gap: 5px; }
@@ -2691,9 +2715,11 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
   .review-stage { height: var(--stage-h, 55vh); }
   /* A backdrop filter would make the panel the bar's containing block. */
   .review-side { backdrop-filter: none; background: rgba(20, 23, 31, 0.92); }
+  /* Keep and Trash post, then one row of small ones: ↑, Skip, Undo, and
+     Trash item (an album) and Mute (a video) only when they apply. */
   .review-actions {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
-    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px;
+    display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px;
     margin: 0;
     padding:
       8px calc(10px + env(safe-area-inset-right))
@@ -2702,19 +2728,24 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
     border-top: 1px solid var(--border);
     box-shadow: 0 -12px 28px -18px rgba(0, 0, 0, 0.9);
   }
-  .review-actions > button { grid-column: span 3; justify-content: center; min-height: 46px; padding: 8px 10px; }
-  .review-actions:has(.btn-danger-soft:not(.is-single)) > button { grid-column: span 2; font-size: var(--fs-sm); }
+  /* Half the bar each: the two of them fill the first row. */
+  .review-actions > button { flex: 1 1 calc(50% - 3px); justify-content: center; min-height: 46px; padding: 8px 10px; }
   .review-actions-row { display: contents; }
-  .review-actions-row .btn-secondary { min-height: 40px; padding: 6px 4px; }
-  /* No Fullscreen button (an iPhone, on a picture): Mute takes its cell. */
-  .review-actions:not(:has(.review-fullscreen)) .review-actions-row:last-child > :first-child { grid-column: span 2; }
+  .review-actions-row .btn-secondary, .review-actions > .review-trash-item {
+    order: 1; flex: 2 1 0; min-width: 0; min-height: 40px; padding: 6px 4px;
+    justify-content: center; font-size: var(--fs-sm); white-space: nowrap; overflow: hidden;
+  }
+  .review-actions-row .review-icon-btn { flex: 1 1 0; min-width: 44px; }
+  .review-actions > .review-trash-item { order: 2; }
+  .review-actions-row .review-icon-btn[aria-label="Mute"] { order: 3; }
   /* No keyboard on a phone: no key hints. */
   .review-side .kbd { display: none; }
   .review-wide { display: none; }
 }
 /* A phone on its side: one row of buttons, not two, under a short stage. */
 @media (max-height: 500px) and (pointer: coarse) {
-  .review-actions { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .review-actions { flex-wrap: nowrap; }
+  .review-actions > :is(.btn-keep, .btn-danger) { flex: 3 1 0; min-width: 0; }
 }
 
 /* ── Scrollbar ──────────────────────────────────────────── */
@@ -3192,7 +3223,6 @@ a.btn-primary { color: var(--on-accent); }
 
 .review-tags { display: flex; flex-direction: column; gap: 7px; }
 .review-tag-btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; }
-.review-scope-tag { grid-column: 1 / -1; }
 
 .tag-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .tag-row {
@@ -4477,16 +4507,23 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
 .review-organize { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 6px; }
 .review-organize > * { min-width: 0; }
 .review-organize > :is(.review-tags, .review-collections):has(.tag-chips li) { flex-basis: 100%; }
-/* A desktop: the small controls in one row under Keep and Trash post,
-   Skip and Undo named, the rest icons (their keys in titles and the ? sheet). */
+/* A desktop: the small controls in one quiet row under Keep and Trash
+   post, Skip and Undo named, the rest icons (their keys in titles and the
+   ? sheet): plain until pointed at, not a second row of boxes. */
 @media (min-width: 641px) and (not ((max-height: 500px) and (pointer: coarse))) {
-  .review-actions { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px 6px; }
-  .review-actions > button { grid-column: 1 / -1; justify-content: center; }
-  .review-actions-row { display: contents; }
-  .review-actions-row .btn-secondary { padding: 7px 4px; justify-content: center; min-width: 0; }
-  .review-nav .btn-secondary:is(:nth-child(2), :nth-child(3)) { grid-column: span 2; }
+  .review-actions > button { justify-content: center; }
+  .review-actions-row { gap: 4px; }
+  .review-actions-row .btn-secondary {
+    flex: 1 1 0; padding: 6px 4px; justify-content: center; min-width: 0;
+    background: transparent; border-color: transparent; color: var(--text-dim);
+  }
+  .review-actions-row .btn-secondary:not(:focus-visible) { box-shadow: none; }
+  .review-actions-row .btn-secondary:hover:not(:disabled) { background: rgba(255, 255, 255, 0.05); color: var(--text); }
+  .review-actions-row .review-icon-btn { flex: 0 0 36px; }
   /* Trash item: a quiet line under the two big ones, not a third red button. */
-  .review-actions > .review-trash-item { background: transparent; border-color: transparent; box-shadow: none; padding: 4px 10px; font-size: var(--fs-sm); margin-top: -4px; }
+  /* Under the small row: on a single item its held slot is the panel's
+     spacing before the post's details, not a hole under Trash post. */
+  .review-actions > .review-trash-item { order: 1; background: transparent; border-color: transparent; box-shadow: none; padding: 4px 10px; font-size: var(--fs-sm); margin-top: -4px; }
   .review-actions > .review-trash-item:hover:not(:disabled) { background: rgba(229, 72, 77, 0.1); }
 }
 /* A phone: the post's byline and caption right under the media, where the
@@ -4539,17 +4576,23 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
   .tag-row .tag-row-actions { opacity: 0; transition: opacity 0.12s; }
   .tag-row:is(:hover, :focus-within) .tag-row-actions { opacity: 1; }
 }
-/* Review on a desktop: the panel with Keep and Trash is on the right, so a
-   toast sits at the left of the post instead of over the buttons. */
-@media (min-width: 900px) {
-  body:has(.review) .toasts { right: auto; left: 220px; align-items: flex-start; }
+/* Review: a toast on the title's line, under the header, never over the
+   media's lower part, the caption or the buttons. */
+body:has(.review) .toasts {
+  top: calc(var(--header-h) + 16px); bottom: auto;
+  left: 200px; right: 0; align-items: center;
+}
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
+  body:has(.review) .toasts {
+    top: calc(var(--header-h) + 8px);
+    left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right));
+  }
 }
 /* A phone: no keyboard, so no shortcuts button in Review's bar; Skip takes
    its cell. And Trash item, on a single item, gives its row back (the bar is
    pinned to the bottom, so Keep stays put anyway). */
 @media (max-width: 640px) and (hover: none), (max-height: 500px) and (pointer: coarse) {
   .review-actions-row .btn-secondary[aria-label="Keyboard shortcuts"] { display: none; }
-  .review-nav > :nth-child(2) { grid-column: span 2; }
 }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   .review-actions > .btn-danger-soft.is-single { display: none; }
