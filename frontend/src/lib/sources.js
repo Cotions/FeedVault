@@ -60,7 +60,7 @@ localStorage.removeItem("feedvault.syncAll");   // job ids kept by older builds 
    starts, moves on or ends (a source shows its sync's state and, once it has
    ended, its result). Live job state comes from the shared jobs poll.
 
-   { data, error, reload, jobOf(source), sync(source), remove(source) } */
+   { data, error, reload, saved(source), jobOf(source), sync(source), remove(source) } */
 export function useSources() {
   const { refreshKey } = useScan();
   const { list, started } = useJobs();
@@ -68,7 +68,17 @@ export function useSources() {
   const syncs = useMemo(() => (list?.jobs || []).filter(j => SYNC_KINDS.has(j.kind)), [list]);
   const live = syncs.filter(j => !ENDED.has(j.state)).map(j => `${j.id}:${j.state}`).join(",");
   const api = useApi(getSources, `${refreshKey}|${live}`);
-  const { reload } = api;
+  const { reload, mutate } = api;
+
+  // A source the backend just saved (its answer): shown at once, then the
+  // list reloads. Until then its row would show it as it was, and a
+  // dialog opened from it (Custom…) would start from that (#172).
+  const saved = useCallback(source => {
+    if (source?.id != null) {
+      mutate(d => ({ ...d, sources: (d.sources || []).map(x => (x.id === source.id ? { ...x, ...source } : x)) }));
+    }
+    reload();
+  }, [mutate, reload]);
 
   // The source's sync while it is queued or running, from the jobs poll.
   const jobOf = useCallback(
@@ -92,7 +102,7 @@ export function useSources() {
     return r;
   }, [reload]);
 
-  return { ...api, jobOf, sync, remove };
+  return { ...api, saved, jobOf, sync, remove };
 }
 
 // One "Sync all" (GET /api/jobs sync_all): what its summary is hidden and toasted by.

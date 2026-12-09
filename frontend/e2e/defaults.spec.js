@@ -14,17 +14,29 @@ const twitter = async request => (await (await request.get("/api/config", { head
   .source_defaults.find(b => b.tool === "gallery-dl" && b.platform === "twitter");
 const source = async (request, s) => (await (await request.get(`/api/sources/${s.id}`, { headers: H })).json());
 
+// The two sources, X's Default and its presets back as they were. Run
+// before as well as after: an attempt cut short by the test's timeout
+// cannot clean up (its request context is gone), and its retry, on the
+// same instance, would find the sources there and not add them (#172).
+async function cleanUp(request) {
+  const { sources } = await (await request.get("/api/sources", { headers: H })).json();
+  for (const s of sources) {
+    if (/\be2e_defaults_(plain|own)$/.test(s.target)) await request.delete(`/api/sources/${s.id}`, { headers: H });
+  }
+  await request.post("/api/config", { headers: H, data: { source_defaults: { "gallery-dl": { twitter: null } } } });
+  for (const p of (await twitter(request)).presets) await request.delete(`/api/presets/${p.id}`, { headers: H });
+}
+
 async function withSources(request, run) {
   const add = async (target, options) => (await (await request.post("/api/sources", {
     headers: H, data: { target, ...(options ? { options } : {}) } })).json()).source;
-  const plain = await add("https://x.com/e2e_defaults_plain");
-  const own = await add("https://x.com/e2e_defaults_own", { media: "videos" });
+  await cleanUp(request);
   try {
+    const plain = await add("https://x.com/e2e_defaults_plain");
+    const own = await add("https://x.com/e2e_defaults_own", { media: "videos" });
     await run({ plain, own });
   } finally {
-    for (const s of [plain, own]) if (s) await request.delete(`/api/sources/${s.id}`, { headers: H });
-    await request.post("/api/config", { headers: H, data: { source_defaults: { "gallery-dl": { twitter: null } } } });
-    for (const p of (await twitter(request)).presets) await request.delete(`/api/presets/${p.id}`, { headers: H });
+    await cleanUp(request);
   }
 }
 
@@ -116,6 +128,8 @@ test("presets: made in Settings, picked on a source's row; Custom opens at its t
     await expect.poll(async () => (await source(request, plain)).preset).toBe(null);
     await pick(plainRow).selectOption({ label: NAME });
     await expect.poll(async () => (await source(request, plain)).preset?.id).toBe(made.id);
+    // The row shows it too before Custom… is opened from it.
+    await expect(pick(plainRow)).toHaveValue(made.id);
 
     // Custom…: a plain form of what it has now, open at its top (#235):
     // no "set here" marks, no Download radios, no full history.
