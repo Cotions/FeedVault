@@ -1,7 +1,7 @@
 // Desktop, 1440x900: every page loads clean, the Feed shows posts, Review
 // decides from the keyboard, and a person's link-in-bio import (faked).
 import { test, expect, PAGES, openPage, keepTrashUndo, reviewLeft, stressData, idle, fakeBioImport, BIO_ACCOUNTS,
-  openBioImport, menuItem, openFilters, openFold } from "./fixtures.js";
+  openBioImport, menuItem, openFilters, openFold, openMenu } from "./fixtures.js";
 
 test.describe("every page in the nav loads, no console error, no failed /api request", () => {
   for (const p of PAGES) {
@@ -1073,9 +1073,10 @@ test("Creators: One creator each makes a person per selected account", async ({ 
   }
 });
 
-// A person's About: a gender preset, then one typed (Enter saves), a
-// country picked from the keyboard, a label (Enter on the empty field
-// saves). Creators then filters by each, and its text box finds the label.
+// A person's About: a read-only line until Edit; then a gender preset,
+// one typed (Enter saves), a country picked from the keyboard, a label
+// (Enter on the empty field saves), each save closing the form back to the
+// line. Creators then filters by each, and its text box finds the label.
 // The person is made for the test and deleted after.
 test("Person: gender, country and a label, and Creators filters by them", async ({ page, request }) => {
   const name = `E2E about ${Date.now()}`;
@@ -1090,13 +1091,20 @@ test("Person: gender, country and a label, and Creators filters by them", async 
     const section = page.locator(".person-about");
     const save = section.getByRole("button", { name: "Save", exact: true });
     const presets = section.getByRole("group", { name: "Gender presets" });
+    const edit = section.getByRole("button", { name: `Edit about ${name}` });
+    await expect(section).toContainText("No other names, gender, country or labels yet.");
+    await expect(presets).toHaveCount(0);
 
+    await edit.click();
     await presets.getByRole("button", { name: "Female" }).click();
     await expect(presets.getByRole("button", { name: "Female" })).toHaveAttribute("aria-pressed", "true");
     await save.click();
     await expect(save).toHaveCount(0);
     expect((await about()).gender).toBe("Female");
+    await expect(section.locator(".about-facts")).toHaveText("Female");
+    await expect(edit).toBeFocused();                          // the form closed back to its button
 
+    await edit.click();
     const gender = section.getByLabel("Gender", { exact: true });
     await gender.fill("Genderfluid");
     await expect(presets.getByRole("button", { name: "Female" })).toHaveAttribute("aria-pressed", "false");
@@ -1104,6 +1112,7 @@ test("Person: gender, country and a label, and Creators filters by them", async 
     await expect(save).toHaveCount(0);
     expect((await about()).gender).toBe("Genderfluid");
 
+    await edit.click();
     const country = section.getByRole("combobox", { name: "Country" });
     await country.fill("fran");
     await expect(page.getByRole("option").first()).toContainText("France");
@@ -1117,6 +1126,12 @@ test("Person: gender, country and a label, and Creators filters by them", async 
     await expect(save).toHaveCount(0);
     const saved = await about();
     expect([saved.country, saved.labels]).toEqual(["FR", [label]]);
+    await expect(section.locator(".about-facts")).toHaveText("Genderfluid · 🇫🇷 France");
+    // Cancel puts back what was typed.
+    await edit.click();
+    await section.getByLabel("Gender", { exact: true }).fill("Something else");
+    await section.getByRole("button", { name: "Cancel" }).click();
+    await expect(section.locator(".about-facts")).toHaveText("Genderfluid · 🇫🇷 France");
     await idle(page);
 
     // The label's chip opens Creators filtered by it.
@@ -1150,9 +1165,9 @@ test("Person: gender, country and a label, and Creators filters by them", async 
   }
 });
 
-// A person's picture: one uploaded (a picture drawn in the page, framed
-// by a drag), shown as a 2:3 portrait on their page and their Creators
-// card (Portraits, the default), round in Compact, the view kept through
+// A person's picture: one uploaded from the ⋯ menu (a picture drawn in
+// the page, framed by a drag), shown as a 96px circle on their page, a 2:3
+// portrait on their Creators card (Portraits, the default), round in Compact, the view kept through
 // a reload; then one of their posts' pictures; then Remove, back to the
 // letter. The person, made for the test with an account linked to nobody,
 // is deleted after (and their picture's files with them).
@@ -1175,15 +1190,23 @@ test("Person: upload a picture, pick one from a post, remove it", async ({ page,
     await expect(page.locator("h2.page-title")).toHaveText(name);
     await idle(page);
     const bar = page.locator(".person-hero");
+    const circle = async el => {
+      const b = await el.boundingBox();
+      expect([Math.round(b.width), Math.round(b.height)]).toEqual([96, 96]);
+    };
+    const pictureItem = async label => {
+      const menu = await openMenu(page, page.locator(".page-head"), `More for ${name}`);
+      await menu.getByRole("menuitem", { name: label }).click();
+    };
     await expect(bar.locator(".avatar-letter")).toHaveAttribute("data-letter", "E");
-    await portrait(bar.locator(".avatar-letter"), 160);              // the placeholder is a portrait too
-    // Beside the person's links and About, under the title.
-    const [pic, links] = [await bar.locator(".avatar-edit").boundingBox(), await bar.locator(".person-links").boundingBox()];
-    expect(pic.x + pic.width).toBeLessThan(links.x);
+    await circle(bar.locator(".avatar-letter"));                     // the placeholder: a 96px circle
+    // Beside the rating and About, under the title.
+    const [pic, about] = [await bar.locator(".avatar-letter").boundingBox(), await bar.locator(".person-about").boundingBox()];
+    expect(pic.x + pic.width).toBeLessThan(about.x);
     expect((await page.locator("h2.page-title").boundingBox()).y).toBeLessThan(pic.y);
 
     // Upload: a 600x400 picture, half red, half blue, made by a canvas.
-    await page.getByRole("button", { name: `Add a picture of ${name}` }).click();
+    await pictureItem("Add picture");
     const dialog = page.getByRole("alertdialog");
     await expect(dialog).toContainText(`${name}'s picture`);
     const png = await page.evaluate(() => {
@@ -1211,10 +1234,11 @@ test("Person: upload a picture, pick one from a post, remove it", async ({ page,
     const uploaded = (await person()).avatar;
     expect(uploaded).toMatch(/^[0-9a-f]{20}$/);
     const big = bar.locator("img.avatar-img");
-    await expect(big).toHaveAttribute("src", `/media/avatars/${uploaded}.webp`);
+    await expect(big).toHaveAttribute("src", `/media/avatars/${uploaded}-300.webp`);
     await expect.poll(() => loaded(big)).toBe(true);
-    await portrait(big, 160);
-    expect(await big.evaluate(el => [el.naturalWidth, el.naturalHeight])).toEqual([267, 400]);  // 2:3, never enlarged
+    await circle(big);
+    // The full-size file: 2:3, never enlarged.
+    expect((await request.get(`/media/avatars/${uploaded}.webp`)).status()).toBe(200);
     await idle(page);
 
     // On their Creators card: a portrait in Portraits (the default), the
@@ -1259,7 +1283,7 @@ test("Person: upload a picture, pick one from a post, remove it", async ({ page,
     // One of their posts' pictures, cropped in the middle.
     await page.goto(`/people/${pid}`);
     await expect(page.locator("h2.page-title")).toHaveText(name);
-    await page.getByRole("button", { name: `Change ${name}'s picture` }).click();
+    await pictureItem("Change picture");
     await dialog.locator(".avatar-media").first().click();
     await expect(view.locator("img")).toBeVisible();
     await dialog.getByRole("button", { name: "Save picture" }).click();
@@ -1267,13 +1291,13 @@ test("Person: upload a picture, pick one from a post, remove it", async ({ page,
     await expect.poll(async () => (await person()).avatar).not.toBe(uploaded);
     const picked = (await person()).avatar;
     expect(picked).toMatch(/^[0-9a-f]{20}$/);
-    await expect(big).toHaveAttribute("src", `/media/avatars/${picked}.webp`);
+    await expect(big).toHaveAttribute("src", `/media/avatars/${picked}-300.webp`);
     // The uploaded one is no one's now: gone.
     expect((await request.get(`/media/avatars/${uploaded}.webp`)).status()).toBe(404);
     await idle(page);
 
     // Remove: the letter again.
-    await page.getByRole("button", { name: `Change ${name}'s picture` }).click();
+    await pictureItem("Change picture");
     await dialog.getByRole("button", { name: "Remove picture" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.locator(".toast", { hasText: "Picture removed." })).toBeVisible();

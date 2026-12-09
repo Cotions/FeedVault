@@ -1746,31 +1746,8 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
   object-position: center;
   font-size: 44px;
 }
-.avatar-letter.is-portrait.is-large { font-size: 64px; }
-
-/* The person page's portrait, a button that opens the picture dialog. */
-.avatar-edit {
-  position: relative;
-  flex-shrink: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 10px;
-  background: none;
-  color: inherit;
-  cursor: pointer;
-}
-.avatar-edit:hover .avatar-letter, .avatar-edit:hover .avatar-img { border-color: rgba(var(--glow-rgb), 0.75); }
-.avatar-edit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.avatar-edit-badge {
-  position: absolute; right: 8px; bottom: 8px;
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 28px; height: 28px;
-  border-radius: 50%;
-  color: var(--text-dim);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-}
-.avatar-edit:hover .avatar-edit-badge { color: var(--accent-hover); }
+/* The person page's head: a 96px circle, a portrait cropped from its top third. */
+.avatar-letter.is-hero, .avatar-img.is-hero { width: 96px; height: 96px; font-size: 38px; object-position: center 30%; }
 
 /* The picture dialog (components/AvatarDialog). */
 .avatar-pick { display: flex; flex-direction: column; gap: 16px; }
@@ -3630,26 +3607,20 @@ a.chip.platform-chip:hover { color: var(--accent-hover); border-color: rgba(var(
 /* The portrait dialog's Remove picture (the head's Delete person is in its ⋯ menu now). */
 .person-delete { flex-shrink: 0; white-space: nowrap; }
 .person-delete:hover:not(:disabled) { color: #ffb3b5; }
-/* The person across the app on the left, their new posts and what they are
-   set to (Muted, Not synced) on the right of the same line (below it when
-   the line is full). */
-.person-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 4px 0 20px; }
-/* The card's head: their portrait on the left, the person across the app
-   and About beside it; the portrait above them on a phone. */
+/* The card's head: their picture, a 96px circle, then the rating and
+   About's line (or its form), and what the ⋯ menu's switches are set to
+   (Muted, Not synced) on the right. On a phone the switches go under. */
 .person-hero {
-  display: grid; grid-template-columns: clamp(170px, 17vw, 230px) minmax(0, 1fr); gap: 18px 26px;
+  display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 14px 22px;
   align-items: start; margin: 4px 0 22px;
 }
-.person-hero .avatar-edit { width: 100%; }
-.person-hero-main { min-width: 0; }
-.person-hero-main > .person-bar { margin: 0 0 18px; }
-.person-hero-main > .person-about { margin-bottom: 0; padding-top: 16px; border-top: 1px solid var(--border-soft); }
+.person-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-height: 32px; }   /* on the rating's line */
+.person-state:empty { display: none; }
 .person-hero + .person-section { padding-top: 18px; border-top: 1px solid var(--border-soft); }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
-  .person-hero { grid-template-columns: minmax(0, 1fr); }
-  .person-hero .avatar-edit { width: min(200px, 60%); }
+  .person-hero { grid-template-columns: 96px minmax(0, 1fr); }
+  .person-state { grid-column: 1 / -1; justify-content: flex-start; min-height: 0; }
 }
-.person-links { display: flex; flex-wrap: wrap; gap: 8px; }
 /* Review and its icon-only Re-review as one split button: they wrap together,
    share a 1px border, and the hovered half draws its whole border on top. */
 .link-pair { display: inline-flex; }
@@ -3657,7 +3628,30 @@ a.chip.platform-chip:hover { color: var(--accent-hover); border-color: rgba(var(
 .link-pair > a + a { margin-left: -1px; padding: 7px 10px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .link-pair > a:hover { position: relative; }
 .person-new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
-.person-new:empty { display: none; }
+/* Their newest posts: square tiles, two rows at most whatever the
+   width (6, 4 or 3 a row), the rest one click away (See all). */
+.person-posts-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; margin-bottom: 12px; }
+.person-posts-head > .card-title { margin: 0; }
+.person-posts-head > .text-link { display: inline-flex; align-items: center; gap: 2px; min-height: 24px; font-size: var(--fs-sm); }   /* a 24px target */
+.person-posts { container-type: inline-size; }
+.person-posts-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.person-posts-grid > :nth-child(n+7) { display: none; }
+@container (min-width: 520px) {
+  .person-posts-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .person-posts-grid > :nth-child(-n+8) { display: flex; }
+}
+@container (min-width: 820px) {
+  .person-posts-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .person-posts-grid > :nth-child(-n+12) { display: flex; }
+}
+.person-posts-grid > .post-card { margin: 0; border-radius: 10px; }
+.person-posts-grid > .post-card > .post-info { display: none; }   /* whose and when: the Feed says it */
+.person-posts-grid .post-cover, .person-posts-grid .post-textbody, .person-post-skeleton { aspect-ratio: 1; }
+.person-posts-grid .post-cover-media { width: 100%; height: 100%; min-height: 0; max-height: none; }
+.person-posts-grid .post-cover-broken { height: 100%; }
+.person-posts-grid .post-textbody { overflow: hidden; padding: 12px; }
+.person-posts-grid .post-textbody p { font-size: var(--fs-sm); -webkit-line-clamp: 6; }
+.person-post-skeleton { display: flex; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); }
 /* Sections apart by a rule, as Settings' cookie notes are. */
 .person-section { margin-bottom: 22px; }
 .person-section + .person-section { padding-top: 18px; border-top: 1px solid var(--border-soft); }
@@ -3755,10 +3749,7 @@ a.chip.platform-chip:hover { color: var(--accent-hover); border-color: rgba(var(
    the open form). */
 .bio-import-fold { margin-top: 12px; }
 .person-link-add:has(> .link-form-open) { padding: 0; border: none; }
-/* The header's search on a person's page: what does not match is hidden,
-   not gone, so what was typed in it is still there after. */
-.person-hero[hidden], .person-section[hidden], .person-link-add[hidden] { display: none; }
-.person-search .creator-sub { white-space: normal; }
+.person-section[hidden], .person-link-add[hidden] { display: none; }
 :is(.bio-import-open, .link-form-open) { display: inline-flex; align-items: center; gap: 7px; }
 .bio-import-form > .btn-ghost, .link-form-actions > .btn-ghost { flex-shrink: 0; }
 .bio-import-off { white-space: normal; overflow: visible; margin: 0 0 8px; }
@@ -3784,7 +3775,7 @@ a.chip.platform-chip:hover { color: var(--accent-hover); border-color: rgba(var(
    on a phone). Labels are blue, apart from the posts' green tags. */
 .person-about-form { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px 24px; align-items: start; }
 .about-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.about-rating, .about-labels, .person-about-form > .person-notes-actions { grid-column: 1 / -1; }
+.about-labels, .person-about-form > .person-notes-actions { grid-column: 1 / -1; }
 .person-about-form > .person-notes-actions { margin-top: 0; }
 .about-label { font-size: var(--fs-sm); font-weight: 700; letter-spacing: 0; color: var(--muted); }
 .about-gender { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -3799,6 +3790,13 @@ a.chip.platform-chip:hover { color: var(--accent-hover); border-color: rgba(var(
 .tag-chip.label-chip { color: var(--blue); background: rgba(91, 157, 255, 0.1); border-color: rgba(91, 157, 255, 0.3); }
 .tag-chip.label-chip > a { min-width: 24px; justify-content: center; }      /* a one-letter label: still a 24px target */
 @media (max-width: 760px) { .person-about-form { grid-template-columns: minmax(0, 1fr); } }
+/* About, read only: the rating, then one line of what is noted and Edit. */
+.person-about { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.person-about > .person-about-form { margin-top: 8px; }
+.about-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
+.about-facts { color: var(--text-dim); overflow-wrap: anywhere; }
+.about-summary .creator-sub { white-space: normal; }
+.about-summary > .about-edit { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: var(--fs-sm); }
 /* A person card's country, before the name, and labels on one line, cut
    to fit (the line's title names them all). */
 .person-flag { margin-right: 6px; }

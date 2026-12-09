@@ -90,18 +90,29 @@ export function CountryPicker({ codes, value, onChange, id }) {
   );
 }
 
-/* A person's aliases (the other names they go by: the searches and pickers
-   find them by these too), gender, country and labels, edited together and saved as
-   the notes are: nothing is sent until Save (Enter in the gender field,
-   or in an empty label field, saves too).
+/* A person's About: the rating, then one read-only line (the other names
+   they go by, gender, country, labels) with an Edit button that turns it
+   into the form. The rating is apart: a click on the stars saves it at once
+   (onRate), editing or not.
 
-   The rating is apart: a click on the stars saves it at once (onRate).
+   The form edits aliases (the searches and pickers find them by these
+   too), gender, country and labels together, saved as the notes are:
+   nothing is sent until Save (Enter in the gender field, or in an empty
+   label field, saves too). Cancel puts them back and closes it.
 
    Props: person, attributes (GET /api/people/attributes, or null while it
-   loads), draft ({ aliases, gender, country, labels }, each null when untouched),
-   onDraft(changes), dirty, busy, onSave(), onDiscard(), onRate(rating or null). */
-export default function PersonAbout({ person: p, attributes, draft, onDraft, dirty, busy, onSave, onDiscard, onRate }) {
+   loads), editing, onEdit(), draft ({ aliases, gender, country, labels },
+   each null when untouched), onDraft(changes), dirty, busy, onSave(),
+   onCancel(), onRate(rating or null). */
+export default function PersonAbout({ person: p, attributes, editing, onEdit, draft, onDraft, dirty, busy, onSave, onCancel, onRate }) {
   const ids = useId();
+  const editRef = useRef(null);
+  const wasEditing = useRef(editing);
+  // The Edit button takes the focus back when the form closes.
+  useEffect(() => {
+    if (wasEditing.current && !editing) editRef.current?.focus({ preventScroll: true });
+    wasEditing.current = editing;
+  }, [editing]);
   const gender = draft.gender ?? p.gender;
   const country = draft.country ?? p.country;
   const labels = draft.labels ?? p.labels;
@@ -110,18 +121,58 @@ export default function PersonAbout({ person: p, attributes, draft, onDraft, dir
   const isPreset = g => cleanGender(gender) === g;
   // Genders others have, beyond the presets: suggested as they are typed.
   const used = (attributes?.genders || []).map(g => g.name).filter(g => !presets.some(x => x.toLowerCase() === g.toLowerCase()));
+  const submit = () => { if (busy) return; if (dirty) onSave(); else onCancel(); };
+
+  const rating = (
+    <div className="about-rating">
+      <div className="about-rating-line">
+        <RatingInput value={p.rating} busy={busy} onChange={onRate} />
+        <span className="creator-sub">{p.rating ? `${starsText(p.rating)} of 5` : "Not rated"}</span>
+      </div>
+    </div>
+  );
+
+  if (!editing) {
+    const facts = [
+      (p.aliases || []).length > 0 && `aka ${p.aliases.join(", ")}`,
+      p.gender,
+      p.country && `${countryFlag(p.country)} ${countryName(p.country)}`,
+    ].filter(Boolean);
+    const empty = !facts.length && !p.labels.length;
+    return (
+      <section className="person-about" aria-label="About">
+        {rating}
+        <div className="about-summary">
+          {empty ? <span className="creator-sub">No other names, gender, country or labels yet.</span> : (
+            <>
+              {facts.length > 0 && <span className="about-facts">{facts.join(" · ")}</span>}
+              {p.labels.length > 0 && (
+                <ul className="tag-chips label-chips" aria-label="Labels">
+                  {p.labels.map(name => (
+                    <li key={name} className="tag-chip label-chip">
+                      <Link to={`/creators?${new URLSearchParams({ label: name })}`} title={`Creators labelled ${name}`}>
+                        <span className="tag-chip-name">{name}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+          <button ref={editRef} type="button" className="btn-ghost about-edit" onClick={onEdit}
+                  aria-label={`Edit about ${p.name}`} title="Other names, gender, country and labels">
+            <Icon name="pencil" size={13} /> Edit
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   return (
-    <section className="person-section person-about">
-      <h3 className="card-title">About</h3>
-      <form className="person-about-form" onSubmit={e => { e.preventDefault(); if (dirty && !busy) onSave(); }}>
-        <div className="about-field about-rating">
-          <span className="about-label">Rating</span>
-          <div className="about-rating-line">
-            <RatingInput value={p.rating} busy={busy} onChange={onRate} />
-            <span className="creator-sub">{p.rating ? `${starsText(p.rating)} of 5` : "Not rated"}</span>
-          </div>
-        </div>
+    <section className="person-about" aria-label="About">
+      {rating}
+      <form className="person-about-form" onSubmit={e => { e.preventDefault(); submit(); }}
+            onKeyDown={e => { if (e.key === "Escape" && !dirty && !e.defaultPrevented) onCancel(); }}>
 
         <div className="about-field about-labels about-aliases">
           <span className="about-label" id={`${ids}-aliases`}>Also known as</span>
@@ -218,12 +269,10 @@ export default function PersonAbout({ person: p, attributes, draft, onDraft, dir
           </div>
         </div>
 
-        {dirty && (
-          <div className="person-notes-actions">
-            <button type="submit" className="btn-primary" disabled={busy}>Save</button>
-            <button type="button" className="btn-ghost" disabled={busy} onClick={onDiscard}>Discard</button>
-          </div>
-        )}
+        <div className="person-notes-actions">
+          <button type="submit" className="btn-primary" disabled={busy}>Save</button>
+          <button type="button" className="btn-ghost" disabled={busy} onClick={onCancel}>Cancel</button>
+        </div>
       </form>
     </section>
   );

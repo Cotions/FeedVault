@@ -256,13 +256,21 @@ test("Profiles: one Add profile box; the other ways fold behind More ways to add
   });
 });
 
-test("a person's head: Feed is the one button, Review … Trash are in the ⋯ menu", async ({ page, request }) => {
+test("a person's page: their newest posts with See all, Review … Trash and the picture in the ⋯ menu", async ({ page, request }) => {
   await withPerson(page, request, async ({ person }) => {
-    const nav = page.locator(".person-hero .person-links");
-    await expect(nav.getByRole("link")).toHaveCount(1);
-    await expect(nav.getByRole("link", { name: "Feed" })).toHaveAttribute("href", `/?person=${person.id}`);
+    // Their newest posts, two rows of six at 1440 wide, under who they are.
+    const posts = page.getByRole("region", { name: `${person.name}'s newest posts` });
+    const tiles = posts.locator(".person-posts-grid > .post-card");
+    await expect(tiles.first()).toBeVisible();
+    const shown = await tiles.count();
+    expect(shown).toBeGreaterThan(0);
+    expect(shown).toBeLessThanOrEqual(12);
+    const tops = new Set(await tiles.evaluateAll(els => els.map(e => e.offsetTop)));            // not moved by their rise
+    expect(tops.size).toBeLessThanOrEqual(2);
+    await expect(posts.getByRole("link", { name: "See all" })).toHaveAttribute("href", `/?person=${person.id}`);
+    await expect(page.locator(".person-hero").getByRole("link")).toHaveCount(0);   // no button row: the picture, rating and About
     const menu = await openMenu(page, page.locator(".page-head"), `More for ${person.name}`);
-    expect(await itemsOf(menu)).toEqual(["Review", "Re-review", "Overview", "Trash", "Rename", "Mute", "Don't sync", "Delete person"]);
+    expect(await itemsOf(menu)).toEqual(["Review", "Re-review", "Overview", "Trash", "Rename", "Add picture", "Mute", "Don't sync", "Delete person"]);
     await expect(menu.getByRole("separator")).toHaveCount(2);
     for (const [name, href] of [
       ["Review", `/review?person=${person.id}`], ["Re-review", `/review?person=${person.id}&again=1`],

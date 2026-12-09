@@ -124,8 +124,9 @@ function ProfileDetails({ id, account: a, sources, jobOf }) {
   );
 }
 
-// "@handle" and its name, or a source's own name; then one quiet line.
-function ProfileId({ account: a, source: s }) {
+// "@handle" and its name (not when it is the person's own: said once, in
+// the page's title), or a source's own name; then one quiet line.
+function ProfileId({ account: a, source: s, personName }) {
   if (!a) {
     const name = sourceName(s);
     return (
@@ -139,7 +140,7 @@ function ProfileId({ account: a, source: s }) {
     );
   }
   const handle = `@${a.handle || a.id}`;
-  const named = a.name && a.name !== a.handle;
+  const named = a.name && a.name !== a.handle && a.name.trim().toLowerCase() !== (personName || "").trim().toLowerCase();
   return (
     <span className="person-profile-id">
       <span className="creator-name" title={named ? `${handle} · ${a.name}` : handle}>
@@ -166,7 +167,7 @@ function useDetails() {
 /* A profile with one source, the usual one: the account (when it has one
    yet) and its source on one line. Copy, Sync and one ⋯ menu; the rest of
    what the two rows had is in the menu or in the details. */
-function SourceProfile({ profile, personOff, busy, job, jobOf, onSync, onSaved, onLinked, onRemove, onUnlink, onNoSync }) {
+function SourceProfile({ profile, personName, personOff, busy, job, jobOf, onSync, onSaved, onLinked, onRemove, onUnlink, onNoSync }) {
   const { account: a, sources: [s] } = profile;
   const act = useSourceActions({ source: s, job, onSync, onSaved, onLinked });
   const details = useDetails();
@@ -179,7 +180,7 @@ function SourceProfile({ profile, personOff, busy, job, jobOf, onSync, onSaved, 
         data-profile={profile.key} data-source-id={s.id}>
       <div className="person-profile-line">
         <PlatformIcon platform={a?.platform || s.platform} />
-        <ProfileId account={a} source={s} />
+        <ProfileId account={a} source={s} personName={personName} />
         <SourceCells source={s} job={job} act={act} />
         <span className="person-profile-actions">
           {url && <CopyAddress url={url} label={name} />}
@@ -239,7 +240,7 @@ function SourceLine({ source: s, job, onSync, onSaved, onRemove }) {
 /* An account with no source (indexed, never synced from here), or with
    several (two tabs of an X profile): its own line, then one line per
    source. Move takes every source of it along. */
-function AccountProfile({ profile, personOff, busy, jobOf, onSync, onSaved, onLinked, onRemove, onUnlink, onNoSync }) {
+function AccountProfile({ profile, personName, personOff, busy, jobOf, onSync, onSaved, onLinked, onRemove, onUnlink, onNoSync }) {
   const { account: a, sources } = profile;
   const toast = useToast();
   const details = useDetails();
@@ -266,7 +267,7 @@ function AccountProfile({ profile, personOff, busy, jobOf, onSync, onSaved, onLi
     <li className={`person-profile${off ? " is-nosync" : ""}`} data-profile={profile.key}>
       <div className="person-profile-line">
         <PlatformIcon platform={a.platform} />
-        <ProfileId account={a} />
+        <ProfileId account={a} personName={personName} />
         {off && sources.length === 0 && <span className="person-profile-mark"><NotSyncedChip /></span>}
         <span className="person-profile-actions">
           {url && <CopyAddress url={url} label={name} />}
@@ -411,7 +412,7 @@ export default function PersonProfiles({ person: p, query = "", sources, authors
   }
 
   const row = {
-    personOff: p.no_sync ? p.name : null, busy, jobOf: sources.jobOf, onSync: sources.sync, onSaved: sources.reload,
+    personName: p.name, personOff: p.no_sync ? p.name : null, busy, jobOf: sources.jobOf, onSync: sources.sync, onSaved: sources.reload,
     onLinked: changed, onRemove: setRemoving, onUnlink: unlink, onNoSync,
   };
   return (

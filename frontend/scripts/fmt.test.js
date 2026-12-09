@@ -2,7 +2,7 @@
 // `npm test`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { distinctTail, fmtClock, fmtDay, fmtIn, plural } from "../src/lib/fmt.js";
+import { distinctTail, fmtAgo, fmtClock, fmtDay, fmtIn, plural } from "../src/lib/fmt.js";
 
 // #139: a job waiting out the pause reads the same on Jobs as on Creators.
 test("how long until a time: seconds under a minute, else minutes rounded up", () => {
@@ -48,4 +48,20 @@ test("a day reads Today, Yesterday, then its date; a time reads as the clock", (
   assert.equal(fmtDay(at(2025, 11, 31), now), "Wed Dec 31, 2025");
   assert.equal(fmtClock(at(2026, 9, 21, 9, 5)), "09:05");
   assert.equal(fmtClock(at(2026, 9, 21, 23, 59)), "23:59");
+});
+
+test("how long ago: seconds to days, then months and years, never a count of days past a month", () => {
+  const now = 2_000_000_000 * 1000;
+  const ago = s => fmtAgo(now / 1000 - s, now);
+  const day = 86400;
+  assert.equal(ago(5), "5s ago");
+  assert.equal(ago(3 * 3600), "3h ago");
+  assert.equal(ago(29 * day), "29d ago");
+  assert.equal(ago(30 * day), "1 month ago");
+  assert.equal(ago(75 * day), "2 months ago");
+  assert.equal(ago(364 * day), "11 months ago");
+  assert.equal(ago(365 * day), "1 year ago");
+  assert.equal(ago(366 * day), "1 year ago");
+  assert.equal(ago(1003 * day), "2 years ago");
+  assert.equal(fmtAgo(null), "never");
 });

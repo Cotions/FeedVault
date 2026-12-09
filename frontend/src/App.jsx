@@ -142,7 +142,6 @@ export default function App() {
   const [query,      setQuery]      = useState(urlQ);
   const [seenUrlQ,   setSeenUrlQ]   = useState(urlQ);
   const [lastPushed, setLastPushed] = useState(urlQ);
-  const [searchName, setSearchName] = useState(null);    // the person whose page it searches
   // The URL changed under us (Back, a hashtag link, another page): adopt it,
   // unless it is just our own push landing.
   if (urlQ !== seenUrlQ) {
@@ -168,10 +167,9 @@ export default function App() {
   const urlQRef = useRef(urlQ);
   useEffect(() => { urlQRef.current = urlQ; }, [urlQ]);
   const searchCtx = useMemo(() => ({
-    setName: setSearchName,
     reset: () => { setQuery(urlQRef.current); setLastPushed(urlQRef.current); },
   }), [setQuery, setLastPushed]);
-  const searchText = scopeText(scope, searchName);
+  const searchText = scopeText(scope);
   // A narrow box shows the scope in two words, not a clipped sentence.
   const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW_SEARCH).matches);
   useEffect(() => {

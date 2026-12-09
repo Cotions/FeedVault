@@ -1,8 +1,8 @@
 // Desktop, 1440x900: the header's search box searches the page it is on
 // (lib/search.js). On Creators it stays there, narrows the cards and lists
-// the links that match under them; on a person's page it
-// narrows their accounts, sources and links; elsewhere it opens the Feed.
-import { test, expect, openPage, idle, openLinkMenu } from "./fixtures.js";
+// the links that match under them; elsewhere, a person's page included, it
+// opens the Feed.
+import { test, expect, openPage, idle } from "./fixtures.js";
 
 const H = { "X-FeedVault": "1" };
 
@@ -93,72 +93,19 @@ test("Creators: the header search is the page's one search; it narrows the cards
   }
 });
 
-test("a person's page: the header search narrows their profiles and links", async ({ page, request }) => {
+test("a person's page: the header search reads and searches as everywhere else, in the Feed", async ({ page, request }) => {
   const stamp = Date.now();
   const made = await setUp(request, stamp);
-  const a = made.account;
-  await request.post(`/api/people/${made.person.id}/accounts`, { headers: H, data: { add: [{ platform: a.platform, id: a.id }] } });
-  // Two downloads of theirs, one downloaded, and one the search will not match.
-  const extra = [];
-  for (const [path, more] of [["set-one", { download: true }], ["set-two", { downloaded: true }], ["other", { download: true }]]) {
-    const host = path === "other" ? `e2e-other-${stamp}.example` : `e2e-search-${stamp}.example`;
-    const r = await (await request.post("/api/links", { headers: H, data: { url: `https://${host}/${path}`, person: made.person.id, download: true } })).json();
-    if (more.downloaded) await request.post(`/api/links/${r.link.id}`, { headers: H, data: more });
-    extra.push(r.link.id);
-  }
   try {
     await page.goto(`/people/${made.person.id}`);
-    const name = made.person.name;
-    await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: made.person.name })).toBeVisible();
     const box = page.locator("input.header-search");
-    await expect(box).toHaveAttribute("placeholder", `Search ${name}'s profiles, links…`);
-    await expect(box).toHaveAccessibleName(`Search ${name}'s profiles and links`);
-
-    // Notes typed and not saved stay through a search.
-    const notes = page.getByRole("textbox", { name: "Notes" });
-    await notes.fill("typed, not saved");
-
-    // Their link only: the profiles and notes step aside.
+    await expect(box).toHaveAttribute("placeholder", "Search all posts…");
+    await expect(box).toHaveAccessibleName("Search all posts (opens the Feed)");
     await box.fill(`e2e-search-${stamp}`);
-    await expect(page).toHaveURL(`/people/${made.person.id}?q=e2e-search-${stamp}`);
-    await expect(page.getByRole("alertdialog")).toHaveCount(0);
-    const links = page.locator(".person-links-section");
-    await expect(links.locator(".link-row")).toHaveCount(1);
-    // Not moved while searched: their places are among all of them.
-    const menu = await openLinkMenu(page, links.locator(".link-row"));
-    await expect(menu.getByRole("menuitem", { name: "Edit" })).toBeVisible();
-    await expect(menu.getByRole("menuitem", { name: /^Move (up|down)$/ })).toHaveCount(0);
-    await menu.getByRole("menuitem", { name: "Edit" }).click();
-    await links.locator(".link-row.is-editing").getByRole("button", { name: "Cancel" }).click();
-    // Their Downloads too: the ones that match, to do and downloaded together, with no switch.
-    const downloads = page.locator(".person-downloads-section");
-    await expect(downloads.locator(".link-row")).toHaveCount(2);
-    await expect(downloads.locator(".link-row.is-downloaded")).toHaveCount(1);
-    await expect(downloads.getByRole("group", { name: "Show downloads" })).toHaveCount(0);
-    const profiles = page.getByRole("region", { name: "Profiles", exact: true });
-    await expect(profiles).toBeHidden();
-    await expect(notes).toBeHidden();
-    await expect(page.locator(".person-search")).toContainText(/\d+ posts? of theirs/);
-
-    // Their profile, by its handle: a word every one of these has. The
-    // ways to add one step aside while it searches.
-    await box.fill(a.handle);
-    await expect(profiles.locator(".person-profile")).toHaveCount(1);
-    await expect(profiles.locator(".page-count")).toHaveText("1 of 1");
-    await expect(profiles.locator(".person-profile-add")).toBeHidden();
-    await expect(page.locator(".person-search").getByRole("link", { name: "Show in the Feed" })).toHaveAttribute(
-      "href", `/?person=${made.person.id}&q=${encodeURIComponent(a.handle)}`);
-
-    // Esc: the whole page again, the notes as typed.
-    await box.focus();
-    await page.keyboard.press("Escape");
-    await expect(page).toHaveURL(`/people/${made.person.id}`);
-    await expect(notes).toHaveValue("typed, not saved");
-    await expect(page.locator(".person-search")).toHaveCount(0);
-    await notes.fill("");
+    await expect(page).toHaveURL(`/?q=e2e-search-${stamp}`);
     await idle(page);
   } finally {
-    for (const id of extra) await request.delete(`/api/links/${id}`, { headers: H });
     await cleanUp(request, made);
   }
 });
