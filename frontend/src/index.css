@@ -269,6 +269,8 @@ input[type="text"].header-search:focus {
 .header-search-wrap:focus-within .search-kbd { opacity: 0; }
 /* No keyboard to press "/" on: a touch screen without hover (#149). */
 @media (hover: none) { .search-kbd { display: none; } }
+/* Nor on a narrow box, where it takes the room the words need (#262). */
+@media (max-width: 699px) { .search-kbd { display: none; } input[type="text"].header-search { padding-right: 36px; } }
 .search-clear {
   position: absolute;
   right: 8px;
@@ -423,6 +425,14 @@ input[type="text"].header-search:focus {
 .status-dot.online::after  { box-shadow: 0 0 0 4px rgba(var(--glow-rgb), 0.22), 0 0 16px rgba(var(--glow-rgb), 0.85); animation-name: pulseIn; }
 @keyframes pulse   { 50% { opacity: 0; } }
 @keyframes pulseIn { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+/* The header says the backend is down, and nothing while it is up. */
+.offline-pill {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  padding: 3px 10px; border-radius: 999px;
+  font-size: var(--fs-xs); font-weight: 700; color: #ffb3b5;
+  background: rgba(229, 72, 77, 0.14); border: 1px solid rgba(229, 72, 77, 0.45);
+}
+.offline-pill .status-dot { width: 7px; height: 7px; background: #e5484d; cursor: inherit; }
 .status-label { color: var(--muted); font-size: var(--fs-sm); margin-left: auto; }
 
 .app-body {
@@ -468,10 +478,10 @@ input[type="text"].header-search:focus {
   align-items: center;
   gap: 9px;
   width: 100%;
-  /* 6px, 2px apart: every entry and the three group labels fit a 1366x768
-     window without the sidebar scrolling, and each row stays well over a
-     24px target. */
-  padding: 6px 12px 6px 14px;
+  /* 5px, 2px apart: every entry, More open, fits a 1280x720 window without
+     the sidebar scrolling (#262), and each row stays well over a 24px
+     target. */
+  padding: 5px 12px 5px 14px;
   border: none;
   border-radius: 8px;
   background: transparent;
@@ -505,21 +515,31 @@ input[type="text"].header-search:focus {
 
 .side-sep {
   height: 1px;
-  margin: 8px 8px;
+  margin: 4px 8px;
   background: linear-gradient(90deg, transparent, var(--border), transparent);
 }
 
 /* Browse, Library, System: each group under a small label in the filters'
    label style, lined up with the links' icons; the space above a label
    sets the groups apart, no rule needed. */
-.side-group { display: flex; flex-direction: column; gap: 2px; }
-.side-group + .side-group { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-soft); }
+/* The groups take what the foot (Rescan, Quit) leaves and scroll inside it
+   in a short window, so Quit never goes below the fold (#262). */
+.side-groups {
+  flex: 0 1 auto; min-height: 0;
+  display: flex; flex-direction: column;
+  overflow-y: auto; overscroll-behavior: contain;
+  /* Room for a focused link's ring at the scroll edges. */
+  margin: -4px -6px 0; padding: 4px 6px 2px;
+  scroll-padding-block: 6px;
+}
+.side-group { display: flex; flex-direction: column; gap: 2px; flex: none; }
+.side-group + .side-group { margin-top: 6px; padding-top: 7px; border-top: 1px solid var(--border-soft); }
 /* "More": the occasional pages, folded under a quiet toggle. */
 .side-more-list { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
 .side-more-list[hidden] { display: none; }
 .side-more-btn {
   display: flex; align-items: center; gap: 6px; width: 100%;
-  padding: 6px 12px 6px 14px; border-radius: 8px;
+  padding: 5px 12px 5px 14px; border-radius: 8px;
   background: transparent; color: var(--muted);
   font-size: var(--fs-sm); font-weight: 600; text-align: left;
 }
@@ -649,7 +669,7 @@ main {
     animation: pageFade 0.2s ease;
   }
   /* The bell's panel opens over the drawer, inside the screen. */
-  .sidebar .notif-panel { top: calc(env(safe-area-inset-top) + 56px); }
+  .sidebar .notif-panel { --notif-y: calc(env(safe-area-inset-top) + 56px); }
 }
 /* Phone-only parts of the bar and the drawer. */
 .nav-menu-btn, .nav-jobs-live, .side-drawer-head { display: none; }
@@ -4011,13 +4031,29 @@ button.side-add:hover, a.side-unsorted:hover { background: rgba(var(--accent-rgb
 .link-check { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex-shrink: 0; margin: 0 -4px; cursor: pointer; user-select: none; }
 .link-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--glow); cursor: pointer; }
 .link-row.is-selected { border-color: rgba(var(--glow-rgb), 0.55); background: rgba(var(--accent-rgb), 0.07); }
-.link-assign { padding: 5px 10px; font-size: var(--fs-sm); margin-right: 4px; }
-.link-assign .icon { color: var(--accent-hover); }
-/* The card's picker opens at its foot, inside the card, which grows: nothing
-   overlaps the cards below, and the others stay where they are. */
+/* A card's Assign (#261): at the right of its foot, so the title keeps the
+   first line; the suggested person's name, cut short when long. */
+.link-assign {
+  flex: 0 1 auto; min-width: 0; max-width: 60%; margin-left: auto; height: 24px; padding: 0 9px; gap: 5px;
+  font-size: var(--fs-xs);
+}
+.link-assign .icon { color: var(--accent-hover); flex-shrink: 0; }
+.link-assign-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-assign.is-suggested { border-color: rgba(var(--glow-rgb), 0.4); }
+.link-unsorted { flex-shrink: 0; color: var(--text-dim); border-style: dashed; }
+/* The card's picker: a popover over the page, under the button (placed by
+   AssignPopover); the grid under it never moves. */
 .link-row.is-assigning { border-color: rgba(var(--glow-rgb), 0.45); }
-.link-row > .link-assign-pick { grid-column: 1 / -1; grid-row: 4; padding: 8px 4px 4px 0; }
-.link-row .link-assign-esc { display: none; }
+.link-assign-pop {
+  position: fixed; inset: auto; margin: 0; z-index: 120; width: 340px; max-width: calc(100vw - 16px);
+  padding: 10px; border-radius: 10px; color: var(--text); background: var(--surface-2); border: 1px solid var(--border);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.45); overflow: visible;
+}
+.link-assign-pop .link-assign-pick { padding: 0; }
+/* Cancel beside it says the last part of the hint. */
+.link-assign-pop .link-assign-esc { display: none; }
+.person-pick-option:has(.person-pick-match) { display: flex; align-items: center; }
+.person-pick-match { margin-left: auto; padding-left: 8px; font-size: var(--fs-xs); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .link-assign-pick { flex-basis: 100%; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 4px 0 2px 34px; }
 .link-assign-pick .person-pick-input { width: 100%; max-width: 420px; padding: 7px 11px; height: 34px; }
 .link-assign-pick .person-pick-list { max-width: 420px; max-height: 196px; }
@@ -4325,11 +4361,19 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
 
 /* ── Notifications (the sidebar's bell) ─────────────────── */
 .side-bell { position: relative; }
+/* Open, the bell looks pressed, not like the page you are on: no accent
+   bar, no accent tint (#262). */
+.side-link.is-pressed { color: var(--text); background: rgba(255, 255, 255, 0.07); }
+.side-link.is-pressed .icon { color: var(--text-dim); }
+/* Beside the sidebar, level with the bell (--notif-top, set by the
+   component), lifted only as much as a short window needs: never up over the
+   page's title, never past the window's foot. */
 .notif-panel {
+  --notif-y: max(calc(var(--header-h) + 8px), min(var(--notif-top, calc(var(--header-h) + 12px)), calc(100vh - 380px)));
   position: fixed; z-index: 105;
-  top: calc(var(--header-h) + 12px); left: calc(208px + env(safe-area-inset-left));
+  top: var(--notif-y); left: calc(208px + env(safe-area-inset-left));
   width: min(380px, calc(100vw - 224px - env(safe-area-inset-left) - env(safe-area-inset-right)));
-  max-height: calc(100vh - var(--header-h) - 32px - env(safe-area-inset-bottom));
+  max-height: calc(100vh - var(--notif-y) - 16px - env(safe-area-inset-bottom));
   display: flex; flex-direction: column;
   background: rgba(20, 23, 31, 0.97);
   border: 1px solid var(--border); border-radius: 12px;
@@ -4355,7 +4399,7 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   .notif-panel {
     left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right));
-    width: auto; top: calc(var(--header-h) + 8px);
+    width: auto; --notif-y: calc(var(--header-h) + 8px); top: calc(var(--header-h) + 8px);
   }
 }
 /* Mute and Don't sync (#189), items of a ⋯ menu: what they are set to, as
