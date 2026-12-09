@@ -340,7 +340,7 @@ test("Person: link-in-bio import is off until Settings allows it", async ({ page
   const card = page.locator("#bio-import");
   await expect(card).toBeVisible();
   await expect(card.getByRole("checkbox", { name: "Import accounts from a link-in-bio page" })).not.toBeChecked();
-  await expect(card).toContainText("fetches that one page");
+  await expect(card).toContainText("once per click");
   expect(imports).toBe(0);
 });
 
