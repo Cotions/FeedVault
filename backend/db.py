@@ -811,6 +811,15 @@ def _migrate_34(conn):
     conn.execute("ALTER TABLE links ADD COLUMN downloaded_at INTEGER")
 
 
+def _migrate_35(conn):
+    """gallery-dl posts with an author handle and no author id (a site that
+    gives a user name only) now take the handle as the id (parsers/gallery_dl.py):
+    their metadata is read again at the next scan (no size: changed), so they
+    get an account, and their source and person."""
+    conn.execute("UPDATE posts SET meta_size = NULL WHERE tool = 'gallery-dl' "
+                 "AND author_id IS NULL AND author_handle IS NOT NULL")
+
+
 # Ordered: MIGRATIONS[i] takes a database from version i to version i + 1.
 # Append only; never edit one that has shipped.
 MIGRATIONS = [_migrate_1, _migrate_2, _migrate_3, _migrate_4, _migrate_5, _migrate_6, _migrate_7, _migrate_8,
@@ -818,7 +827,7 @@ MIGRATIONS = [_migrate_1, _migrate_2, _migrate_3, _migrate_4, _migrate_5, _migra
               _migrate_13, _migrate_14, _migrate_15, _migrate_16, _migrate_17, _migrate_18,
               _migrate_19, _migrate_20, _migrate_21, _migrate_22, _migrate_23, _migrate_24, _migrate_25,
               _migrate_26, _migrate_27, _migrate_28, _migrate_29, _migrate_30, _migrate_31,
-              _migrate_32, _migrate_33, _migrate_34]
+              _migrate_32, _migrate_33, _migrate_34, _migrate_35]
 
 BACKUPS_KEPT = 3
 

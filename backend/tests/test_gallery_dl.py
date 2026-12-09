@@ -145,6 +145,13 @@ def test_generic_keys_ignore_case(tmp_path):
     assert parse(tmp_path).posts[0].author_handle == "someone"
 
 
+def test_handle_stands_for_a_missing_author_id(tmp_path):
+    png(str(tmp_path / "42_1.jpg"))
+    jdump(tmp_path / "42_1.jpg.json", _generic(user=None, userName="SomeOne"))
+    p = parse(tmp_path).posts[0]
+    assert (p.author_id, p.author_handle) == ("someone", "SomeOne")
+
+
 def test_generic_tags(tmp_path):
     for case, tags in {"list": ["Cats", "dogs"], "dicts": [{"name": "Cats"}, {"name": "dogs"}],
                        "string": "Cats dogs"}.items():
