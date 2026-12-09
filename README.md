@@ -618,7 +618,7 @@ to paste into the other app.
 
 A link can open in another browser than the one showing FeedVault, in one of
 its profiles, or in a private window: set it in **Settings → Tools →
-More link settings → Open links in** (Firefox, Google Chrome, Chromium,
+Link settings → Open links in** (Firefox, Google Chrome, Chromium,
 Brave or Microsoft Edge, installed on this machine or as a Flatpak; the
 profiles are the browser's own: Firefox's names, the others' `Default`,
 `Profile 1`). A click on a link's title then starts that browser on it;
