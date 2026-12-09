@@ -39,11 +39,11 @@ test("the menu drawer opens, takes focus, closes on Escape and on a link", async
 
   await menu.tap();
   await expect(nav).toHaveClass(/\bis-open\b/);
-  await nav.getByRole("link", { name: "Storage", exact: true }).tap();
+  await nav.getByRole("link", { name: "Overview", exact: true }).tap();
   await expect(page).toHaveURL(/\/storage$/);
   await expect(nav).not.toHaveClass(/\bis-open\b/);
   await expect(menu).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByRole("heading", { level: 2, name: "Storage", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Overview", exact: true })).toBeVisible();
 });
 
 // #149: no keyboard to press "/" on: the search box shows no "/" hint.
@@ -104,8 +104,8 @@ test("the Feed's filters fold behind their toggle, and count what is set", async
   await expect(scope).toBeVisible();
 });
 
-test("Storage › Per creator: one card per row, none scrolls sideways", async ({ page }) => {
-  await openPage(page, { name: "Storage", path: "/storage" });
+test("Overview › Per creator: one card per row, none scrolls sideways", async ({ page }) => {
+  await openPage(page, { name: "Overview", path: "/storage" });
   const rows = page.locator(".storage-table tbody tr");
   await expect(rows.first()).toBeVisible();
   const cards = await rows.evaluateAll(trs => trs.map(tr => ({

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { getRecentLinkPeople, openLink } from "../lib/api";
@@ -178,9 +178,9 @@ export function LinkForm({
 export function DownloadCheck({ checked, onChange, disabled = false }) {
   return (
     <label className="link-dl-check" title="A link to download with another app: it goes to Downloads, to do. FeedVault never downloads it.">
-      <input type="checkbox" checked={checked} disabled={disabled} aria-label="Download" onChange={e => onChange(e.target.checked)} />
-      <span>Download</span>
-      <span className="link-dl-check-hint dim">to download with another app</span>
+      <input type="checkbox" checked={checked} disabled={disabled} aria-label="Download later" onChange={e => onChange(e.target.checked)} />
+      <span>Download later</span>
+      <span className="link-dl-check-hint dim">(with another app)</span>
     </label>
   );
 }
@@ -216,8 +216,14 @@ const PEOPLE_SHOWN = 2;
    The buttons, always in sight: Copy (its address on the clipboard, a
    toast says so), at most one button, and one "⋯" menu with everything
    else.
-   The one button: ``assign`` (the Links page's Unsorted) puts "Assign…"
-   on a link of no one; otherwise a download link gets its done toggle
+   The one button: ``assign`` (the Links page's All links and Unsorted)
+   puts it on a link of no one, at the right of its foot (the title keeps
+   the first line's room, #261): the person its address names
+   (``link.suggested``, GET /api/links), given it in one click
+   (``onAssignTo(link, person)``), else "Assign…", which opens the picker
+   (``onAssign``; the menu's Assign… too, to pick someone else). With
+   ``unsortedMark`` (All links, where most links have people) the foot
+   says "Unsorted" too. Otherwise a download link gets its done toggle
    (``onDone``): a check that marks it downloaded, lit once it is (a click
    then takes that back).
    The menu, each entry only where it applies: Open (a new tab here), the
@@ -241,7 +247,7 @@ const PEOPLE_SHOWN = 2;
 
    On the Links page: ``select`` ({ checked, onClick(event) }, in select
    mode) puts a checkbox first (shift-click for a range), and ``children``
-   (the open assign picker) go at the card's foot.
+   (the open assign picker, an AssignPopover over the page) go last.
 
    Where it opens (docs/API.md "Opening a link elsewhere"): with a default
    set in Settings (Open links in), a plain left click on the title (Enter
@@ -253,7 +259,7 @@ const PEOPLE_SHOWN = 2;
    browser gone, a profile renamed) is a toast with "Open here". */
 export function LinkRow({
   link: l, showPerson = true, showKind = true, mixed = false, here = null, busy = false, flash = false, index, select,
-  assign = false, onAssign, onAlso, onDownload, onDone, onEdit, onDelete, onRemove, onUp, onDown, children,
+  assign = false, unsortedMark = false, onAssign, onAssignTo, onAlso, onDownload, onDone, onEdit, onDelete, onRemove, onUp, onDown, children,
 }) {
   const people = l.people || [];
   const others = people.filter(p => p.id !== here);
@@ -294,15 +300,20 @@ export function LinkRow({
     { label: "Set the default…", to: "/settings#open-links", icon: "settings" },
   ] : [];
   const assignHere = assign && !!onAssign && people.length === 0;
+  const suggested = assignHere && onAssignTo ? l.suggested : null;
   const doneHere = !assignHere && !!onDone && state !== "none";
   // The card's foot, there only when one of these is.
   const kindHere = showKind && state === "none";
   const todoHere = state === "todo" && mixed;
   const peopleHere = showPerson && others.length > 0;
-  const foot = kindHere || state === "done" || todoHere || peopleHere;
+  const unsortedHere = unsortedMark && people.length === 0;
+  const foot = kindHere || state === "done" || todoHere || peopleHere || unsortedHere || assignHere;
   const acts = [
     onEdit && { label: "Edit", icon: "pencil", disabled: busy, onSelect: () => onEdit(l) },
-    onAssign && people.length === 0 && { label: "Assign…", icon: "users", disabled: busy, onSelect: () => onAssign(l), title: "Give it to a person" },
+    onAssign && people.length === 0 && {
+      label: suggested ? "Assign to someone else…" : "Assign…", icon: "users", disabled: busy, onSelect: () => onAssign(l),
+      title: "Give it to a person",
+    },
     onAlso && people.length > 0 && {
       label: "Also link to…", icon: "userPlus", disabled: busy, onSelect: () => onAlso(l),
       title: "To one more person: a shared account, theirs and their other people's",
@@ -349,12 +360,6 @@ export function LinkRow({
       ) : <span className="link-row-title" title={named ? `${shown}\n${l.url}` : l.url}>{shown}</span>}
       <span className="link-row-actions">
         <CopyAddress url={l.url} label={label} />
-        {assignHere && (
-          <button type="button" className="btn-secondary link-assign" disabled={busy} aria-expanded={!!children}
-                  onClick={() => onAssign(l)} aria-label={`Assign ${label} to a person`} title="Give it to a person">
-            <Icon name="users" size={13} />Assign…
-          </button>
-        )}
         {doneHere && (
           <button type="button" className={`del-btn link-done${state === "done" ? " is-on" : ""}`} disabled={busy}
                   aria-pressed={state === "done"} onClick={() => onDone(l, state !== "done")}
@@ -398,7 +403,20 @@ export function LinkRow({
               )}
             </span>
           )}
+          {unsortedHere && <span className="chip link-unsorted" title="Tied to no one yet">Unsorted</span>}
           {l.notes && <span className="link-notes" title={l.notes}>{l.notes}</span>}
+          {assignHere && (suggested ? (
+            <button type="button" className="btn-secondary link-assign is-suggested" disabled={busy}
+                    onClick={() => onAssignTo(l, suggested)} aria-label={`Assign ${label} to ${suggested.name}`}
+                    title={`Matches ${suggested.match}: assign it to ${suggested.name}`}>
+              <Icon name="userPlus" size={13} /><span className="link-assign-name">{suggested.name}</span>
+            </button>
+          ) : (
+            <button type="button" className="btn-secondary link-assign" disabled={busy} aria-expanded={!!children}
+                    onClick={() => onAssign(l)} aria-label={`Assign ${label} to a person`} title="Give it to a person">
+              <Icon name="users" size={13} />Assign…
+            </button>
+          ))}
         </span>
       )}
       {children}
@@ -407,12 +425,14 @@ export function LinkRow({
 }
 
 /* Who to give links to (#165 B): PersonPicker with no "No person" (the
-   links have none already), the recent people on top, read afresh each
-   time it opens, so the one just used comes first. Focus starts in its
-   search field; Escape cancels. A pick while ``busy`` is ignored.
+   links have none already), the person the link's address names first
+   (``suggested``, { id, name, match }: "Matches @handle"), then the
+   recent people, read afresh each time it opens, so the one just used
+   comes first. Focus starts in its search field; Escape cancels. A pick
+   while ``busy`` is ignored.
 
-   Props: people, label (the field's name), onPick(person), onCancel, busy */
-export function AssignPicker({ people, label, onPick, onCancel, busy = false }) {
+   Props: people, label (the field's name), onPick(person), onCancel, busy, suggested */
+export function AssignPicker({ people, label, onPick, onCancel, busy = false, suggested = null }) {
   const [recent, setRecent] = useState(null);
   const [active, setActive] = useState(null);
   useEffect(() => {
@@ -423,10 +443,11 @@ export function AssignPicker({ people, label, onPick, onCancel, busy = false }) 
   return (
     <div className="link-assign-pick" aria-busy={busy || undefined}
          onKeyDown={e => { if (e.key === "Escape" && !e.nativeEvent.isComposing) { e.stopPropagation(); e.preventDefault(); onCancel(); } }}>
-      <PersonPicker people={people} recent={recent} active={active} onActive={setActive} label={label} none={false} autoFocus
+      <PersonPicker people={people} recent={recent} suggested={suggested} active={active} onActive={setActive} label={label}
+                    none={false} autoFocus
                     onPick={o => { if (!busy && o?.person) onPick(o.person); }} />
       <div className="link-assign-foot">
-        {/* A card is too narrow for all of it: there, Cancel beside it says the last part. */}
+        {/* A card's popover is too narrow for all of it: there, Cancel beside it says the last part. */}
         <span className="quick-add-hint dim">
           <kbd>↑</kbd><kbd>↓</kbd> choose · <kbd>Enter</kbd> assign<span className="link-assign-esc"> · <kbd>Esc</kbd> cancel</span>
         </span>
@@ -434,6 +455,50 @@ export function AssignPicker({ people, label, onPick, onCancel, busy = false }) 
       </div>
     </div>
   );
+}
+
+/* A card's AssignPicker, over the page (the top layer, as ActionMenu's
+   menu): under ``anchor()`` (the card's Assign button, else the card),
+   its left edge on it, or above it when there is no room below; placed
+   again on a scroll or a resize. The grid under it never moves (#261).
+   Focus goes into it on opening; a press outside it and its anchor calls
+   ``onAway`` (the picker's own Escape and Cancel close it too). */
+export function AssignPopover({ anchor, onAway, children }) {
+  const ref = useRef(null);
+  const anchorRef = useRef(anchor);
+  const awayRef = useRef(onAway);
+  useLayoutEffect(() => { anchorRef.current = anchor; awayRef.current = onAway; });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    if (el.showPopover && !el.matches(":popover-open")) el.showPopover();
+    function place() {
+      const r = anchorRef.current()?.getBoundingClientRect();
+      if (!r) return;
+      const w = el.offsetWidth, h = el.offsetHeight;
+      const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+      const below = r.bottom + 4 + h <= vh - 8, above = r.top - 4 - h >= 8;
+      el.style.left = `${Math.max(8, Math.min(r.left, vw - w - 8))}px`;
+      el.style.top = `${below ? r.bottom + 4 : above ? r.top - 4 - h : Math.max(8, vh - h - 8)}px`;
+    }
+    place();
+    el.querySelector("input")?.focus({ preventScroll: true });
+    const sized = typeof ResizeObserver === "function" ? new ResizeObserver(place) : null;
+    sized?.observe(el);
+    function away(e) {
+      if (!el.contains(e.target) && !anchorRef.current()?.contains(e.target)) awayRef.current?.();
+    }
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    document.addEventListener("pointerdown", away, true);
+    return () => {
+      sized?.disconnect();
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+      document.removeEventListener("pointerdown", away, true);
+    };
+  }, []);
+  return <div ref={ref} className="link-assign-pop" popover="manual">{children}</div>;
 }
 
 /* AssignPicker in a dialog, for the selection's "Assign N to…" (and,

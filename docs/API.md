@@ -192,10 +192,14 @@ A **full post** (`GET /api/posts/<platform>/<post_id>`) adds:
   "album": "Summer trip",
   "hashtags": ["travel", "paris"],
   "collections": [{ "id": 3, "name": "Moodboard" }],
-  "source": { "tool": "instaloader", "version": "4.15.1", "meta_path": "/abs/path/2024-06-01_12-00-00_UTC.json" }
+  "source": { "tool": "instaloader", "version": "4.15.1", "meta_path": "/abs/path/2024-06-01_12-00-00_UTC.json" },
+  "disk": { "files": 4, "bytes": 5458210 }
 }
 ```
 
+- `disk`: what deleting the post would move to the trash right now: its media,
+  posters, metadata and side files that exist on disk (`files`, `bytes`), the
+  same count the delete's `files` and `bytes` report
 - `album`: highlight title (or other collection name); for gallery-dl posts a
   note such as `"Retweeted by @someone"` or `"Quoted by @someone"`; `null` otherwise
 - `collections`: the user's collections this post is in (see
@@ -1914,7 +1918,7 @@ A **link**:
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/api/links?person=&kind=&site=&q=&download=&sort=` | `{ "links": [link, …], "sites": [{ "site": "patreon.com", "count": 4 }, …] }`, see below |
+| GET | `/api/links?person=&kind=&site=&q=&download=&sort=` | `{ "links": [link, …], "sites": [{ "site": "patreon.com", "count": 4 }, …], "total": 57 }`, see below |
 | POST | `/api/links` | body `{ "url": "…", "title": "…", "notes": "…", "person": 3, "download": false }` or `"people": [3, 5]` in place of `person` (all but `url` may be omitted; `person` `null` or `people` `[]` for no one; `download` `true` saves it as a download, to do, anything but a boolean is a 400; from another site, the userscript's "Add this page", `url` and `title` only, else a 403) → `{ "ok": true, "link": {…} }` |
 | POST | `/api/links/<id>` | body any of `url`, `title`, `notes`, `person`, `people`, `download`, `downloaded` (`person`: that one person in place of any other, `null` unties it from everyone; `people`: exactly those, `[]` for no one; `download`: `true` makes it a download, to do (one already keeps its time and its state), `false` makes it a plain link again, not downloaded either; `downloaded`: `true` says it is downloaded (a link that is not a download becomes one, downloaded), `false` that it is to download again (a link that is not a download stays one); either anything but a boolean, or `download` `false` with `downloaded` `true`, is a 400; none of them is a 400) → `{ "ok": true, "link": {…} }` |
 | DELETE | `/api/links/<id>` | → `{ "ok": true }` |
@@ -1947,8 +1951,25 @@ A **link**:
   the same second keep the order they were saved in. A person's page
   (`GET /api/people/<id>`) is never sorted by it.
   `sites` counts every link of that `download` (every link when it is
-  left out) by site, whatever the other filters, for a site picker and
-  the page's "N of M", most links first.
+  left out) by site, whatever the other filters, for a site picker, most
+  links first. `total` is how many links there are, downloads and all,
+  whatever the filters: the page's count, the same on every tab.
+- `suggested` (`GET /api/links` only, on each link of no one; `null` when
+  nobody is named): the person the link's address names, as
+  `{ "id": 3, "name": "Juniper Vale", "match": "@juniper.makes" }`, for
+  the dashboard's one-click Assign. The parts of the address read are the
+  subdomain in front of its `site` (`juniper` of `juniper.substack.com`;
+  not `www`) and its first two path parts, `@` dropped, words that name a
+  page rather than someone (`user`, `channel`, `p`, `shop` and the like)
+  passed over. A part names a person when it is, compared without case,
+  accents, spaces or punctuation (`Juniper Vale`, `juniper_vale` and
+  `junipervale` are one), at least 3 letters or digits long: one of their
+  accounts' handles, now or before a rename; an account's id or folder
+  name that is not a number; one of their aliases; or their name. `match`
+  says which: `@` and the handle (or id), else the alias or the name as
+  written. The first part that names exactly one person wins; a part
+  that names several names no one. Nothing is fetched: it is read from
+  the address as saved, and never stored.
 - A URL saved already (once cleaned) is a 409
   `{ "ok": false, "error": "that link is saved already", "id": 12, "link": {…} }`
   with the saved link's id and the link itself (its `people` say whose it

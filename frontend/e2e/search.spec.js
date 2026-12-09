@@ -165,7 +165,9 @@ test("a person's page: the header search narrows their profiles and links", asyn
 
 test("elsewhere the header search still opens the Feed", async ({ page }) => {
   await openPage(page, { name: "Tags", path: "/tags" });
-  const box = page.getByRole("textbox", { name: "Search posts" });
+  // #262: the box says where the search goes before you type.
+  const box = page.getByRole("textbox", { name: "Search all posts (opens the Feed)" });
+  await expect(box).toHaveAttribute("placeholder", "Search all posts…");
   await box.fill("a");
   await expect(page).toHaveURL("/?q=a");
   await idle(page);

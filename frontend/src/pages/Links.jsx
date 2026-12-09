@@ -24,7 +24,7 @@ import SelectionBar from "../components/SelectionBar";
 import Icon from "../components/Icon";
 import Bookmarklet from "../components/Bookmarklet";
 import LinkImport from "../components/LinkImport";
-import { AssignDialog, AssignPicker, LinkForm, LinkRow } from "../components/Links";
+import { AssignDialog, AssignPicker, AssignPopover, LinkForm, LinkRow } from "../components/Links";
 import { DOWNLOAD_VIEWS, KIND_LABEL, copyUrls, inLinksView, linkLabel, linkName, peopleKey } from "../lib/links";
 import { useOneEdit, useUnsaved } from "../lib/unsaved";
 import { useHeaderSearch } from "../lib/search";
@@ -37,18 +37,23 @@ import { Gap } from "../components/WinGap";
    when followed. Three tabs, held in the address with the filters (a
    reload or Back keeps them):
 
-   - All links: every link that is not a download.
+   - All links: every link that is not a download. One of no one says
+     "Unsorted" and has the Unsorted tab's Assign button.
    - Unsorted (?person=none, #165 B): the queue of links tied to no one,
-     downloads included (they say "To download"). Each row's Assign… opens
-     the person picker in place, and a pick sends the link to that person
-     (it leaves the queue, with an Undo).
+     downloads included (they say "To download"). Each card's Assign…
+     opens the person picker over the page (the grid stays as it is,
+     #261), and a pick sends the link to that person (it leaves the queue,
+     with an Undo). When the link's address names someone (a handle, old
+     handle, alias or name of a person's: ``suggested``, from the server),
+     the button is that person, given it in one click, and the picker
+     (the card's menu) shows them first.
    - Downloads (?download=todo, done or all; the tab counts what is to
      do): the links to download with another app, whoever's. FeedVault
      never downloads from Links: "to download" and "downloaded" are the
-     user's notes. Two switches narrow it: To download | Downloaded | All,
-     and Anyone | With creator | No creator (?person=any or none). Each
-     row's check marks it downloaded: in To download it leaves the list,
-     with an Undo.
+     user's notes. Filters holds two more selects there: Status (To
+     download, the default | Downloaded | All) and Creator (Anyone | With
+     a creator | No creator: ?person=any or none). Each row's check marks
+     it downloaded: in To download it leaves the list, with an Undo.
 
    The list is a grid of cards, several to a line. A card is its title,
    Copy and one ⋯ menu (LinkRow), with the tab's one button (Assign…, or
@@ -58,9 +63,11 @@ import { Gap } from "../components/WinGap";
    links, marked downloaded in To download) removes its row at once, and a
    toast offers Undo.
 
-   The page's head: "+ Add link" opens the app's quick-add dialog (the
-   header's "+ Link": one form to add a link, its Download checkbox ticked
-   from the Downloads tab), Select turns on the rows' checkboxes
+   The page's head: its count is every link, whatever the tab (the tabs'
+   badges count theirs); "+ Add link" opens the app's quick-add dialog
+   (one form to add a link, its Download checkbox ticked from the
+   Downloads tab; the app header's own "+ Link" is hidden here), Select
+   (always there, off with no link, so the head never moves) turns on the rows' checkboxes
    (shift-click: a range) and the selection bar (copy their addresses,
    assign them all to one person in place of any other, also link them to
    one, move them to Downloads or mark them, delete them), and More holds
@@ -68,6 +75,7 @@ import { Gap } from "../components/WinGap";
 
    Kind (social or other, read from the address), Site and Person (any of
    a link's people) fold behind Filters, which counts the ones in force
+   (and is not shown over an empty list with nothing to clear)
    (?kind=, ?site=, ?person= an id); the header's search box (?q=,
    lib/search.js) searches the address, title and notes. Sort (?sort=,
    none: newest first) stays in sight: oldest first, or by site (A to Z,
@@ -127,12 +135,14 @@ export default function Links() {
     return next;
   }, { replace: true }), [setParams]);
 
-  // Every filter off and the search dropped; the tab and the sort are kept.
+  // Every filter off and the search dropped; the tab and the sort are
+  // kept. In Downloads, Status and Creator go back to To download, anyone's.
   function clearFilters() {
     setParams(prev => {
       const next = new URLSearchParams();
-      for (const k of ["download", "sort"]) if (prev.get(k)) next.set(k, prev.get(k));
-      if (["none", "any"].includes(prev.get("person"))) next.set("person", prev.get("person"));
+      if (prev.get("sort")) next.set("sort", prev.get("sort"));
+      if (downloadsView) next.set("download", "todo");
+      else if (prev.get("person") === "none") next.set("person", "none");
       return next;
     }, { replace: true });
   }
@@ -223,6 +233,8 @@ export default function Links() {
     setGone(g => new Set(g).add(l.id));
     sel.drop([l.id]);
   }
+
+  const rowEl = id => listRef.current?.querySelector(`[data-link-id="${id}"]`);
 
   // A change to the links: read them again, and the nav's Unsorted count.
   function changed() {
@@ -482,10 +494,15 @@ export default function Links() {
   }
 
   const sites = data?.sites || [];
-  const total = sites.reduce((n, s) => n + s.count, 0);
-  // Counted as on the Feed: what Filters holds. The tab, its switches and the sort are not filters.
-  const activeFilters = [kind, site, typeof person === "number"].filter(Boolean).length;
+  // Every link, whatever the tab (an older server: the tab's).
+  const total = data?.total ?? sites.reduce((n, s) => n + s.count, 0);
+  // Counted as on the Feed: what Filters holds (in Downloads, a Status or
+  // a Creator other than the default too). The tab and the sort are not filters.
+  const activeFilters = [kind, site, person != null && (downloadsView || person !== "none"),
+    downloadsView && download !== "todo"].filter(Boolean).length;
   const narrowed = activeFilters > 0 || !!q;
+  // Nothing to show and nothing to clear: no filters over the empty list.
+  const bare = !!data && links.length === 0 && !narrowed;
   const count = sel.count;
   const states = sel.selectedItems.map(l => marksOf(l));
   // The selection's download changes: the tab's own first, as a button; the rest in the bar's ⋯.
@@ -501,20 +518,20 @@ export default function Links() {
     <>
       <PageHeader
         title="Links"
-        sub={!data ? "…" : links.length === total ? fmtInt(total) : `${fmtInt(links.length)} of ${fmtInt(total)}`}
+        sub={!data ? "…" : fmtInt(total)}
         actions={<>
           <button type="button" className="btn-primary links-add-open" onClick={() => openQuickAdd("", { download: downloadsView })}
                   title={downloadsView ? "Save a web address as a download (Alt+L)" : "Save a web address (Alt+L)"}>
             <Icon name="plus" size={14} />Add link
           </button>
-          {(links.length > 0 || sel.active) && (
-            <button type="button" className={`btn-secondary select-toggle${sel.active ? " is-on" : ""}`}
-                    onClick={() => (sel.active ? sel.exit() : sel.enter())} aria-pressed={sel.active}
-                    title={sel.active ? "Leave select mode (Esc)" : "Select links to copy, assign, mark or delete"}>
-              <Icon name={sel.active ? "close" : "check"} size={14} />
-              {sel.active ? "Done" : "Select"}
-            </button>
-          )}
+          {/* Always there (off with nothing to select): the head does not move from tab to tab. */}
+          <button type="button" className={`btn-secondary select-toggle${sel.active ? " is-on" : ""}`}
+                  onClick={() => (sel.active ? sel.exit() : sel.enter())} aria-pressed={sel.active}
+                  disabled={!sel.active && links.length === 0}
+                  title={sel.active ? "Leave select mode (Esc)" : "Select links to copy, assign, mark or delete"}>
+            <Icon name={sel.active ? "close" : "check"} size={14} />
+            {sel.active ? "Done" : "Select"}
+          </button>
           <ActionMenu className="links-more" label="More" items={[
             { label: "Import many…", icon: "download", onSelect: () => setImporting(true),
               title: "Open tabs or exported bookmarks, all at once" },
@@ -541,23 +558,31 @@ export default function Links() {
             {downloadLinks > 0 && <span className="links-tab-count">{fmtInt(downloadLinks)}</span>}
           </button>
         </div>
-        {downloadsView && (
-          <div className="links-switches">
-            <div className="links-tabs is-small" role="group" aria-label="Downloads shown">
-              <button type="button" {...tab(download === "todo", { download: "todo" })}>To download</button>
-              <button type="button" {...tab(download === "done", { download: "done" })}>Downloaded</button>
-              <button type="button" {...tab(download === "all", { download: "all" })}>All</button>
-            </div>
-            <div className="links-tabs is-small" role="group" aria-label="Whose">
-              <button type="button" {...tab(person == null, { person: null })}>Anyone</button>
-              <button type="button" {...tab(person === "any", { person: "any" })}>With creator</button>
-              <button type="button" {...tab(person === "none", { person: "none" })}>No creator</button>
-            </div>
-          </div>
-        )}
+        {!bare && (
         <div className={`feed-filters feed-fold links-filters${filtersOpen ? " is-open" : ""}`} role="group" aria-label="Filters">
           <FiltersToggle open={filtersOpen} onToggle={() => setFiltersOpen(v => !v)} active={activeFilters} controls="links-scope" />
           <div className="feed-scope" id="links-scope">
+            {downloadsView && (
+              <>
+                <label className="filter">
+                  <span>Status</span>
+                  <select className="sort-select" value={download} onChange={e => setFilters({ download: e.target.value })}>
+                    <option value="todo">To download</option>
+                    <option value="done">Downloaded</option>
+                    <option value="all">All</option>
+                  </select>
+                </label>
+                <label className="filter">
+                  <span>Creator</span>
+                  <select className="sort-select" value={person === "any" || person === "none" ? person : ""}
+                          onChange={e => setFilters({ person: e.target.value || null })}>
+                    <option value="">Anyone</option>
+                    <option value="any">With a creator</option>
+                    <option value="none">No creator</option>
+                  </select>
+                </label>
+              </>
+            )}
             {!downloadsView && (
               <label className="filter">
                 <span>Kind</span>
@@ -606,6 +631,7 @@ export default function Links() {
             </button>
           )}
         </div>
+        )}
         {error && !data ? (
           <div className="empty">Could not load links: {error.message}</div>
         ) : loading && !data ? (
@@ -639,21 +665,25 @@ export default function Links() {
                 </li>
               ) : (
                 <LinkRow key={l.id} index={i} link={l} busy={busy} flash={flash === l.id}
-                         mixed={unsortedView} assign={unsortedView}
+                         mixed={unsortedView} assign={!downloadsView} unsortedMark={!unsortedView}
                          select={sel.active ? { checked: sel.isSelected(l.id), onClick: e => sel.toggle(at, e.shiftKey) } : undefined}
                          onAssign={x => setAssigning(a => (a === x.id ? null : x.id))}
+                         onAssignTo={(x, p) => assignOne(x, p)}
                          onAlso={x => { setDlgError(null); setAlsoFor(x); }}
                          onDownload={setDownload} onDone={setDone}
                          onEdit={x => { setAssigning(null); edit.open(x.id); }}
                          onDelete={x => { setDlgError(null); setRemoving(x); }}>
                   {assigning === l.id && (
-                    <AssignPicker people={people} label={`Assign ${linkName(l)} to`} busy={busy}
-                                  onPick={p => assignOne(l, p)}
-                                  onCancel={() => {
-                                    setAssigning(null);
-                                    const row = listRef.current?.querySelector(`[data-link-id="${l.id}"]`);
-                                    restoreFocus(row?.querySelector(".link-assign") || row?.querySelector(MENU_BUTTON));
-                                  }} />
+                    <AssignPopover anchor={() => rowEl(l.id)?.querySelector(".link-assign") || rowEl(l.id)}
+                                   onAway={() => setAssigning(null)}>
+                      <AssignPicker people={people} label={`Assign ${linkName(l)} to`} busy={busy} suggested={l.suggested}
+                                    onPick={p => assignOne(l, p)}
+                                    onCancel={() => {
+                                      setAssigning(null);
+                                      const row = rowEl(l.id);
+                                      restoreFocus(row?.querySelector(".link-assign") || row?.querySelector(MENU_BUTTON));
+                                    }} />
+                    </AssignPopover>
                   )}
                 </LinkRow>
               );

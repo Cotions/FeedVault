@@ -262,19 +262,19 @@ test("a person's head: Feed is the one button, Review … Trash are in the ⋯ m
     await expect(nav.getByRole("link")).toHaveCount(1);
     await expect(nav.getByRole("link", { name: "Feed" })).toHaveAttribute("href", `/?person=${person.id}`);
     const menu = await openMenu(page, page.locator(".page-head"), `More for ${person.name}`);
-    expect(await itemsOf(menu)).toEqual(["Review", "Re-review", "Storage", "Stats", "Trash", "Rename", "Mute", "Don't sync", "Delete person"]);
+    expect(await itemsOf(menu)).toEqual(["Review", "Re-review", "Overview", "Trash", "Rename", "Mute", "Don't sync", "Delete person"]);
     await expect(menu.getByRole("separator")).toHaveCount(2);
     for (const [name, href] of [
       ["Review", `/review?person=${person.id}`], ["Re-review", `/review?person=${person.id}&again=1`],
-      ["Storage", `/storage?person=${person.id}`], ["Stats", `/stats?person=${person.id}`], ["Trash", `/trash?person=${person.id}`],
+      ["Overview", `/storage?person=${person.id}`], ["Trash", `/trash?person=${person.id}`],
     ]) {
       const item = menu.getByRole("menuitem", { name, exact: true });
       await expect(item).toHaveAttribute("href", href);
       await expect(item.locator("svg")).toHaveCount(1);
     }
-    await menu.getByRole("menuitem", { name: "Storage", exact: true }).click();
+    await menu.getByRole("menuitem", { name: "Overview", exact: true }).click();
     await expect(page).toHaveURL(`/storage?person=${person.id}`);
-    await expect(page.getByRole("heading", { level: 2, name: "Storage", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Overview", exact: true })).toBeVisible();
     await idle(page);
   });
 });

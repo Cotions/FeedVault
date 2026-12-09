@@ -575,15 +575,15 @@ test("Feed: a delete's Undo puts the post back and says what came back", async (
 
 // The post's page goes back to the Feed right after its delete: the
 // toast's Undo is the app's, not the page's, and works from there.
-test("Post page: Delete post goes back, and the toast's Undo still brings it back", async ({ page, request }) => {
+test("Post page: Trash post goes back, and the toast's Undo still brings it back", async ({ page, request }) => {
   const { feed, handle, posts } = await smallCreatorsPosts(request, 2);
   const p = posts[0];
   await page.goto(feed);
   const card = page.locator(`article.post-card[data-post-id="${p.id}"]`);
   await card.locator("a.post-cover, a.post-textbody").first().click();
   await expect(page).toHaveURL(postHref(p));
-  await page.locator(".post-page-head").getByRole("button", { name: "Delete post" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Delete post" }).click();
+  await page.locator(".post-page-head").getByRole("button", { name: "Trash post" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Trash post" }).click();
   await expect(page).toHaveURL(feed);
   await expect(page.locator("article.post-card").first()).toBeVisible();
   await expect(card).toHaveCount(0);
@@ -593,7 +593,7 @@ test("Post page: Delete post goes back, and the toast's Undo still brings it bac
   await expect(card).toBeVisible();
   await told.getByRole("link", { name: "Open post" }).click();
   await expect(page).toHaveURL(postHref(p));
-  await expect(page.locator(".post-page-head")).toContainText(`@${handle}`);
+  await expect(page.locator(".post-byline-handle")).toHaveText(`@${handle}`);
   await idle(page);
 });
 
@@ -613,8 +613,11 @@ test("Post page: an item's Undo puts the latest deleted item back", async ({ pag
     await page.goto(postHref(p));
     await expect(count).toHaveText(`1/${n}`);
     for (const left of [n - 1, n - 2]) {
-      await page.getByRole("button", { name: "Delete this item" }).click();
-      await page.getByRole("alertdialog").getByRole("button", { name: "Delete item" }).click();
+      // In File details, folded, and folded again once the post reloads.
+      const trashItem = page.getByRole("button", { name: `Trash item 1 of ${left + 1}…` });
+      if (!await trashItem.isVisible()) await page.locator(".post-source > summary").click();
+      await trashItem.click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Trash item" }).click();
       await expect(count).toHaveText(`1/${left}`);
     }
     // One toast at a time: the second deletion's toast took the first one's place.
@@ -636,12 +639,13 @@ test("Post page: an item's Undo puts the latest deleted item back", async ({ pag
   expect(await items()).toBe(n);
 });
 
-test("Storage: a big file's Undo puts it back", async ({ page, request }) => {
+test("Overview: a big file's Undo puts it back", async ({ page, request }) => {
   const S = stressData();
   const { largest } = await (await request.get("/api/storage", { headers: H })).json();
-  const f = largest.find(x => x.author?.handle && !(x.platform === S.post.platform && x.author.id === S.author.id));
+  // The grid shows the first 24 until "Show more".
+  const f = largest.slice(0, 24).find(x => x.author?.handle && !(x.platform === S.post.platform && x.author.id === S.author.id));
   expect(f, "a big file of another creator than the stress one").toBeTruthy();
-  await openPage(page, PAGES.find(x => x.name === "Storage"));
+  await openPage(page, PAGES.find(x => x.name === "Overview"));
   const big = page.locator(".big-file", { has: page.locator(`a[href="${postHref(f)}"]`) });
   const before = await big.count();
   await big.first().getByRole("button", { name: /to the trash$/ }).click();
