@@ -3,7 +3,7 @@ import { Routes, Route, Link, NavLink, useLocation, useNavigate, useParams } fro
 import { getScan, startScan, getJobs, getNotifications, getProfiles, quitApp, onConnectionChange } from "./lib/api";
 import { ScanContext } from "./lib/scan";
 import { JobsContext, ENDED, SAVE_KINDS, endTone, shownParams } from "./lib/jobs";
-import { ToastContext } from "./lib/toast";
+import { ClearToastContext, ToastContext } from "./lib/toast";
 import { ProfilesContext } from "./lib/profiles";
 import { fmtAgo, fmtInt, plural } from "./lib/fmt";
 import { SETUP_ERRORS, SYNC_KINDS, batchKey } from "./lib/sources";
@@ -126,9 +126,12 @@ export default function App() {
   const toast = useCallback((text, kind = "ok", link) => {
     const id = ++toastId.current;
     const ms = link?.onClick ? TOAST_MS.action : link ? TOAST_MS.link : kind === "err" ? TOAST_MS.err : TOAST_MS.ok;
-    setToasts(list => [...list.slice(-3), { id, text, kind, link, ms }]);
+    // One at a time: the newest replaces the one showing (stacked, they
+    // covered the page and the older ones went stale).
+    setToasts([{ id, text, kind, link, ms }]);
   }, []);
   const dismissToast = useCallback(id => setToasts(list => list.filter(t => t.id !== id)), []);
+  const clearToast = useCallback(() => setToasts(list => (list.length ? [] : list)), []);
 
   // The search box searches the page it is on when that page searches itself
   // (lib/search.js: the Feed, Creators, a person, Links), in that page's `q`
@@ -521,6 +524,7 @@ export default function App() {
     <ScanContext.Provider value={scanCtx}>
     <JobsContext.Provider value={jobsCtx}>
     <ToastContext.Provider value={toast}>
+    <ClearToastContext.Provider value={clearToast}>
     <ProfilesContext.Provider value={profilesCtx}>
     <SearchContext.Provider value={searchCtx}>
     <QuickAddContext.Provider value={openQuickAdd}>
@@ -770,6 +774,7 @@ export default function App() {
     </QuickAddContext.Provider>
     </SearchContext.Provider>
     </ProfilesContext.Provider>
+    </ClearToastContext.Provider>
     </ToastContext.Provider>
     </JobsContext.Provider>
     </ScanContext.Provider>

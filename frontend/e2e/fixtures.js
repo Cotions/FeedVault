@@ -272,7 +272,7 @@ export async function dismissToasts(page) {
 // Review: keep, trash, undo, by the actions given (keys or taps), checked by
 // the session's counts, the count left and which post is current; and by
 // what the page says of it: the line beside the title (what Z undoes
-// next), the undo's toast and the mark on the post it brought back.
+// next) and the mark on the post it brought back. No toast says it again.
 export async function keepTrashUndo(page, { keep, trash, undo }) {
   const session = page.locator(".review-session");
   const leftNow = page.locator(".review-left");
@@ -301,18 +301,17 @@ export async function keepTrashUndo(page, { keep, trash, undo }) {
   await expect(last).toHaveText(`Last: trashed ${secondBy} (post)`);
 
   // Undo brings the trashed post back, as the current one, without asking
-  // for its old cover (#90): any console error fails the test. Its toast
-  // says what came back; the post is marked and on the stage already, read
-  // again before the session went back to it (no "Loading…").
+  // for its old cover (#90): any console error fails the test. The post is
+  // marked and on the stage already, read again before the session went
+  // back to it (no "Loading…"); no toast repeats it (#231).
   await undo();
-  const told = page.locator(".toast", { hasText: `Restored ${secondBy}'s post (` });
-  await expect(told).toContainText(/\(\d+ files?\), back on it\./);
   await expect(page.locator(".review-stage")).not.toContainText("Loading");
   await expect(session).toHaveText("1 kept · 0 trashed");
   await expect(leftNow).toHaveText(String(left - 1));
   await expect(open).toHaveAttribute("href", second);
   await expect(page.locator(".review-meta .review-back")).toHaveText("Restored");
   await expect(last).toHaveText(`Last: kept ${firstBy}`);
+  await expect(page.locator(".toast")).toHaveCount(0);
 }
 
 /* ── Layout checks (layout.spec.js) ─────────────────────────── */

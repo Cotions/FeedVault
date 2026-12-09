@@ -716,7 +716,8 @@ test.describe("focus stays off <body>", () => {
 });
 
 // Toasts never cover the buttons pinned at the bottom: the selection
-// bar's right after a bulk action, Review's after an undo (#121). The
+// bar's right after a bulk action (#121), and on Review they sit on the
+// title's line, over neither the buttons nor the media (#231). The
 // decisions are faked: nothing changes on the server.
 const TOAST_SIZES = [
   { label: "1280x800", width: 1280, height: 800 },
@@ -733,11 +734,12 @@ test.describe("toasts stay clear of the bottom buttons", () => {
     const keep = page.locator(".select-bar").getByRole("button", { name: "Keep", exact: true });
     for (const s of TOAST_SIZES) {
       await atSize(page, s);
-      // Two toasts: the second keep comes while the first shows.
+      // The second keep comes while the first's toast shows: one toast,
+      // the newest (#231).
       for (const n of [1, 2]) {
         await page.locator("article.post-card").nth(n).click();
         await keep.click();
-        await expect(page.locator(".toast")).toHaveCount(n);
+        await expect(page.locator(".toast")).toHaveCount(1);
       }
       await settle(page);
       expect(await underToasts(page, ".select-bar button"), `${s.label}: buttons under a toast`).toEqual([]);
@@ -745,19 +747,22 @@ test.describe("toasts stay clear of the bottom buttons", () => {
     }
   });
 
-  test("Review: its buttons after Undo", async ({ page }) => {
-    await fakeDecisions(page);
+  test("Review: a toast stays on the title's line, off the buttons and the media", async ({ page }) => {
+    // A keep that fails: its toast is the one Review still shows.
+    await page.route("**/api/review", route => route.fulfill({ json: { ok: false, error: "Could not mark as kept." } }));
     await open(page, "Review");
     const bar = page.locator(".review-actions");
-    const undo = bar.getByRole("button", { name: /^Undo/ });
     for (const s of TOAST_SIZES) {
       await atSize(page, s);
       await bar.getByRole("button", { name: /^Keep/ }).click();
-      await expect(page.locator(".review-session")).toHaveText(/^1 kept/);
-      await undo.click();
-      await expect(page.locator(".toast", { hasText: "Keep undone:" })).toBeVisible();
+      const toast = page.locator(".toast", { hasText: "Could not mark as kept." });
+      await expect(toast).toBeVisible();
       await settle(page);
       expect(await underToasts(page, ".review-actions button"), `${s.label}: buttons under a toast`).toEqual([]);
+      const t = await toast.boundingBox();
+      const stage = await page.locator(".review-stage").boundingBox();
+      const side = await page.locator(".review-side").boundingBox();
+      expect(t.y + t.height, `${s.label}: toast over the media or the panel`).toBeLessThanOrEqual(Math.min(stage.y, side.y));
       await dismissToasts(page);
     }
   });
