@@ -554,6 +554,8 @@ def test_apply_replaces_the_files_and_the_index_follows(env, client, runner):
     assert {p["id"]: p for p in get(client, "/api/posts?limit=50")["posts"]} == posts
     for i, d in details.items():
         now = get(client, "/api/posts/" + i.replace(":", "/", 1))
+        # Smaller metadata files: what a delete would move shrinks, the rest is the same.
+        assert now.pop("disk")["files"] == d.pop("disk")["files"]
         if d["source"]["tool"] == "instaloader":
             assert now["source"].pop("meta_path") in (d["source"]["meta_path"] + ".xz", d["source"].pop("meta_path"))
         assert now == d
