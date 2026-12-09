@@ -323,9 +323,9 @@ async function makeLinks(request, urls) {
   return ids;
 }
 
-// #126: with filters on, the count is "shown of all"; the filters are in
-// the address, so a reload and Back keep them.
-test("Links: the count follows the filters, which a reload and Back keep", async ({ page, request }) => {
+// The head counts every link, whatever the filters and the tab (#261); the
+// filters are in the address, so a reload and Back keep them.
+test("Links: the count is every link; the filters, which a reload and Back keep", async ({ page, request }) => {
   const host = `e2e-filters-${Date.now()}.example`;
   const ids = await makeLinks(request, [`https://${host}/a`, `https://${host}/b`]);
   try {
@@ -343,17 +343,17 @@ test("Links: the count follows the filters, which a reload and Back keep", async
     await expect(filters.locator(".filters-toggle .chip")).toHaveText("1");
     await expect(page).toHaveURL(`/links?site=${host}`);
     await expect(rows).toHaveCount(2);
-    await expect(count).toHaveText(`2 of ${total}`);
+    await expect(count).toHaveText(total);
 
     await page.reload();
     await expect(filters.getByLabel("Site")).toHaveValue(host);
     await expect(rows).toHaveCount(2);
-    await expect(count).toHaveText(`2 of ${total}`);
+    await expect(count).toHaveText(total);
 
     const search = page.getByRole("textbox", { name: "Search links" });
     await search.fill(`${host}/b`);
     await expect(page).toHaveURL(`/links?site=${host}&q=${encodeURIComponent(`${host}/b`)}`);
-    await expect(count).toHaveText(`1 of ${total}`);
+    await expect(count).toHaveText(total);
 
     await page.locator('#main-nav a.side-link[href="/tags"]').click();
     await expect(page).toHaveURL(/\/tags$/);
@@ -361,7 +361,7 @@ test("Links: the count follows the filters, which a reload and Back keep", async
     await expect(search).toHaveValue(`${host}/b`);
     await expect(filters.getByLabel("Site")).toHaveValue(host);
     await expect(rows).toHaveCount(1);
-    await expect(count).toHaveText(`1 of ${total}`);
+    await expect(count).toHaveText(total);
 
     await filters.getByRole("button", { name: "Clear filters" }).click();
     await expect(page).toHaveURL(/\/links$/);
@@ -693,6 +693,7 @@ test("quick-add: a name that is nobody's creates the person, whose page opens; a
 
     // Also known as: saved with the About fields, and the pickers find them by it.
     const alias = `Alias ${stamp}`;
+    await page.locator(".person-about").getByRole("button", { name: /^Edit about / }).click();
     const field = page.getByPlaceholder("Add another name…");
     await field.fill(alias);
     await field.press("Enter");
@@ -838,8 +839,9 @@ test("Unsorted: the tab, and the nav's count that follows saves, deletes and ass
     await linkAct(page, rows.filter({ hasText: `${host}/a` }), "Delete");
     await page.getByRole("alertdialog").getByRole("button", { name: "Delete link" }).click();
     await expect(badge).toHaveText(String(before - 1));
-    await page.getByRole("banner").getByRole("button", { name: "Add a link" }).click();
-    const dialog = page.getByRole("dialog", { name: "Add a link" });
+    // The page's own Add link: the header's "+ Link" is not shown here.
+    await expect(page.getByRole("banner").getByRole("button", { name: "Add a link" })).toHaveCount(0);
+    const dialog = await openLinksAdd(page);
     await dialog.getByLabel("Address").fill(`https://${host}/quick`);
     await dialog.getByLabel("Address").press("Enter");
     await expect(dialog).toBeHidden();
@@ -906,6 +908,75 @@ test("Unsorted: Assign… gives a row's link to a recent person by keyboard, wit
     await idle(page);
   } finally {
     await cleanUp(request, host, pid);
+  }
+});
+
+// #261: a link whose address names someone (here an alias of theirs) gets
+// that person as its one button, assigned in one click; the picker opens
+// over the grid, which does not move, and shows them first. In All links a
+// link of no one says "Unsorted" and has the same button. The head keeps
+// its place from tab to tab, and has the only Add link.
+test("Unsorted: the person a link names, in one click; the picker over the grid; All links marks it", async ({ page, request }) => {
+  const stamp = Date.now();
+  const key = `e2esug${stamp}`;
+  const name = `E2E Suggested ${stamp}`;
+  const pid = (await (await request.post("/api/people", { headers: H, data: { name } })).json()).person.id;
+  await request.post(`/api/people/${pid}`, { headers: H, data: { aliases: [key] } });
+  try {
+    await request.post("/api/links", { headers: H, data: { url: `https://linktr.ee/${key}`, title: `Named ${stamp}` } });
+    await request.post("/api/links", { headers: H, data: { url: `https://${key}-plain.example/x`, title: `Plain ${stamp}` } });
+    await page.goto(`/links?person=none&q=${key}`);
+    const rows = page.locator(".link-list > li");
+    await expect(rows).toHaveCount(2);
+    await idle(page);
+    const named = rows.filter({ hasText: `Named ${stamp}` });
+    const plain = rows.filter({ hasText: `Plain ${stamp}` });
+    const one = named.getByRole("button", { name: `Assign Named ${stamp} to ${name}` });
+    await expect(one).toHaveAttribute("title", `Matches ${key}: assign it to ${name}`);
+    await expect(plain.getByRole("button", { name: `Assign Plain ${stamp} to a person` })).toBeVisible();
+
+    // The picker: over the grid, which keeps every card where it was.
+    const boxes = () => rows.evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
+    const before = await boxes();
+    await plain.getByRole("button", { name: `Assign Plain ${stamp} to a person` }).click();
+    await expect(page.locator(".link-assign-pop")).toBeVisible();
+    await expect(page.getByRole("combobox", { name: `Assign Plain ${stamp} to` })).toBeFocused();
+    expect(await boxes()).toEqual(before);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".link-assign-pop")).toHaveCount(0);
+
+    // From the menu, someone else: the person it names comes first, and says why.
+    await linkAct(page, named, "Assign to someone else…");
+    const pop = page.locator(".link-assign-pop");
+    await expect(pop.locator(".person-pick-head").first()).toHaveText("Suggested");
+    await expect(pop.getByRole("option").first()).toContainText(`${name}Matches ${key}`);
+    await page.keyboard.press("Escape");
+
+    // One click: theirs, out of the queue.
+    await one.click();
+    await expect(page.locator(".toast", { hasText: `Named ${stamp}: assigned to ${name}` })).toBeVisible();
+    await expect(rows).toHaveCount(1);
+    expect((await linkByUrl(request, `https://linktr.ee/${key}`)).people).toEqual([{ id: pid, name }]);
+
+    // All links: the one left says Unsorted and keeps its Assign…; the other has its person.
+    const addAt = async () => (await page.locator(".links-add-open").boundingBox()).x;
+    await page.goto(`/links?q=${key}`);
+    await expect(rows).toHaveCount(2);
+    await idle(page);
+    await expect(plain.locator(".link-unsorted")).toHaveText("Unsorted");
+    await expect(plain.getByRole("button", { name: `Assign Plain ${stamp} to a person` })).toBeVisible();
+    await expect(named.locator(".link-unsorted")).toHaveCount(0);
+    await expect(page.getByRole("banner").getByRole("button", { name: "Add a link" })).toHaveCount(0);
+    const x = await addAt();
+    await page.getByRole("group", { name: "Show", exact: true }).getByRole("button", { name: /^Downloads/ }).click();
+    await expect(page.locator(".card .empty")).toBeVisible();
+    await expect(page.locator(".page-head .select-toggle")).toBeDisabled();
+    expect(await addAt()).toBe(x);
+    await idle(page);
+  } finally {
+    const { links } = await (await request.get(`/api/links?q=${key}`, { headers: H })).json();
+    for (const l of links) await request.delete(`/api/links/${l.id}`, { headers: H });
+    await request.delete(`/api/people/${pid}`, { headers: H });
   }
 });
 
@@ -996,8 +1067,7 @@ test("Links: a shift range holds after a row comes in; Undo gives each link back
     // The anchor is c; a quick-add then puts d on top. The shift range is still c to a.
     const bar = await selectLinks(page);
     await rows.nth(0).getByRole("checkbox").click();
-    await page.getByRole("banner").getByRole("button", { name: "Add a link" }).click();
-    const add = page.getByRole("dialog", { name: "Add a link" });
+    const add = await openLinksAdd(page);
     await add.getByLabel("Address").fill(url("d"));
     await add.getByLabel("Address").press("Enter");
     await expect(add).toBeHidden();
@@ -1401,15 +1471,19 @@ test("Downloads: moved from Unsorted, kept by an assign; marked downloaded with 
     await expect(rows).toHaveCount(3);
     await expect(rows.nth(1).locator(".link-person")).toHaveText([name]);
     await expect(rows.locator(".link-dl-mark")).toHaveCount(0);
-    const shown = page.getByRole("group", { name: "Downloads shown" });
-    const whose = page.getByRole("group", { name: "Whose" });
-    await expect(shown.getByRole("button", { name: "To download" })).toHaveAttribute("aria-pressed", "true");
-    await whose.getByRole("button", { name: "With creator" }).click();
+    // Status and Creator are in Filters (#261), To download and Anyone by default.
+    await openFilters(page);
+    const filters = page.locator(".links-filters");
+    const shown = filters.getByRole("combobox", { name: "Status", exact: true });
+    const whose = filters.getByRole("combobox", { name: "Creator", exact: true });
+    await expect(shown).toHaveValue("todo");
+    await whose.selectOption("any");
     await expect(page).toHaveURL(/person=any/);
+    await expect(filters.locator(".filters-toggle .chip")).toHaveText("1");
     await expect(rows.locator(".link-row-title")).toHaveText([`${host}/b`]);
-    await whose.getByRole("button", { name: "No creator" }).click();
+    await whose.selectOption("none");
     await expect(rows.locator(".link-row-title")).toHaveText([`${host}/c`, `${host}/a`]);
-    await whose.getByRole("button", { name: "Anyone" }).click();
+    await whose.selectOption("");
     await expect(page).not.toHaveURL(/person=/);
     await expect(rows).toHaveCount(3);
 
@@ -1429,13 +1503,13 @@ test("Downloads: moved from Unsorted, kept by an assign; marked downloaded with 
     // Downloaded: its own list, dimmed, and the check takes it back.
     await page.getByRole("button", { name: `Mark ${host}/c downloaded` }).click();
     await expect(rows).toHaveCount(2);
-    await shown.getByRole("button", { name: "Downloaded" }).click();
+    await shown.selectOption("done");
     await expect(page).toHaveURL(/download=done/);
     await expect(rows.locator(".link-row-title")).toHaveText([`${host}/c`]);
     await expect(rows.first()).toHaveClass(/is-downloaded/);
     await expect(rows.first().locator(".link-dl-mark")).toHaveText("Downloaded");
     await expect(page.getByRole("button", { name: `Mark ${host}/c to download` })).toHaveAttribute("aria-pressed", "true");
-    await shown.getByRole("button", { name: "All", exact: true }).click();
+    await shown.selectOption("all");
     await expect(page).toHaveURL(/download=all/);
     await expect(rows).toHaveCount(3);
 
@@ -1489,7 +1563,8 @@ test("Downloads: added with the Download box; a creator's Downloads block, apart
     await request.post("/api/links", { headers: H, data: { url: social, person: pid } });
     await stubClipboardWrites(page);
     await page.goto("/links?download=todo");
-    await expect(page.getByRole("group", { name: "Downloads shown" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Show", exact: true }).getByRole("button", { name: /^Downloads/ }))
+      .toHaveAttribute("aria-pressed", "true");
     await idle(page);
 
     // To no one: saved to Downloads, and listed at once.

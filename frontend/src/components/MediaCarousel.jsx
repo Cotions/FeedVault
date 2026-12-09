@@ -15,7 +15,7 @@ function MissingMedia({ item, label = "File missing on disk" }) {
   );
 }
 
-function Slide({ item, alt, active }) {
+function Slide({ item, alt, active, onSize }) {
   const [failed, setFailed] = useState(false);
   const videoRef = useRef(null);
 
@@ -37,11 +37,16 @@ function Slide({ item, alt, active }) {
         preload="metadata"
         playsInline
         aria-label={alt}
+        onLoadedMetadata={e => onSize(e.currentTarget.videoWidth, e.currentTarget.videoHeight)}
         onError={() => setFailed(true)}
       />
     );
   }
-  return <img className="media-el" src={item.url} alt={alt} onError={() => setFailed(true)} />;
+  return (
+    <img className="media-el" src={item.url} alt={alt}
+      onLoad={e => onSize(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
+      onError={() => setFailed(true)} />
+  );
 }
 
 /* Media carousel for the post page: arrows, dots, a swipe on a touch
@@ -49,26 +54,38 @@ function Slide({ item, alt, active }) {
    even when a <video> has focus: a clicked video keeps focus, and arrows
    that silently stopped paging after pressing play felt broken. Leaving a
    slide pauses its video anyway. Every slide stays mounted so video
-   position survives paging back. */
-export default function MediaCarousel({ media, alt, onDeleteItem }) {
+   position survives paging back. ``onIndex`` hears which item is shown. */
+export default function MediaCarousel({ media, alt, onIndex }) {
   const [idx, setIdx] = useState(0);
   const n = media.length;
   const safe = Math.min(idx, n - 1);
+  useEffect(() => { onIndex?.(safe); }, [safe, onIndex]);
+  // The tallest item's height over width, once loaded: on a phone the
+  // stage is no taller than that item needs (a 16:9 picture gets no tall
+  // black frame), and the same for every item, so paging does not jump.
+  const [tall, setTall] = useState(0);
+  const onSize = (w, h) => { if (w > 0 && h > 0) setTall(t => Math.max(t, h / w)); };
   const stageRef = useRef(null);
   const swipe = useSwipe(step => { if (n > 1) setIdx(i => (Math.min(i, n - 1) + step + n) % n); });
 
   // On a phone the stage ends above the screen's bottom (#159): a video's
   // controls show without a scroll. index.css sizes it from --stage-top,
   // where it starts on the page, measured from layout (not the scroll
-  // position), again whenever the page above it changes size.
+  // position), again whenever the page above it changes size. --stage-fit:
+  // the height the tallest item needs at the stage's width.
   useLayoutEffect(() => {
     const phone = window.matchMedia(PHONE);
     function fit() {
       const stage = stageRef.current;
       if (!stage) return;
-      if (!phone.matches) { stage.style.removeProperty("--stage-top"); return; }
+      if (!phone.matches) {
+        stage.style.removeProperty("--stage-top");
+        stage.style.removeProperty("--stage-fit");
+        return;
+      }
       const top = `${Math.round(stage.getBoundingClientRect().top + window.scrollY)}px`;
       if (stage.style.getPropertyValue("--stage-top") !== top) stage.style.setProperty("--stage-top", top);
+      if (tall) stage.style.setProperty("--stage-fit", `${Math.ceil(stage.clientWidth * tall)}px`);
     }
     fit();
     const seen = new ResizeObserver(fit);
@@ -80,7 +97,7 @@ export default function MediaCarousel({ media, alt, onDeleteItem }) {
       window.removeEventListener("resize", fit);
       phone.removeEventListener("change", fit);
     };
-  }, []);
+  }, [tall]);
 
   useEffect(() => {
     if (n < 2) return;
@@ -108,7 +125,7 @@ export default function MediaCarousel({ media, alt, onDeleteItem }) {
             aria-label={`${i + 1} of ${n}`}
             aria-hidden={i !== safe}
           >
-            <Slide item={m} alt={n > 1 ? `${alt} (${i + 1} of ${n})` : alt} active={i === safe} />
+            <Slide item={m} alt={n > 1 ? `${alt} (${i + 1} of ${n})` : alt} active={i === safe} onSize={onSize} />
           </div>
         ))}
         {n > 1 && (
@@ -123,8 +140,7 @@ export default function MediaCarousel({ media, alt, onDeleteItem }) {
           </>
         )}
       </div>
-      {(n > 1 || onDeleteItem) && (
-        <div className="carousel-foot">
+      {n > 1 && (
         <div className="carousel-dots">
           {media.map((m, i) => (
             <button
@@ -136,17 +152,6 @@ export default function MediaCarousel({ media, alt, onDeleteItem }) {
               aria-current={i === safe}
             />
           ))}
-        </div>
-        {onDeleteItem && (
-          <button
-            type="button"
-            className="btn-ghost carousel-del"
-            onClick={() => onDeleteItem(media[safe], safe)}
-            title={`Move item ${safe + 1} to the trash`}
-          >
-            <Icon name="trash" size={13} />Delete this item
-          </button>
-        )}
         </div>
       )}
     </section>

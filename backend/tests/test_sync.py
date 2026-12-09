@@ -814,14 +814,14 @@ def test_failure_is_stored_on_the_source(env, client, fake, fail, error):
 
 def test_private_message_follows_the_session_in_use(env, client, fake):
     """#124: with no session, a private profile's message does not blame one
-    that is not there: it says where to set one (Settings → Sync)."""
+    that is not there: it says where to set one (Settings → Tools)."""
     carol_archive(env)
     fake.set(carol_profile(), fail="private")
     s = add_source(client)
     job = sync_now(client, s["id"])
     assert (job["result"]["error"], job["result"]["login"]["mode"]) == ("private", "none")
     assert job["message"] == sync.NO_SESSION["instaloader"]
-    assert "Settings → Sync" in job["message"] and "session in use" not in job["message"]
+    assert "Settings → Tools" in job["message"] and "session in use" not in job["message"]
     assert get(client, f"/api/sources/{s['id']}")["last_result"]["message"] == job["message"]
     # The tool's setting, then the source's own session: the message the session can explain.
     set_config(instaloader={"pause": 0, "session": {"mode": "cookies", "browser": "firefox"}})

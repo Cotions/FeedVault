@@ -88,6 +88,24 @@ test("Post page: the stage ends above the screen's bottom, under the page head",
   expect(video.y + video.height).toBeLessThanOrEqual(height);
 });
 
+// #233: a wide picture's stage is as tall as the picture, not a tall black
+// frame (the demo's tweet of @junipervale is about 1.9:1).
+test("Post page: a wide picture gets a stage its own height", async ({ page }) => {
+  await openPost(page, "/p/twitter/1790000000000000201");
+  const img = page.locator(".carousel-slide.is-active img");
+  await expect(img).toBeVisible();
+  await expect.poll(() => img.evaluate(el => el.naturalWidth)).toBeGreaterThan(0);
+  const { w, h } = await img.evaluate(el => ({ w: el.naturalWidth, h: el.naturalHeight }));
+  const stage = page.locator(".carousel-stage");
+  await expect.poll(async () => {
+    const b = await stage.boundingBox();
+    return Math.abs(b.height - Math.max(160, b.width * h / w));   // 160px: the stage's least height
+  }).toBeLessThan(12);   // a few pixels either way, not a tall black frame
+  // Posted and Saved side by side.
+  const [posted, saved] = await page.locator(".post-dates > div").evaluateAll(els => els.slice(0, 2).map(el => el.getBoundingClientRect().top));
+  expect(saved).toBe(posted);
+});
+
 // Every control listed in #159, at least 44px each way (height only for
 // those with a label: they are wider anyway).
 async function sizes(page, sel) {
@@ -178,7 +196,7 @@ test.describe("an iPhone: no Fullscreen API on the page", () => {
 
   test("Review offers Fullscreen on a video only, and it is the video's own", async ({ page }) => {
     await openPage(page, { name: "Review", path: "/review" });
-    const fs = page.locator(".review-actions").getByRole("button", { name: "Fullscreen" });
+    const fs = page.locator(".review-stage").getByRole("button", { name: "Fullscreen" });
     const skip = page.locator(".review-actions").getByRole("button", { name: /^Skip/ });
     const video = page.locator(".review-stage > video.review-media");
     // Anything else loaded: a picture, a text post, a missing file.
@@ -200,8 +218,8 @@ test.describe("an iPhone: no Fullscreen API on the page", () => {
         const row = await sizes(page, ".review-actions-row button");
         const bar = await page.locator(".review-actions").boundingBox();
         const right = await page.locator(".review-actions-row button:visible").last().boundingBox();
-        // ↑, Skip, Undo, Mute: no shortcuts button on a phone.
-        expect(row.length).toBe(4);
+        // ↑, Skip, Undo: no shortcuts button on a phone, Mute for a video only.
+        expect(row.length).toBe(3);
         expect(bar.x + bar.width - (right.x + right.width)).toBeLessThan(16);
         seen.picture = true;
       }
@@ -231,7 +249,7 @@ test.describe("a phone on its side, 812x375", () => {
     expect(await bar.evaluate(el => getComputedStyle(el).position)).toBe("fixed");
     const buttons = await bar.locator("button").evaluateAll(els => els.map(el => el.getBoundingClientRect())
       .filter(r => r.width > 0).map(r => ({ top: r.top, bottom: r.bottom })));
-    expect(buttons.length).toBeGreaterThan(5);
+    expect(buttons.length).toBeGreaterThanOrEqual(5);   // Keep, Trash post, ↑, Skip, Undo
     const height = page.viewportSize().height;
     for (const b of buttons) {
       expect(b.bottom).toBeLessThanOrEqual(height);

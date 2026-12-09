@@ -458,7 +458,8 @@ def get_post(platform, post_id):
     post = db.get_post(db.connect(), platform, post_id)
     if post is None:
         return jsonify({"ok": False, "error": "not found"}), 404
-    return jsonify(post)
+    # What Trash post would move, metadata included: the confirm and the toast say the same size.
+    return jsonify({**post, "disk": trash.post_size(db.connect(), post["id"])})
 
 
 @app.get("/api/authors")
@@ -1423,7 +1424,7 @@ def person_accounts(pid):
     return jsonify({"ok": True, **r})
 
 
-BIO_OFF = "link-in-bio import is off: turn it on in Settings → Downloads"
+BIO_OFF = "link-in-bio import is off: turn it on in Settings → Tools"
 
 
 @app.post("/api/people/<int:pid>/bio-import")
@@ -1677,10 +1678,13 @@ def list_links():
         return jsonify({"ok": False, "error": f"sort must be one of {', '.join(links.SORTS)}"}), 400
     cfg = config.load()
     # person: an id, "none" (the links of no one) or "any" (those of someone, whoever).
-    out = links.listing(db.connect(), person=None if v in ("none", "any") else _person_arg(), no_person=v == "none",
+    conn = db.connect()
+    out = links.listing(conn, person=None if v in ("none", "any") else _person_arg(), no_person=v == "none",
                         any_person=v == "any", kind_=kind, site_=request.args.get("site") or None, q=q or None,
                         q_sites=linklabels.matching(cfg, q) if q else (), download=download, sort=sort)
     _labelled(out["links"], cfg)
+    # A link of no one: the person its address names, if one does (the page's one-click Assign).
+    links.suggest(out["links"], people.people(conn))
     return jsonify(out)
 
 
@@ -3002,7 +3006,7 @@ def browser_profiles():
 # Opening a link in another browser, profile or private window (openlink.py)
 # ---------------------------------------------------------------------------
 
-NO_DEFAULT_BROWSER = "links open in this browser (Settings → Downloads → Open links in): name a browser"
+NO_DEFAULT_BROWSER = "links open in this browser (Settings → Tools → Open links in): name a browser"
 
 
 @app.get("/api/open/browsers")

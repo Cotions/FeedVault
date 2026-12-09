@@ -1362,9 +1362,9 @@ test("a page script's clicks and changes in the menu do nothing", async () => {
 test("Save links when the import is off, or FeedVault does not answer", async () => {
   const t = await picker();
   click(t.page, "Save links");
-  await answer(t.imports()[0], 403, { ok: false, error: "link-in-bio import is off: turn it on in Settings → Downloads" });
+  await answer(t.imports()[0], 403, { ok: false, error: "link-in-bio import is off: turn it on in Settings → Tools" });
   assert.match(noteText(t.page), /import is off/);
-  assert.equal(noteLink(t.page).textContent, "Open Settings → Downloads");
+  assert.equal(noteLink(t.page).textContent, "Open Settings → Tools");
   assert.equal(status(t.page)[0], "failed");
   const gone = load("https://linktr.ee/somebody");
   open(gone);

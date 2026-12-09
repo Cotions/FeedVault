@@ -76,7 +76,7 @@ test("a collection's page keeps nothing of the previous collection (#120)", asyn
     await page.goto(`/collections/${ids[0]}`);
     await expect(page.locator("h2.page-title")).toHaveText(`E2E coll one ${stamp}`);
     await idle(page);
-    await page.getByRole("button", { name: "Rename" }).click();
+    await (await menuItem(page, page, `More for E2E coll one ${stamp}`, "Rename")).click();
     await expect(page.getByRole("textbox", { name: "Collection name" })).toHaveValue(`E2E coll one ${stamp}`);
     await forwardTo(page, `/collections/${ids[1]}`);
     await expect(page.locator("h2.page-title")).toHaveText(`E2E coll two ${stamp}`);
@@ -222,14 +222,16 @@ test("Tags: another rename or leaving asks before dropping a typed name (#132)",
     const narrow = async () => { if (await filterBox.count()) await filterBox.fill(`${stamp}`); };
     const row = name => page.locator(".tag-row", { hasText: name });
     const field = name => page.getByRole("textbox", { name: `New name for ${name}` });
+    // A row's Rename, in its ⋯ menu.
+    const rename = async name => (await menuItem(page, row(name), `More for ${name}`, "Rename")).click();
     const dialog = page.getByRole("alertdialog");
     await expect(row(a)).toHaveCount(1);
     await narrow();
     await idle(page);
 
     // Opened and left as it was: another Rename, or leaving, just goes on.
-    await row(a).getByRole("button", { name: "Rename" }).click();
-    await row(b).getByRole("button", { name: "Rename" }).click();
+    await rename(a);
+    await rename(b);
     await expect(dialog).toHaveCount(0);
     await expect(field(b)).toHaveValue(b);
     await nav(page, "/links");
@@ -240,9 +242,9 @@ test("Tags: another rename or leaving asks before dropping a typed name (#132)",
     await narrow();
 
     // Typed: another Rename asks. Keep editing keeps the typed name.
-    await row(a).getByRole("button", { name: "Rename" }).click();
+    await rename(a);
     await field(a).fill(`${a}-typed`);
-    await row(b).getByRole("button", { name: "Rename" }).click();
+    await rename(b);
     await expect(dialog).toContainText(`The new name for “${a}” is not saved.`);
     await expect(dialog.getByRole("button", { name: "Keep editing" })).toBeFocused();
     await dialog.getByRole("button", { name: "Keep editing" }).click();
@@ -251,11 +253,11 @@ test("Tags: another rename or leaving asks before dropping a typed name (#132)",
     await expect(field(b)).toHaveCount(0);
 
     // Discard: B's rename opens, A keeps its name.
-    await row(b).getByRole("button", { name: "Rename" }).click();
+    await rename(b);
     await dialog.getByRole("button", { name: "Discard" }).click();
     await expect(field(b)).toHaveValue(b);
     await expect(field(a)).toHaveCount(0);
-    await expect(row(a).locator(".tag-row-name")).toHaveText(a);
+    await expect(row(a).locator(".tag-chip-name")).toHaveText(a);
 
     // Typed, then away: asked too. Keep editing stays; Discard goes.
     await field(b).fill(`${b}-typed`);
@@ -273,10 +275,10 @@ test("Tags: another rename or leaving asks before dropping a typed name (#132)",
     await narrow();
 
     // Renamed: nothing left to ask about.
-    await row(a).getByRole("button", { name: "Rename" }).click();
+    await rename(a);
     await field(a).fill(`${a}-renamed`);
     await field(a).press("Enter");
-    await expect(page.locator(".tag-row-name", { hasText: `${a}-renamed` })).toHaveCount(1);
+    await expect(page.locator(".tag-row .tag-chip-name", { hasText: `${a}-renamed` })).toHaveCount(1);
     await nav(page, "/links");
     await expect(page).toHaveURL(/\/links$/);
     await expect(dialog).toHaveCount(0);
@@ -380,7 +382,7 @@ test("Creators: a half-typed new source is asked about before it goes (#132)", a
     await dialog.getByRole("button", { name: "Keep editing" }).click();
     await expect(page).toHaveURL(/\/creators$/);
     await expect(source).toHaveValue(`https://x.com/e2e_creators_${stamp}`);
-    const filter = page.getByRole("textbox", { name: "Filter creators" });
+    const filter = page.getByRole("textbox", { name: "Search creators, accounts and links" });
     await filter.fill(`nothing ${stamp}`);
     await expect(source).toBeHidden();
     await filter.fill("");
@@ -437,8 +439,8 @@ test("Settings: leaving asks before dropping unsaved edits; its tabs keep them",
   await expect(root).toHaveValue("/tmp/feedvault-e2e-not-a-real-root");
 
   // Another tab is the same page: no question, and both edits stay.
-  await page.locator(".settings-tabs").getByRole("link", { name: "Sync" }).click();
-  await expect(page).toHaveURL(/\/settings#sync$/);
+  await page.locator(".settings-tabs").getByRole("link", { name: "Tools" }).click();
+  await expect(page).toHaveURL(/\/settings#tools$/);
   await expect(dialog).toHaveCount(0);
   await openFold(page, "Instagram");
   const pause = page.getByRole("textbox", { name: "Pause in seconds", exact: true });
@@ -454,7 +456,7 @@ test("Settings: leaving asks before dropping unsaved edits; its tabs keep them",
   expect(after.instaloader).toEqual(before.instaloader);
 
   // Put back by hand: nothing left to ask about.
-  await page.goto("/settings#sync");
+  await page.goto("/settings#tools");
   await openFold(page, "Instagram");
   await pause.fill("61");
   await pause.fill(String(before.instaloader?.pause ?? 60));
@@ -472,7 +474,7 @@ test("Settings: a saved browser login is not an unsaved edit", async ({ page, re
   try {
     const set = await request.post("/api/config", { headers: H, data: { instaloader: { session: cookies }, "gallery-dl": { session: cookies } } });
     expect((await set.json()).ok).toBe(true);
-    await page.goto("/settings#sync");
+    await page.goto("/settings#tools");
     await openFold(page, "Instagram");
     await openFold(page, "X, Reddit");
     await expect(page.getByRole("combobox", { name: "Browser", exact: true })).toHaveCount(2);

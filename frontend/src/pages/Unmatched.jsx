@@ -1,19 +1,46 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { getUnmatched } from "../lib/api";
+import { getConfig, getUnmatched } from "../lib/api";
 import { useApi } from "../lib/useApi";
 import { useScan } from "../lib/scan";
 import { fmtBytes, fmtFullDate, fmtInt, fmtStamp } from "../lib/fmt";
 import { matches } from "../lib/people";
 import { useWindow } from "../lib/windowing";
+import { useToast } from "../lib/toast";
+import ActionMenu from "../components/ActionMenu";
 import PageHeader from "../components/PageHeader";
 import { GapRow } from "../components/WinGap";
 
-const COLUMNS = 4;
+const COLUMNS = 5;
+
+/* A path as shown: inside its media root (the longest root it is in),
+   else whole. The full path stays in the cell's title. */
+function shownPath(path, roots) {
+  let best = "";
+  for (const r of roots || []) {
+    const root = r.replace(/\/+$/, "");
+    if (root && path.startsWith(`${root}/`) && root.length > best.length) best = root;
+  }
+  return best ? path.slice(best.length + 1) : path;
+}
+
+/* The scanner's "duplicate of <post id> (<the other file>)": the other
+   file has the same name in the other folder, so it is not printed. */
+const isDuplicate = r => !!r.reason?.startsWith("duplicate of ");
 
 export default function Unmatched() {
   const { refreshKey } = useScan();
   const { data, error, loading } = useApi(getUnmatched, refreshKey);
+  const config = useApi(getConfig, refreshKey);
+  const roots = config.data?.media_roots;
+  const toast = useToast();
+  async function copyPath(path) {
+    try {
+      await navigator.clipboard.writeText(path);
+      toast("Copied the path.");
+    } catch (e) {
+      toast(`Could not copy the path: ${e.message}`, "err");
+    }
+  }
   // The search: every word in the path or the reason. With thousands of
   // files only the rows near the viewport are rendered (lib/windowing.js),
   // so the browser's find bar does not see the others; this box does.
@@ -66,6 +93,7 @@ export default function Unmatched() {
                   <th scope="col" role="columnheader">Reason</th>
                   <th scope="col" role="columnheader" className="num">Size</th>
                   <th scope="col" role="columnheader" className="num">Modified</th>
+                  <th scope="col" role="columnheader" aria-label="Actions" />
                 </tr>
               </thead>
               <tbody role="rowgroup" ref={listRef} className={settled ? "is-settled" : undefined} {...focusProps}>
@@ -73,19 +101,26 @@ export default function Unmatched() {
                   const r = rows[i];
                   return (
                     <tr key={r.path} role="row" data-index={i} style={settled ? undefined : { animationDelay: `${Math.min(i, 30) * 20}ms` }}>
-                      <td role="cell" className="path cell-main" data-label="Path" title={r.path}>{r.path}</td>
-                      <td role="cell" className="reason" data-label="Reason">
-                        {r.reason || "—"}
-                        {/* A dismissed group is not listed in Duplicates: point at its Dismissed list instead. */}
-                        {r.reason?.startsWith("duplicate of ") && (r.dismissed ? (
-                          <> · marked not a duplicate{" "}
-                            <Link to="/duplicates#dismissed" className="text-link" title="List this group again in Duplicates">restore in Duplicates</Link></>
-                        ) : (
-                          <> <Link to="/duplicates" className="text-link" title="Compare the copies and keep one">compare in Duplicates</Link></>
-                        ))}
+                      <td role="cell" className="path cell-main" data-label="Path" title={r.path}>{shownPath(r.path, roots)}</td>
+                      <td role="cell" className="reason" data-label="Reason" title={r.reason || undefined}>
+                        {!isDuplicate(r) ? (r.reason || "—")
+                          : r.dismissed ? "Duplicate of a post · marked not a duplicate"
+                          : "Duplicate of a post"}
                       </td>
                       <td role="cell" className="num" data-label="Size">{fmtBytes(r.size)}</td>
                       <td role="cell" className="num" data-label="Modified" title={fmtFullDate(r.mtime)}>{fmtStamp(r.mtime)}</td>
+                      <td role="cell" className="cell-actions" data-label="More">
+                        <ActionMenu
+                          label={`More for ${shownPath(r.path, roots)}`}
+                          items={[
+                            { label: "Copy path", icon: "copy", onSelect: () => copyPath(r.path) },
+                            /* A dismissed group is not listed in Duplicates: its Dismissed list instead. */
+                            isDuplicate(r) && (r.dismissed
+                              ? { label: "Restore in Duplicates", to: "/duplicates#dismissed", title: "List this group again in Duplicates" }
+                              : { label: "Compare in Duplicates", to: "/duplicates", title: "Compare the copies and keep one" }),
+                          ]}
+                        />
+                      </td>
                     </tr>
                   );
                 }, (height, key) => <GapRow key={key} height={height} cols={COLUMNS} />)}

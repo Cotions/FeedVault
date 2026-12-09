@@ -15,7 +15,14 @@ are claimed and are not a post.
 
 Long YouTube videos belong to ChannelVault: one longer than the config's
 ``youtube_max_seconds`` (default 180) is claimed and listed on the Unmatched
-page with that reason, never indexed.
+page with that reason, never indexed. The same limit holds for the other
+sites of long videos (LONG_VIDEOS: Twitch, Kick, Bilibili, Vimeo,
+Dailymotion): their clips and short videos are indexed, a stream's VOD or a
+film is not.
+
+A post's platform is the extractor's key, lowercase, but for the
+extractors of one site that have keys of their own (PLATFORMS: Twitch's
+clips and VODs are "twitch").
 """
 import bisect
 import json
@@ -34,6 +41,42 @@ AUDIO_EXT = {"m4a", "mp3", "opus", "ogg", "oga", "wav", "flac", "aac"}
 THUMB_EXT = IMAGE_EXT | {"image"}
 
 _HASHTAG_RE = re.compile(r"(?<!\w)#(\w+)", re.UNICODE)
+
+# Extractor key (lowercase) -> platform, where they differ.
+PLATFORMS = {
+    "twitchclips": "twitch", "twitchvod": "twitch", "twitchstream": "twitch",
+    "kickclip": "kick", "kickvod": "kick",
+    "snapchatspotlight": "snapchat",
+}
+# Platforms of long videos: longer than youtube_max_seconds, not indexed.
+LONG_VIDEOS = {"youtube", "twitch", "kick", "bilibili", "vimeo", "dailymotion"}
+# Where the channel is the account, not the uploader: a YouTube @handle can
+# change (its channel id cannot), a Twitch clip's uploader is whoever cut it.
+CHANNEL_FIRST = {"youtube", "twitch"}
+# Platforms whose info JSON tags are the post's own (YouTube's are search keywords).
+TAGGED = {"bilibili", "vimeo", "dailymotion", "snapchat", "kick"}
+_NAMES = {"youtube": "YouTube", "twitch": "Twitch", "kick": "Kick", "bilibili": "Bilibili",
+          "vimeo": "Vimeo", "dailymotion": "Dailymotion"}
+
+
+def platform_of(extractor_key):
+    key = extractor_key.lower()
+    return PLATFORMS.get(key, key)
+
+
+def archive_line(platform, pid):
+    """yt-dlp's archive line for a post ("<extractor key lowercase> <id>"):
+    the platform, or for those with several extractors the one whose ids
+    look like ``pid``."""
+    if platform == "twitch":
+        key = "twitchvod" if re.fullmatch(r"v\d+", pid) else "twitchclips"
+    elif platform == "kick":
+        key = "kickclip" if pid.startswith("clip_") else "kickvod"
+    elif platform == "snapchat":
+        key = "snapchatspotlight"
+    else:
+        key = platform
+    return f"{key} {pid}"
 
 
 def youtube_max_seconds(cfg=None):
@@ -76,14 +119,19 @@ def _posted_at(d):
     return None
 
 
-def _handle(d):
+def _handle(platform, d):
     """The account's handle: the last part of its profile URL (``@name``),
-    else an uploader id that is not a number (TikTok's are)."""
+    else an uploader id that is not a number (TikTok's are). A Twitch
+    clip's channel is its streamer (the uploader cut it)."""
+    if platform == "twitch" and _str(d.get("channel")):
+        return d["channel"]
     url = _str(d.get("uploader_url"))
     if url:
         last = url.rstrip("/").rsplit("/", 1)[-1]
         if last.startswith("@") and len(last) > 1:
             return last[1:]
+        if url.rstrip("/").rsplit("/", 2)[-2:-1] == ["add"] and last:
+            return last                        # snapchat.com/add/<name>
     uid = _str(d.get("uploader_id"))
     if uid and not uid.isdigit():
         return uid.lstrip("@") or None
@@ -91,9 +139,20 @@ def _handle(d):
 
 
 def _author_id(platform, d):
-    # A YouTube uploader id is the @handle, which can change; the channel id cannot.
-    keys = ("channel_id", "uploader_id") if platform == "youtube" else ("uploader_id", "channel_id")
-    return next((d[k] for k in keys if _str(d.get(k))), None)
+    keys = ("channel_id", "uploader_id") if platform in CHANNEL_FIRST else ("uploader_id", "channel_id")
+    found = next((d[k] for k in keys if _str(d.get(k))), None)
+    if found is None and platform != "youtube":
+        # Only a name (a Snapchat Spotlight's): it stands for the account.
+        handle = _handle(platform, d)
+        found = handle.lower() if handle else None
+    return found
+
+
+def _tags(platform, d):
+    tags = d.get("tags") if platform in TAGGED else None
+    if not isinstance(tags, list):
+        return []
+    return [t.strip().lstrip("#") for t in tags if isinstance(t, str) and t.strip().lstrip("#")]
 
 
 def _text(d):
@@ -135,7 +194,7 @@ def _files_of(base, ordered):
 
 
 def _post(d, dirpath, base, media_files, thumbs, sides):
-    platform = d["extractor_key"].lower()
+    platform = platform_of(d["extractor_key"])
     poster = os.path.join(dirpath, thumbs[0]) if thumbs else None
     if media_files:
         media = [Media(1, "video", os.path.join(dirpath, media_files[0]), poster)]
@@ -155,7 +214,7 @@ def _post(d, dirpath, base, media_files, thumbs, sides):
         url=d["webpage_url"],
         kind=kind,
         author_id=_author_id(platform, d),
-        author_handle=_handle(d),
+        author_handle=_handle(platform, d),
         author_name=_str(d.get("channel")) or _str(d.get("uploader")),
         posted_at=_posted_at(d),
         text=text,
@@ -165,7 +224,7 @@ def _post(d, dirpath, base, media_files, thumbs, sides):
         likes=_int(d.get("like_count")),
         comments=_int(d.get("comment_count")),
         views=_int(d.get("view_count")),
-        hashtags=list(dict.fromkeys(t.lower() for t in _HASHTAG_RE.findall(text))),
+        hashtags=list(dict.fromkeys(t.lower() for t in _tags(platform, d) + _HASHTAG_RE.findall(text))),
         media=media,
         side_files=[os.path.join(dirpath, n) for n in others],
     )
@@ -173,7 +232,7 @@ def _post(d, dirpath, base, media_files, thumbs, sides):
 
 def parse_dir(root, dirpath, names):
     result = DirResult()
-    max_seconds = None                         # read from the config once a YouTube video turns up
+    max_seconds = None                         # read from the config once a long-video site's video turns up
 
     ordered = sorted(names)
     for n in ordered:
@@ -196,14 +255,16 @@ def parse_dir(root, dirpath, names):
         result.claimed |= mine
         if d.get("_type") == "playlist":
             continue                           # a playlist's or channel's own JSON and picture
-        if d["extractor_key"].lower() == "youtube":
+        platform = platform_of(d["extractor_key"])
+        if platform in LONG_VIDEOS:
             if max_seconds is None:
                 max_seconds = youtube_max_seconds()
             duration = d.get("duration")
             if isinstance(duration, (int, float)) and duration > max_seconds:
                 shown = os.path.join(dirpath, media_files[0]) if media_files else path
-                result.skipped.append((shown, f"YouTube video longer than {_minutes(max_seconds)}: "
-                                              "left to ChannelVault"))
+                why = "left to ChannelVault" if platform == "youtube" else "not indexed"
+                result.skipped.append((shown, f"{_NAMES[platform]} video longer than "
+                                              f"{_minutes(max_seconds)}: {why}"))
                 continue
         result.posts.append(_post(d, dirpath, base, media_files, thumbs, sides))
     return result
@@ -297,7 +358,7 @@ def parse_filenames(root, dirpath, names):
             continue
         path = os.path.join(dirpath, n)
         result.claimed.add(n)
-        platform = m["key"].lower()
+        platform = platform_of(m["key"])
         uploader = m["uploader"] if m["uploader"] not in ("", "NA") else None
         # A YouTube uploader id is the @handle; TikTok's is a number: the folder's name then.
         handle = uploader.lstrip("@") if uploader and not uploader.isdigit() else folder

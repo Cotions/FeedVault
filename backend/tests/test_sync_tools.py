@@ -445,7 +445,7 @@ def test_failures_per_tool(env, fake, client):
 
 def test_private_message_follows_the_cookies_in_use(env, fake, client):
     """#124: with no cookies, a private profile's message says where to set
-    them (Settings → Sync), not that the cookies in use lack access."""
+    them (Settings → Tools), not that the cookies in use lack access."""
     g = add(client, X)
     y = add(client, TT)
     fake.put(X, x_account((1, 1)), fail="private")
@@ -454,7 +454,7 @@ def test_private_message_follows_the_cookies_in_use(env, fake, client):
         job = run_sync(client, s["id"])
         assert (job["result"]["error"], job["result"]["login"]["mode"]) == ("private", "none"), s["tool"]
         assert job["message"] == sync.NO_SESSION["tools"], s["tool"]
-        assert "Settings → Sync" in job["message"] and "cookies in use do" not in job["message"]
+        assert "Settings → Tools" in job["message"] and "cookies in use do" not in job["message"]
     # The tool's cookies, then the source's own: the message the cookies can explain.
     set_config(**{"gallery-dl": {"pause": 0, "session": {"mode": "cookies", "browser": "firefox"}}})
     post(client, f"/api/sources/{y['id']}", {"options": {"session": {"mode": "cookies", "browser": "firefox"}}})

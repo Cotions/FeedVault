@@ -17,11 +17,15 @@ const H = { "X-FeedVault": "1" };
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
-// An account linked to nobody, with an id (it has Review, Make creator, Mute, Don't sync).
-async function looseAccount(request) {
+// An account linked to nobody, with an id (it has Review, Make creator,
+// Mute, Don't sync); ``synced``: one with a source (Sync, first), else one
+// without.
+async function looseAccount(request, synced = false) {
   const authors = await (await request.get("/api/authors", { headers: H })).json();
-  const a = authors.find(x => !x.person && x.id != null && x.handle);
-  expect(a, "an account linked to nobody").toBeTruthy();
+  const { sources } = await (await request.get("/api/sources", { headers: H })).json();
+  const has = x => sources.some(s => s.account && s.account.platform === x.platform && String(s.account.id) === String(x.id));
+  const a = authors.find(x => !x.person && x.id != null && x.handle && has(x) === synced);
+  expect(a, `an account linked to nobody, ${synced ? "with" : "without"} a source`).toBeTruthy();
   return a;
 }
 
@@ -45,12 +49,13 @@ test("an account card's ⋯ menu: mouse, keyboard, focus, in the window and on t
   const a = await looseAccount(request);
   const label = `More for @${a.handle}`;
   await openPage(page, { name: "Creators", path: "/creators" });
-  await page.getByLabel("Filter creators").fill(a.handle);
+  await page.getByRole("textbox", { name: "Search creators, accounts and links" }).fill(a.handle);
   const button = page.getByRole("button", { name: label, exact: true }).first();
   const card = page.locator(".creator-card").filter({ has: button }).first();
   await expect(button).toHaveAttribute("aria-haspopup", "menu");
   await expect(button).toHaveAttribute("aria-expanded", "false");
-  // Sync is the one quick action in sight (when it has a source); the rest is in the menu.
+  // The ⋯ button is the card's one button; everything is in the menu.
+  await expect(card.getByRole("button")).toHaveCount(1);
   await expect(card.getByRole("link", { name: /^Review / })).toHaveCount(0);
   await expect(card.getByRole("button", { name: /^Mute / })).toHaveCount(0);
   await idle(page);
@@ -131,6 +136,52 @@ test("an account card's ⋯ menu: mouse, keyboard, focus, in the window and on t
   await idle(page);
 });
 
+// #235: a card with a source has no Sync button of its own (it cut the
+// lines short): Sync heads its ⋯ menu. A source that needs a look is one
+// small mark on the card, what is wrong in its title, and its row, with
+// the details, is listed in Sources. The source's state is faked here.
+test("an account card with a source: Sync in its menu, one mark when it needs a look", async ({ page, request }) => {
+  const a = await looseAccount(request, true);
+  let id = null;
+  await page.route(url => url.pathname === "/api/sources", async route => {
+    const res = await route.fetch();
+    const real = await res.json();
+    const sources = real.sources.map(s => {
+      if (!s.account || s.account.platform !== a.platform || String(s.account.id) !== String(a.id)) return s;
+      id = s.id;
+      return {
+        ...s, no_sync: false, profile_only: false,
+        health: { ...(s.health || {}), state: "not_found", rename: null },
+        last_result: { ...(s.last_result || {}), state: "failed", error: "not_found", message: "Profile not found." },
+      };
+    });
+    await route.fulfill({ response: res, json: { ...real, sources } });
+  });
+  await openPage(page, { name: "Creators", path: "/creators" });
+  await page.getByRole("textbox", { name: "Search creators, accounts and links" }).fill(a.handle);
+  const label = `More for @${a.handle}`;
+  const card = page.locator(".creator-card").filter({ has: page.getByRole("button", { name: label, exact: true }) }).first();
+  await expect(card.getByRole("button")).toHaveCount(1);
+  const mark = card.locator(".card-look");
+  await expect(mark).toHaveText("needs a look");
+  await expect(mark).toHaveAttribute("title", /not found \(renamed or gone\)/);
+  await expect(card.locator(".source-badge, .source-schedule")).toHaveCount(0);
+  // Its count says what it counts.
+  await expect(card.locator(".post-count")).toHaveText(/^[\d,]+ posts?$/);
+  const menu = await openMenu(page, card, label);
+  await expect(menu.getByRole("menuitem").first()).toHaveText("Sync");
+  await page.keyboard.press("Escape");
+
+  // Its row in Sources, once the search is cleared.
+  await page.getByRole("textbox", { name: "Search creators, accounts and links" }).fill("");
+  const fold = page.locator(".creators-manage-btn");
+  if (await fold.getAttribute("aria-expanded") !== "true") await fold.click();
+  const row = page.locator(`.source-row[data-source-id="${id}"]`);
+  await expect(row).toBeVisible();
+  await expect(row.locator(".source-badge")).toHaveText("not found");
+  await idle(page);
+});
+
 test("a ⋯ menu near the bottom of the window turns upward", async ({ page }) => {
   await openPage(page, { name: "Creators", path: "/creators" });
   const button = page.locator(".creator-card:not(.person-card) .action-menu-btn").nth(3);
@@ -186,7 +237,7 @@ test("Muted and Not synced markers, on the cards and the person page, nothing in
 
     // An account card: nothing, then Muted from its menu, then nothing again.
     await openPage(page, { name: "Creators", path: "/creators" });
-    await page.getByLabel("Filter creators").fill(a.handle);
+    await page.getByRole("textbox", { name: "Search creators, accounts and links" }).fill(a.handle);
     const label = `More for @${a.handle}`;
     const card = page.locator(".creator-card").filter({ has: page.getByRole("button", { name: label, exact: true }) }).first();
     await expect(card.locator(".state-line")).toHaveCount(0);
@@ -199,7 +250,7 @@ test("Muted and Not synced markers, on the cards and the person page, nothing in
     await expect(card.locator(".state-line")).toHaveCount(0);
 
     // The person set to both: their card, in both views, and their page.
-    await page.getByLabel("Filter creators").fill(name);
+    await page.getByRole("textbox", { name: "Search creators, accounts and links" }).fill(name);
     const pcard = page.locator(".person-card", { hasText: name });
     for (const view of ["Portraits", "Compact"]) {
       await page.getByRole("group", { name: "Show people as" }).getByRole("button", { name: view }).click();
@@ -212,8 +263,8 @@ test("Muted and Not synced markers, on the cards and the person page, nothing in
     }
     await page.getByRole("group", { name: "Show people as" }).getByRole("button", { name: "Portraits" }).click();
     await page.goto(`/people/${person.id}`);
-    await expect(page.locator(".person-new .nosync-chip")).toBeVisible();
-    await expect(page.locator(".person-new .state-chip")).toHaveText("Muted");
+    await expect(page.locator(".person-state .nosync-chip")).toBeVisible();
+    await expect(page.locator(".person-state .state-chip")).toHaveText("Muted");
     await idle(page);
   } finally {
     await request.post("/api/new/mute", { headers: H, data: { account: ref, muted: false } });
@@ -238,8 +289,8 @@ test("a person's ⋯ menu: Rename gives focus back to it, Delete person still as
     const more = page.getByRole("button", { name: `More for ${name}`, exact: true });
     const menu = await openMenu(page, page, `More for ${name}`);
     // The person's pages first (their shortcuts left the hero for here), then what changes them.
-    await expect(menu.getByRole("menuitem")).toHaveText(["Review", "Re-review", "Storage", "Stats", "Trash",
-      "Rename", "Mute", "Don't sync", "Delete person"]);
+    await expect(menu.getByRole("menuitem")).toHaveText(["Review", "Re-review", "Overview", "Trash",
+      "Rename", "Add picture", "Mute", "Don't sync", "Delete person"]);
     await expect(menu.getByRole("menuitem", { name: "Delete person" })).toHaveClass(/is-danger/);
     const at = await placement(menu);
     expect(at.inside && at.onTop, `in the window, on top: ${JSON.stringify(at.box)}`).toBe(true);
@@ -253,10 +304,10 @@ test("a person's ⋯ menu: Rename gives focus back to it, Delete person still as
     await expect(field).toHaveCount(0);
     await expect(more).toBeFocused();
     // By the keyboard: Enter opens the menu on its first item, the arrows
-    // go down to Rename (past the five shortcuts), Enter picks it.
+    // go down to Rename (past the four shortcuts), Enter picks it.
     await page.keyboard.press("Enter");
     await expect(page.getByRole("menuitem", { name: "Review", exact: true })).toBeFocused();
-    for (let i = 0; i < 5; i += 1) await page.keyboard.press("ArrowDown");
+    for (let i = 0; i < 4; i += 1) await page.keyboard.press("ArrowDown");
     await expect(page.getByRole("menuitem", { name: "Rename" })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(field).toBeFocused();

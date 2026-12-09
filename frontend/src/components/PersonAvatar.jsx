@@ -6,18 +6,18 @@ const SIZES = {
   chip:     { cls: " is-chip",                  file: "small" },   // 22 px, round
   card:     { cls: "",                          file: "small" },   // 36 px, round (Compact rows)
   portrait: { cls: " is-portrait",              file: "card" },    // 2:3, as wide as its box (Portraits cards)
-  large:    { cls: " is-portrait is-large",     file: "large" },   // 2:3, the person page's head
+  hero:     { cls: " is-hero",                  file: "card" },    // 96 px, round (the person page's head)
 };
 
 /* A person's picture, or their initial when they have none (or it cannot
    load: a file gone from the data directory). The same box either way
    (index.css .avatar-img), so nothing moves when it loads: round for the
-   chips and rows, a 2:3 portrait (as Stash shows performers) for the
-   Creators cards and the person's page. A picture saved square, before
+   chips, rows and the person's page, a 2:3 portrait (as Stash shows
+   performers) for the Creators cards. A picture saved square, before
    portraits, covers the portrait's box.
 
    Props: person ({ name, avatar }), size: "chip", "card" (the default),
-   "portrait" or "large" */
+   "portrait" or "hero" */
 export default function PersonAvatar({ person, size = "card" }) {
   const [broken, setBroken] = useState(null);           // the name that failed to load
   const name = person?.avatar;
@@ -25,7 +25,7 @@ export default function PersonAvatar({ person, size = "card" }) {
   if (name && broken !== name) {
     return (
       <img className={`avatar-img${cls}`} src={avatarUrl(name, file)} alt="" aria-hidden="true"
-           loading={size === "large" ? undefined : "lazy"} decoding="async" draggable={false}
+           loading={size === "hero" ? undefined : "lazy"} decoding="async" draggable={false}
            onError={() => setBroken(name)} />
     );
   }

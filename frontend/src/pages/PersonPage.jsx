@@ -1,14 +1,13 @@
 import { useCallback, useRef, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { getAuthors, getConfig, getPeopleAttributes, getPerson, getSuggestions, getNew, markSeen, updatePerson, deletePerson,
-  getPostsSummary } from "../lib/api";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { getAuthors, getConfig, getPeopleAttributes, getPerson, getPosts, getSuggestions, getNew, markSeen, updatePerson,
+  deletePerson } from "../lib/api";
 import { useApi } from "../lib/useApi";
 import { useScan } from "../lib/scan";
 import { useJobs } from "../lib/jobs";
 import { useToast } from "../lib/toast";
 import { fmtAgo, fmtBytes, fmtInt, plural } from "../lib/fmt";
 import { cleanGender, sameLabels } from "../lib/people";
-import { personProfiles, profileMatches } from "../lib/personProfiles";
 import Icon from "../components/Icon";
 import ConfirmDialog from "../components/ConfirmDialog";
 import DiscardDialog from "../components/DiscardDialog";
@@ -23,14 +22,55 @@ import PersonAvatar from "../components/PersonAvatar";
 import AvatarDialog from "../components/AvatarDialog";
 import PersonLinks from "../components/PersonLinks";
 import PersonProfiles from "../components/PersonProfiles";
+import PostCard from "../components/PostCard";
 import { useUnsaved } from "../lib/unsaved";
-import { linkMatches, useSearchName } from "../lib/search";
 
-/* One creator: who they are (portrait, About), their profiles (accounts
-   and sources, one list: components/PersonProfiles.jsx), links, downloads
-   and notes. Feed is the one button of the hero; the rest of the app
-   scoped to them (Review, Storage, Stats, Trash) is in the head's ⋯ menu,
-   over Rename, Mute, Don't sync and Delete person. */
+// Their newest posts on the page: two rows at most (index.css .person-posts-grid).
+const STRIP = 12;
+
+/* Their newest posts, as square tiles, with "See all" to the Feed
+   filtered to them; their new posts' count and Mark seen beside the
+   heading. Nothing when they have no post. While the posts load, as
+   many empty tiles hold their place, so nothing under them moves. */
+function PersonPosts({ person: p, refreshKey, fresh, busy, onMarkSeen }) {
+  const load = useCallback(() => getPosts({ person: p.id, limit: STRIP }), [p.id]);
+  const { data, error } = useApi(load, refreshKey);
+  if (!p.count) return null;
+  const posts = data?.posts;
+  const feed = `/?${new URLSearchParams({ person: p.id })}`;
+  return (
+    <section className="person-section person-posts" aria-label={`${p.name}'s newest posts`}>
+      <div className="person-posts-head">
+        <h3 className="card-title">Posts <span className="page-count">{fmtInt(p.count)}</span></h3>
+        <Link to={feed} className="text-link">See all<Icon name="chevRight" size={12} /></Link>
+        {fresh?.count > 0 && (
+          <span className="person-new">
+            <Link to={`/?${new URLSearchParams({ person: p.id, new: "1" })}`} className="side-badge side-new-inline"
+                  title="Their posts indexed since you last marked them seen">
+              {fmtInt(fresh.count)} new
+            </Link>
+            <button type="button" className="btn-secondary" disabled={busy} onClick={() => onMarkSeen(fresh)}
+                    title="Their new posts stop being new; everyone else's stay">
+              <Icon name="check" size={14} /> Mark seen
+            </button>
+          </span>
+        )}
+      </div>
+      {error ? <div className="empty">Could not load their posts: {error.message}</div> : (
+        <div className="person-posts-grid" aria-busy={!posts}>
+          {posts ? posts.map((post, i) => <PostCard key={post.id} post={post} index={i} />)
+            : Array.from({ length: Math.min(p.count, STRIP) }, (_, i) => <div key={i} className="person-post-skeleton" />)}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* One creator: who they are (picture, rating, About), their newest posts,
+   their profiles (accounts and sources, one list:
+   components/PersonProfiles.jsx), links, downloads and notes. The rest of
+   the app scoped to them (Review, Overview, Trash) is in the head's
+   ⋯ menu, over Rename, the picture, Mute, Don't sync and Delete person. */
 export default function PersonPage() {
   const { id } = useParams();
   const { refreshKey } = useScan();
@@ -38,18 +78,6 @@ export default function PersonPage() {
   const navigate = useNavigate();
   const load = useCallback(() => getPerson(id), [id]);
   const { data: p, error, reload } = useApi(load, refreshKey);
-  // The header's search (lib/search.js), in ?q=: their profiles and links
-  // that match, and how many of their posts, in place of the page.
-  // What is typed elsewhere on it stays, hidden, until the search is cleared.
-  const [params] = useSearchParams();
-  const q = params.get("q") || "";
-  const searching = !!q.trim();
-  useSearchName(p?.name);
-  // Their posts the Feed would show for it: counted, the Feed one click away.
-  const postsLoad = useCallback(() => (searching
-    ? getPostsSummary({ person: id, q: q.trim() }).then(r => ({ ...r, q: q.trim() }))
-    : Promise.resolve(null)), [searching, id, q]);
-  const postsApi = useApi(postsLoad, refreshKey);
   const { data: authors } = useApi(getAuthors, refreshKey);
   const suggestApi = useApi(getSuggestions, refreshKey);
   const { data: config } = useApi(getConfig, refreshKey);
@@ -61,6 +89,7 @@ export default function PersonPage() {
   const [editName, setEditName] = useState(null);     // the name being typed, null when not renaming
   const [notes,    setNotes]    = useState(null);     // edited notes, null when untouched
   const [about,    setAbout]    = useState({});       // edited aliases, gender, country, labels (absent: untouched)
+  const [editing,  setEditing]  = useState(false);    // About is a form, not its summary line
   const [confirm,  setConfirm]  = useState(false);
   const [picture,  setPicture]  = useState(false);    // the picture dialog is open
   const [dlgError, setDlgError] = useState(null);
@@ -92,7 +121,6 @@ export default function PersonPage() {
     about.aliases != null && !sameLabels(about.aliases, p.aliases || []) && ["aliases", about.aliases],
   ].filter(Boolean));
   const aboutDirty = Object.keys(aboutChanges);
-  // A search on the page (?q=) hides what is typed, never drops it: it goes through.
   const unsaved = useUnsaved(notesDirty || renameDirty || aboutDirty.length > 0 || linkEdits || newLink || newSource,
     (from, to) => from.pathname === to.pathname);
 
@@ -162,12 +190,6 @@ export default function PersonPage() {
   const scoped = (path, more) => `${path}?${new URLSearchParams({ person: p.id, ...more })}`;
   const notesValue = notes ?? p.notes;
   const fresh = (newApi.data?.by_person || []).find(r => r.id === p.id);
-  // What a search finds of theirs, to say when it is nothing at all.
-  const theirs = (sources.data?.sources || []).filter(s => s.person?.id === p.id);
-  const profilesFound = searching ? personProfiles(p.accounts, theirs).filter(x => profileMatches(x, q)).length : 0;
-  const linksFound = searching ? (p.links || []).filter(l => linkMatches(l, q)).length : 0;
-  const postsFound = searching && postsApi.data?.q === q.trim() ? postsApi.data.posts : null;
-  const nothing = searching && !profilesFound && !linksFound && postsFound === 0;
 
   return (
     <>
@@ -196,11 +218,11 @@ export default function PersonPage() {
             { label: "Review", icon: "review", to: scoped("/review"), title: "Their posts not reviewed yet" },
             { label: "Re-review", icon: "refresh", to: scoped("/review", { again: "1" }),
               title: "All their posts again, the kept ones too, which stay kept unless you trash them" },
-            { label: "Storage", icon: "disk", to: scoped("/storage"), title: "What their posts take on disk" },
-            { label: "Stats", icon: "chart", to: scoped("/stats") },
+            { label: "Overview", icon: "chart", to: scoped("/storage"), title: "Their numbers, and what their posts take on disk" },
             { label: "Trash", icon: "trash", to: scoped("/trash"), title: "Their trashed posts" },
             "separator",
             editName == null && { label: "Rename", icon: "pencil", onSelect: () => setEditName(p.name) },
+            { label: p.avatar ? "Change picture" : "Add picture", icon: "image", onSelect: () => setPicture(true) },
             newApi.data && mute,
             noSync.item,
             "separator",
@@ -210,75 +232,34 @@ export default function PersonPage() {
         )}
       />
       <div className="card person-page">
-        {/* Searching: how many of their posts match, first. */}
-        {searching && (
-          <section className="person-section person-search" aria-label={`Search results for ${q.trim()}`}>
-            <h3 className="card-title">Posts</h3>
-            <p className="creator-sub">
-              {postsFound == null ? "Searching their posts…" : (
-                <>
-                  {plural(postsFound, "post")} of theirs {postsFound === 1 ? "matches" : "match"} “{q.trim()}”.{" "}
-                  {postsFound > 0 && (
-                    <Link to={scoped("/", { q: q.trim() })} className="text-link">Show in the Feed</Link>
-                  )}
-                </>
-              )}
-            </p>
-            {nothing && <div className="empty">Nothing else of theirs matches: no profile or link.</div>}
-          </section>
-        )}
-        {/* Their portrait (2:3, as Stash shows a performer) beside who they
-            are, at the top of the card: in the page's head it would move
-            the title off where every page has it (#93). */}
-        <div className="person-hero" hidden={searching}>
-          <button type="button" className="avatar-edit is-portrait" onClick={() => setPicture(true)}
-                  title={p.avatar ? "Change picture" : "Add a picture"}
-                  aria-label={p.avatar ? `Change ${p.name}'s picture` : `Add a picture of ${p.name}`}>
-            <PersonAvatar person={p} size="large" />
-            <span className="avatar-edit-badge" aria-hidden="true"><Icon name="pencil" size={13} /></span>
-          </button>
-          <div className="person-hero-main">
-            <div className="person-bar">
-              <nav className="person-links" aria-label={`${p.name} across the app`}>
-                <Link to={scoped("/")} className="btn-secondary review-link"><Icon name="feed" size={14} /> Feed</Link>
-              </nav>
-
-              <div className="person-new">
-                {fresh?.count > 0 && (
-                  <>
-                    <Link to={`/?${new URLSearchParams({ person: p.id, new: "1" })}`} className="side-badge side-new-inline"
-                          title="Their posts indexed since you last marked them seen">
-                      {fmtInt(fresh.count)} new
-                    </Link>
-                    <button type="button" className="btn-secondary" disabled={busy} onClick={() => markMineSeen(fresh)}
-                            title="Their new posts stop being new; everyone else's stay">
-                      <Icon name="check" size={14} /> Mark seen
-                    </button>
-                  </>
-                )}
-                {/* What the ⋯ menu's switches are set to, where Mute was. */}
-                <StateChips name={p.name} muted={muted} noSync={!!p.no_sync}
-                            noSyncTitle={`${p.name} is set to Don't sync: nothing of theirs is downloaded. Sync again from the ⋯ menu at the top`} />
-              </div>
-            </div>
-
-            <PersonAbout
-              person={p}
-              attributes={attrApi.data}
-              draft={about}
-              onDraft={changes => setAbout(a => ({ ...a, ...changes }))}
-              dirty={aboutDirty.length > 0}
-              busy={busy}
-              onSave={() => save(aboutChanges, () => { setAbout({}); attrApi.reload(); })}
-              onDiscard={() => setAbout({})}
-              onRate={rating => save({ rating })}
-            />
+        {/* Who they are, at the top of the card: in the page's head it
+            would move the title off where every page has it (#93). */}
+        <div className="person-hero">
+          <PersonAvatar person={p} size="hero" />
+          <PersonAbout
+            person={p}
+            attributes={attrApi.data}
+            editing={editing}
+            onEdit={() => setEditing(true)}
+            draft={about}
+            onDraft={changes => setAbout(a => ({ ...a, ...changes }))}
+            dirty={aboutDirty.length > 0}
+            busy={busy}
+            onSave={() => save(aboutChanges, () => { setAbout({}); setEditing(false); attrApi.reload(); })}
+            onCancel={() => { setAbout({}); setEditing(false); }}
+            onRate={rating => save({ rating })}
+          />
+          {/* What the ⋯ menu's switches are set to. */}
+          <div className="person-state">
+            <StateChips name={p.name} muted={muted} noSync={!!p.no_sync}
+                        noSyncTitle={`${p.name} is set to Don't sync: nothing of theirs is downloaded. Sync again from the ⋯ menu at the top`} />
           </div>
         </div>
 
+        <PersonPosts person={p} refreshKey={refreshKey} fresh={fresh} busy={busy} onMarkSeen={markMineSeen} />
+
         <PersonProfiles
           person={p}
-          query={q}
           sources={sources}
           authors={authors}
           suggestApi={suggestApi}
@@ -289,9 +270,9 @@ export default function PersonPage() {
           onImported={() => { reload(); refresh(); }}   // their Links block, and the nav's counts
         />
 
-        <PersonLinks person={p} query={q} onChanged={reload} onDirty={setLinkEdits} onAddDirty={setNewLink} />
+        <PersonLinks person={p} onChanged={reload} onDirty={setLinkEdits} onAddDirty={setNewLink} />
 
-        <section className="person-section" hidden={searching}>
+        <section className="person-section">
           <h3 className="card-title">Notes</h3>
           <textarea
             className="person-notes"

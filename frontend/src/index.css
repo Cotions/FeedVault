@@ -269,6 +269,8 @@ input[type="text"].header-search:focus {
 .header-search-wrap:focus-within .search-kbd { opacity: 0; }
 /* No keyboard to press "/" on: a touch screen without hover (#149). */
 @media (hover: none) { .search-kbd { display: none; } }
+/* Nor on a narrow box, where it takes the room the words need (#262). */
+@media (max-width: 699px) { .search-kbd { display: none; } input[type="text"].header-search { padding-right: 36px; } }
 .search-clear {
   position: absolute;
   right: 8px;
@@ -337,7 +339,7 @@ input[type="text"].header-search:focus {
 .action-menu-wrap { display: inline-flex; flex-shrink: 0; }
 .action-menu-btn.is-open { color: var(--text); border-color: rgba(var(--glow-rgb), 0.45); background: var(--surface-2); }
 /* In a page's head, as tall as the toolbar's buttons beside it. */
-.page-head .action-menu-btn { width: 34px; height: 34px; }
+:is(.page-head, .feed-filters) .action-menu-btn { width: 34px; height: 34px; }
 .action-menu {
   position: fixed; inset: auto; margin: 0; z-index: 120;
   width: max-content; min-width: 180px; max-width: min(320px, calc(100vw - 16px));
@@ -367,7 +369,7 @@ input[type="text"].header-search:focus {
 .action-menu-head { padding: 5px 10px 2px; font-size: var(--fs-2xs); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 @media (pointer: coarse) {
   .action-menu-item { min-height: 44px; }
-  .page-head .action-menu-btn { width: 44px; height: 44px; }
+  :is(.page-head, .feed-filters) .action-menu-btn { width: 44px; height: 44px; }
 }
 .header-count {
   font-family: var(--body); font-variant-numeric: tabular-nums;
@@ -423,6 +425,14 @@ input[type="text"].header-search:focus {
 .status-dot.online::after  { box-shadow: 0 0 0 4px rgba(var(--glow-rgb), 0.22), 0 0 16px rgba(var(--glow-rgb), 0.85); animation-name: pulseIn; }
 @keyframes pulse   { 50% { opacity: 0; } }
 @keyframes pulseIn { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+/* The header says the backend is down, and nothing while it is up. */
+.offline-pill {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  padding: 3px 10px; border-radius: 999px;
+  font-size: var(--fs-xs); font-weight: 700; color: #ffb3b5;
+  background: rgba(229, 72, 77, 0.14); border: 1px solid rgba(229, 72, 77, 0.45);
+}
+.offline-pill .status-dot { width: 7px; height: 7px; background: #e5484d; cursor: inherit; }
 .status-label { color: var(--muted); font-size: var(--fs-sm); margin-left: auto; }
 
 .app-body {
@@ -468,10 +478,10 @@ input[type="text"].header-search:focus {
   align-items: center;
   gap: 9px;
   width: 100%;
-  /* 6px, 2px apart: every entry and the three group labels fit a 1366x768
-     window without the sidebar scrolling, and each row stays well over a
-     24px target. */
-  padding: 6px 12px 6px 14px;
+  /* 5px, 2px apart: every entry, More open, fits a 1280x720 window without
+     the sidebar scrolling (#262), and each row stays well over a 24px
+     target. */
+  padding: 5px 12px 5px 14px;
   border: none;
   border-radius: 8px;
   background: transparent;
@@ -505,21 +515,31 @@ input[type="text"].header-search:focus {
 
 .side-sep {
   height: 1px;
-  margin: 8px 8px;
+  margin: 4px 8px;
   background: linear-gradient(90deg, transparent, var(--border), transparent);
 }
 
 /* Browse, Library, System: each group under a small label in the filters'
    label style, lined up with the links' icons; the space above a label
    sets the groups apart, no rule needed. */
-.side-group { display: flex; flex-direction: column; gap: 2px; }
-.side-group + .side-group { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-soft); }
+/* The groups take what the foot (Rescan, Quit) leaves and scroll inside it
+   in a short window, so Quit never goes below the fold (#262). */
+.side-groups {
+  flex: 0 1 auto; min-height: 0;
+  display: flex; flex-direction: column;
+  overflow-y: auto; overscroll-behavior: contain;
+  /* Room for a focused link's ring at the scroll edges. */
+  margin: -4px -6px 0; padding: 4px 6px 2px;
+  scroll-padding-block: 6px;
+}
+.side-group { display: flex; flex-direction: column; gap: 2px; flex: none; }
+.side-group + .side-group { margin-top: 6px; padding-top: 7px; border-top: 1px solid var(--border-soft); }
 /* "More": the occasional pages, folded under a quiet toggle. */
 .side-more-list { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
 .side-more-list[hidden] { display: none; }
 .side-more-btn {
   display: flex; align-items: center; gap: 6px; width: 100%;
-  padding: 6px 12px 6px 14px; border-radius: 8px;
+  padding: 5px 12px 5px 14px; border-radius: 8px;
   background: transparent; color: var(--muted);
   font-size: var(--fs-sm); font-weight: 600; text-align: left;
 }
@@ -649,7 +669,7 @@ main {
     animation: pageFade 0.2s ease;
   }
   /* The bell's panel opens over the drawer, inside the screen. */
-  .sidebar .notif-panel { top: calc(env(safe-area-inset-top) + 56px); }
+  .sidebar .notif-panel { --notif-y: calc(env(safe-area-inset-top) + 56px); }
 }
 /* Phone-only parts of the bar and the drawer. */
 .nav-menu-btn, .nav-jobs-live, .side-drawer-head { display: none; }
@@ -1143,7 +1163,7 @@ code {
   display: inline-flex;
   align-items: center;
   font-family: var(--body); font-variant-numeric: tabular-nums;
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
   font-weight: 700;
   line-height: 1;
   text-transform: lowercase;
@@ -1259,7 +1279,7 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
 .feed-fold > .filters-toggle { order: 0; }
 /* "clear filters" and a creator's Review links stay beside the toggle;
    Sort ends the row on the right; the filters open in rows under it. */
-.feed-fold > :is(.filter-clear, .review-link) { order: 1; }
+.feed-fold > :is(.filter-clear, .review-link, .feed-scope-menu) { order: 1; }
 .feed-fold > .filter-sort { order: 2; margin-left: auto; flex-direction: row; align-items: center; gap: 8px; }
 .feed-fold > .page-head-spacer { display: none; }
 .feed-fold > .filter-sort > span {
@@ -1271,8 +1291,9 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   .feed-fold > .filters-toggle { height: 40px; flex-shrink: 0; }
   .feed-fold > .page-head-spacer { display: none; }
-  /* Sort takes what is left beside the toggle. */
-  .feed-fold > .filter-sort { flex: 1 1 0; min-width: 0; margin-left: 0; }
+  /* Sort takes what is left beside the toggle; on a row of its own when
+     a creator's Review links leave it under "Newest posted" (#238). */
+  .feed-fold > .filter-sort { flex: 1 1 150px; min-width: 0; margin-left: 0; }
   .feed-fold > .filter-sort .sort-select { min-width: 0; width: 100%; height: 40px; }
 }
 
@@ -1385,7 +1406,7 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
   align-items: center;
   gap: 4px;
   font-family: var(--body); font-variant-numeric: tabular-nums;
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
   font-weight: 700;
   line-height: 1;
   border-radius: 6px;
@@ -1564,10 +1585,11 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
 /* A phone: the stage ends 12px above the screen's bottom and the home bar
    (#159), from where it starts (--stage-top, MediaCarousel.jsx), so a
    video's controls show without a scroll; at least 160px on a phone on
-   its side, where the page head takes most of the screen. */
+   its side, where the page head takes most of the screen. No taller than
+   the tallest item needs (--stage-fit), so a wide picture has no tall frame. */
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   .carousel-stage {
-    height: max(160px, calc(100svh - var(--stage-top, 0px) - env(safe-area-inset-bottom) - 12px));
+    height: max(160px, min(var(--stage-fit, 100svh), calc(100svh - var(--stage-top, 0px) - env(safe-area-inset-bottom) - 12px)));
     max-height: 820px;
   }
 }
@@ -1724,31 +1746,8 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
   object-position: center;
   font-size: 44px;
 }
-.avatar-letter.is-portrait.is-large { font-size: 64px; }
-
-/* The person page's portrait, a button that opens the picture dialog. */
-.avatar-edit {
-  position: relative;
-  flex-shrink: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 10px;
-  background: none;
-  color: inherit;
-  cursor: pointer;
-}
-.avatar-edit:hover .avatar-letter, .avatar-edit:hover .avatar-img { border-color: rgba(var(--glow-rgb), 0.75); }
-.avatar-edit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.avatar-edit-badge {
-  position: absolute; right: 8px; bottom: 8px;
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 28px; height: 28px;
-  border-radius: 50%;
-  color: var(--text-dim);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-}
-.avatar-edit:hover .avatar-edit-badge { color: var(--accent-hover); }
+/* The person page's head: a 96px circle, a portrait cropped from its top third. */
+.avatar-letter.is-hero, .avatar-img.is-hero { width: 96px; height: 96px; font-size: 38px; object-position: center 30%; }
 
 /* The picture dialog (components/AvatarDialog). */
 .avatar-pick { display: flex; flex-direction: column; gap: 16px; }
@@ -1866,7 +1865,7 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
 
 .post-dates {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));   /* Posted and Saved side by side on a phone */
   gap: 12px;
   padding-top: 14px;
   border-top: 1px solid var(--border-soft);
@@ -1880,6 +1879,7 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
 .post-dates dd { font-family: var(--body); font-variant-numeric: tabular-nums; font-size: var(--fs-sm); color: var(--text-dim); }
 .post-location { display: flex; align-items: center; gap: 5px; font-family: var(--body) !important; }
 .btn-original { align-self: flex-start; }
+.post-trash-item { margin-top: 12px; }
 .vp-stat-label { display: inline-flex; align-items: center; gap: 5px; }
 
 .kv-row {
@@ -2016,6 +2016,8 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
   .unmatched-table th:nth-child(1) { width: 42%; }
   .unmatched-table th:nth-child(3) { width: 100px; }
   .unmatched-table th:nth-child(4) { width: 160px; }
+  .unmatched-table th:nth-child(5) { width: 56px; }
+  .unmatched-table td.cell-actions { text-align: right; }
 }
 /* A phone: each row of a .card-table is a small card, its main cell (the
    creator, path or job) on the first line and the others as label / value
@@ -2299,7 +2301,7 @@ code.profile-row-path:not(.dim) { color: var(--text-dim); }
   gap: 2px;
   padding: 12px 8px 10px;
   background: var(--bg);
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-sm);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--muted);
@@ -2436,9 +2438,6 @@ button.toast-link:disabled { cursor: progress; opacity: 0.75; }
 
 /* ── Post page delete ───────────────────────────────────── */
 .post-page-head .btn-danger-soft { padding: 8px 14px; }
-.carousel-foot { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; }
-.carousel-del { color: #ffb3b5; font-size: var(--fs-sm); }
-.carousel-del:hover { color: #ffd0d2 !important; background: rgba(229, 72, 77, 0.12) !important; }
 
 /* ── Feed select mode ───────────────────────────────────── */
 .select-toggle, .review-link { padding: 7px 13px; font-size: var(--fs-sm); height: 34px; }
@@ -2512,7 +2511,7 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
 .kbd, kbd.kbd {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 18px; height: 18px; padding: 0 5px; margin-left: 4px;
-  font-family: var(--mono); font-size: var(--fs-2xs); font-weight: 700; line-height: 1;
+  font-family: var(--mono); font-size: var(--fs-xs); font-weight: 700; line-height: 1;
   /* The key in the button's own colour (at 0.75 it was under 4.5:1), the
      frame around it fainter. */
   color: inherit;
@@ -2554,7 +2553,7 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
 .review-empty h3 { font-family: var(--display); font-size: 20px; font-weight: 800; color: var(--text); }
 .review-done-mark { color: var(--glow); filter: drop-shadow(0 0 12px rgba(var(--glow-rgb), 0.6)); }
 .review-busy {
-  position: absolute; top: 12px; left: 12px; z-index: 3;
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 3;
   padding: 5px; border-radius: 6px; color: var(--glow); background: rgba(6, 8, 12, 0.8);
 }
 /* The post an undo brought back: the stage lit for a moment, as Links
@@ -2568,7 +2567,28 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
   0%, 35% { box-shadow: inset 0 0 0 2px rgba(var(--glow-rgb), 0.75), inset 0 0 36px rgba(var(--glow-rgb), 0.28); }
   100%    { box-shadow: inset 0 0 0 2px rgba(var(--glow-rgb), 0), inset 0 0 36px rgba(var(--glow-rgb), 0); }
 }
+/* Fullscreen, on the media (F from the keyboard): shown with the pointer
+   on the stage on a desktop, always on a touch screen. */
+.review-fullscreen {
+  position: absolute; top: 10px; left: 10px; z-index: 3;
+  display: grid; place-items: center;
+  width: 34px; height: 34px; padding: 0;
+  color: var(--text); background: rgba(6, 8, 12, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 8px;
+  cursor: pointer;
+}
+.review-fullscreen:hover { background: rgba(6, 8, 12, 0.85); }
+@media (hover: hover) {
+  .review-fullscreen { opacity: 0; transition: opacity 0.15s; }
+  .review-stage:hover .review-fullscreen, .review-fullscreen:focus-visible { opacity: 1; }
+}
+@media (pointer: coarse) { .review-fullscreen { width: 44px; height: 44px; } }
+/* A text post starts under it. */
+.review-stage:has(.review-fullscreen) .review-text { padding-top: 64px; }
+/* As tall as what it holds, at most the stage's height (then it scrolls):
+   no empty box between the post's details and the bottom. */
 .review-side {
+  align-self: start; max-height: 100%;
   min-height: 0;
   display: flex; flex-direction: column; gap: 14px;
   overflow-y: auto;
@@ -2579,10 +2599,13 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
   backdrop-filter: blur(16px);
 }
 .review-scope { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
-/* 40px: a touch target on a phone, where the panel sits under the media. */
-.review-scope .sort-select { width: 100%; min-width: 0; height: 40px; font-size: var(--fs-sm); }
-.review-scope-author { grid-column: 1 / -1; }
-.review-scope-author .picker-input { max-width: none; }
+/* Each filter on its line, named on the left. */
+.review-field { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 8px; }
+.review-field > span { font-size: var(--fs-xs); font-weight: 600; color: var(--text-dim); }
+.review-scope .sort-select { width: 100%; min-width: 0; height: 34px; font-size: var(--fs-sm); }
+/* 40px: a touch target on a touch screen. */
+@media (pointer: coarse) { .review-scope .sort-select { height: 40px; } }
+.review-scope-author .picker-input { max-width: none; width: 100%; }
 .review-progress {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px;
   padding: 12px 14px;
@@ -2618,7 +2641,7 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
 .review-caption { max-height: 30vh; overflow-y: auto; font-size: var(--fs-md); padding: 3px; margin: -3px; scroll-padding: 3px; }
 .review-caption .rich-text { font-size: var(--fs-md); line-height: 1.55; }
 .review-open { font-size: var(--fs-sm); align-self: flex-start; padding-block: 4px; min-height: 24px; }
-.review-actions { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
+.review-actions { display: flex; flex-direction: column; gap: 8px; }
 .review-actions > button { padding: 9px 14px; }
 .review-actions-row { display: flex; gap: 6px; }
 .review-actions-row .btn-secondary { flex: 1; padding: 7px 8px; font-size: var(--fs-sm); gap: 5px; }
@@ -2691,9 +2714,11 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
   .review-stage { height: var(--stage-h, 55vh); }
   /* A backdrop filter would make the panel the bar's containing block. */
   .review-side { backdrop-filter: none; background: rgba(20, 23, 31, 0.92); }
+  /* Keep and Trash post, then one row of small ones: ↑, Skip, Undo, and
+     Trash item (an album) and Mute (a video) only when they apply. */
   .review-actions {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
-    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px;
+    display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px;
     margin: 0;
     padding:
       8px calc(10px + env(safe-area-inset-right))
@@ -2702,19 +2727,24 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
     border-top: 1px solid var(--border);
     box-shadow: 0 -12px 28px -18px rgba(0, 0, 0, 0.9);
   }
-  .review-actions > button { grid-column: span 3; justify-content: center; min-height: 46px; padding: 8px 10px; }
-  .review-actions:has(.btn-danger-soft:not(.is-single)) > button { grid-column: span 2; font-size: var(--fs-sm); }
+  /* Half the bar each: the two of them fill the first row. */
+  .review-actions > button { flex: 1 1 calc(50% - 3px); justify-content: center; min-height: 46px; padding: 8px 10px; }
   .review-actions-row { display: contents; }
-  .review-actions-row .btn-secondary { min-height: 40px; padding: 6px 4px; }
-  /* No Fullscreen button (an iPhone, on a picture): Mute takes its cell. */
-  .review-actions:not(:has(.review-fullscreen)) .review-actions-row:last-child > :first-child { grid-column: span 2; }
+  .review-actions-row .btn-secondary, .review-actions > .review-trash-item {
+    order: 1; flex: 2 1 0; min-width: 0; min-height: 40px; padding: 6px 4px;
+    justify-content: center; font-size: var(--fs-sm); white-space: nowrap; overflow: hidden;
+  }
+  .review-actions-row .review-icon-btn { flex: 1 1 0; min-width: 44px; }
+  .review-actions > .review-trash-item { order: 2; }
+  .review-actions-row .review-icon-btn[aria-label="Mute"] { order: 3; }
   /* No keyboard on a phone: no key hints. */
   .review-side .kbd { display: none; }
   .review-wide { display: none; }
 }
 /* A phone on its side: one row of buttons, not two, under a short stage. */
 @media (max-height: 500px) and (pointer: coarse) {
-  .review-actions { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .review-actions { flex-wrap: nowrap; }
+  .review-actions > :is(.btn-keep, .btn-danger) { flex: 3 1 0; min-width: 0; }
 }
 
 /* ── Scrollbar ──────────────────────────────────────────── */
@@ -2745,8 +2775,6 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
   color: var(--text-dim);
 }
 .storage-note .icon { color: #ffb3b5; }
-.storage-bars .channel-bar-row { grid-template-columns: 80px 1fr 72px; }
-.storage-bars .channel-bar-count { text-align: right; white-space: nowrap; }
 
 .storage-creators-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
 .storage-creators-head .card-title { margin-bottom: 0; flex: 1; }
@@ -2786,18 +2814,21 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
 .storage-split { min-width: 150px; }
 .split-track {
   display: flex;
-  height: 6px;
-  border-radius: 3px;
+  height: 8px;
+  border-radius: 4px;
   overflow: hidden;
   background: var(--bg);
   border: 1px solid var(--border-soft);
 }
 .split-kept  { background: var(--accent-hover); }
 .split-unrev { background: #ffd59a; opacity: 0.75; }
-.split-labels { display: flex; justify-content: space-between; gap: 10px; margin-top: 4px; font-size: var(--fs-xs); }
-.split-kept-label  { color: var(--accent-text); }
-.split-unrev-label { color: #ffd59a; }
-.storage-actions { display: flex; gap: 6px; justify-content: flex-end; }
+/* The legend in the column head names the bar's two colours. */
+.split-legend { display: inline-flex; gap: 12px; white-space: nowrap; }
+.split-key { display: inline-flex; align-items: center; gap: 5px; }
+.split-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+.storage-table td.cell-actions { text-align: right; white-space: nowrap; }
+/* A 24px target, as the icon buttons it replaced. */
+.storage-review { display: inline-flex; align-items: center; min-height: 28px; padding: 0 2px; }
 
 .big-files {
   display: grid;
@@ -2843,6 +2874,13 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
 .big-file-foot { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 10px; }
 .big-file-author { flex: 1; min-width: 0; font-size: var(--fs-sm); color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .big-file-trash { width: 28px; height: 28px; flex-shrink: 0; }
+/* With a mouse the trash button shows on the tile under it, or with focus:
+   24 identical red buttons were the loudest thing on the page. It keeps its
+   place, so nothing moves. */
+@media (hover: hover) {
+  .big-file .big-file-trash { opacity: 0; transition: opacity 0.15s; }
+  .big-file:hover .big-file-trash, .big-file:focus-within .big-file-trash { opacity: 1; }
+}
 
 /* ── Trash page ─────────────────────────────────────────── */
 .trash-page > .page-head { margin-bottom: 18px; }
@@ -2913,6 +2951,9 @@ a.big-file-author:hover { color: var(--accent-hover); text-decoration: underline
 }
 .trash-event-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .trash-event.is-gone .trash-event-thumb { opacity: 0.6; }
+.trash-event-thumb-link { display: block; border-radius: 8px; }
+.trash-event-open { color: inherit; text-decoration: none; }
+.trash-event-open:hover { color: var(--accent-hover); text-decoration: underline; }
 .trash-event-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .trash-event-what { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .trash-event-title { font-size: var(--fs-md); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2935,13 +2976,12 @@ a.big-file-author:hover { color: var(--accent-hover); text-decoration: underline
 /* As wide as "Restoring…", so the button does not change size under the pointer. */
 .trash-event-btn { padding: 6px 12px; font-size: var(--fs-sm); height: 32px; min-width: 124px; white-space: nowrap; text-decoration: none; }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
-  .trash-event { grid-template-columns: 44px minmax(0, 1fr); row-gap: 8px; }
+  /* One line per row where it fits: Restore stays on the right, not on a row of its own. */
+  .trash-event { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 10px; min-height: 56px; }
   .trash-event-thumb { width: 44px; height: 44px; }
   .trash-event-what { flex-wrap: wrap; row-gap: 4px; }
   .trash-event-title { white-space: normal; }
-  .trash-event-act { grid-column: 2; justify-content: flex-start; }
-  .trash-event-act:empty { display: none; }
-  .trash-event-btn { height: 40px; }
+  .trash-event-btn { height: 40px; min-width: 112px; padding: 6px 10px; }
 }
 
 /* ── Duplicates page ────────────────────────────────────── */
@@ -2996,11 +3036,22 @@ a.big-file-author:hover { color: var(--accent-hover); text-decoration: underline
 .dup-state.is-differs   { color: #ffd59a; background: rgba(255, 213, 154, 0.08); border: 1px solid rgba(255, 213, 154, 0.3); }
 .dup-state.is-pending   { color: var(--muted); border: 1px solid var(--border); }
 .dup-state.is-repost    { color: #c9b8ff; background: rgba(150, 120, 255, 0.1); border: 1px solid rgba(170, 150, 255, 0.35); }
+/* Up to four cards a row, each at least 170px: the cards grow with the
+   page rather than sit in its left half. */
 .dup-members {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 210px));
+  grid-template-columns: repeat(auto-fill, minmax(max(170px, calc((100% - 36px) / 4)), 1fr));
   gap: 12px;
 }
+.dup-tick-all { width: 18px; height: 18px; margin: 0 2px 0 0; flex-shrink: 0; accent-color: var(--danger-fill); cursor: pointer; }
+/* What the group's resolve does, right under its cards. */
+.dup-group-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.dup-group-foot > .dup-plan { margin: 0; }
+.dup-lede { display: flex; align-items: center; gap: 6px; }
+.lede-help { display: inline-flex; color: var(--muted); cursor: help; border-radius: 50%; }
+.lede-help:hover { color: var(--text); }
+.lede-help:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
+.dup-kept { color: var(--glow); }
 .dup-member { cursor: pointer; }
 /* Marked for the trash: red, a whole post more so than a lone picture. */
 .dup-member.is-picture { border-color: rgba(229, 72, 77, 0.6); }
@@ -3019,7 +3070,7 @@ a.big-file-author:hover { color: var(--accent-hover); text-decoration: underline
 }
 .dup-badge-keep { color: #a5f0bf; border-color: rgba(74, 222, 128, 0.4); }
 .dup-badge-trash { color: #ffb3b5; background: rgba(30, 8, 10, 0.88); border-color: rgba(229, 72, 77, 0.55); }
-.dup-plan { margin: -4px 0 10px; font-size: var(--fs-sm); color: var(--text-dim); display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.dup-plan { margin: 0; font-size: var(--fs-sm); color: var(--text-dim); display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .dup-plan.is-lossy, .dup-warn { color: #ffd59a; }
 .dup-state.is-trash { color: #ffb3b5; background: rgba(229, 72, 77, 0.1); border: 1px solid rgba(229, 72, 77, 0.4); }
 /* Picture or whole post, for a member marked for the trash. */
@@ -3038,6 +3089,8 @@ a.big-file-author:hover { color: var(--accent-hover); text-decoration: underline
 .dup-member-foot { display: flex; flex-direction: column; gap: 2px; padding: 7px 10px 8px; min-width: 0; }
 .dup-folder { font-family: var(--mono); font-size: var(--fs-2xs); font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dup-member-sub { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 3px; margin: -3px; }
+/* Who, when, how many files, what else: wraps to a second line, never cut. */
+.dup-member-sub.is-meta { white-space: normal; overflow-wrap: anywhere; }
 /* A long handle is cut inside its own link, whose ring then fits the line. */
 .dup-member-sub > .text-link { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
 .dup-diff { font-family: var(--mono); font-size: var(--fs-2xs); color: #ffd59a; }
@@ -3159,7 +3212,7 @@ a.btn-primary { color: var(--on-accent); }
 .tag-chip.is-add { color: var(--blue); background: rgba(91, 157, 255, 0.1); border-color: rgba(91, 157, 255, 0.3); }
 .tag-chip.is-remove { color: #ffb3b5; background: rgba(229, 72, 77, 0.12); border-color: rgba(229, 72, 77, 0.4); text-decoration: line-through; }
 .tag-chips.is-compact { margin-top: 7px; gap: 6px 4px; }
-.tag-chips.is-compact .tag-chip { font-size: var(--fs-2xs); }
+.tag-chips.is-compact .tag-chip { font-size: var(--fs-xs); }
 .tag-chips.is-compact .tag-chip > a, .tag-chips.is-compact .tag-chip > span { padding: 3px 7px; }
 /* Same 24px target on a card; 6px between rows so two rows' targets never meet. */
 .tag-chips.is-compact .tag-chip > a { padding-block: 7px; margin-block: -4px; min-width: 24px; justify-content: center; }
@@ -3192,7 +3245,6 @@ a.btn-primary { color: var(--on-accent); }
 
 .review-tags { display: flex; flex-direction: column; gap: 7px; }
 .review-tag-btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; }
-.review-scope-tag { grid-column: 1 / -1; }
 
 .tag-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .tag-row {
@@ -3201,20 +3253,17 @@ a.btn-primary { color: var(--on-accent); }
   background: var(--bg-soft); border: 1px solid var(--border-soft); border-radius: 10px;
 }
 .tag-row:hover { border-color: var(--border); }
-.tag-row-main { flex: 1 1 160px; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 10px 12px; color: var(--text-dim); }
-.tag-row-main:hover { color: var(--text); }
-.tag-row-main .icon { color: var(--accent-hover); flex-shrink: 0; }
-.tag-row-name { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tag-row-actions { display: flex; gap: 2px; flex-shrink: 0; }
-/* The 160px basis above makes the actions wrap under the name on a phone
-   rather than squeezing the name to its first letter. */
+/* A row: the tag's own chip (its colour), the count at the right next to
+   the row's ⋯. */
+.tag-row-main { flex: 1 1 160px; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 4px 8px 10px; color: var(--text-dim); }
+.tag-row-main > .tag-chips { flex: 0 1 auto; flex-wrap: nowrap; }
+.tag-row-main > .tag-chips .tag-chip { max-width: 100%; }
+.tag-row-main:hover .tag-chip:not(.has-color) { color: var(--glow); }
+.tag-row-main > .creator-count { margin-left: auto; flex-shrink: 0; }
+.tag-row-menu { flex-shrink: 0; }
 .tag-row { flex-wrap: wrap; }
 .tag-row.is-unused { opacity: 0.55; }
-.tag-row.is-unused:hover { opacity: 1; }
-.tag-row-main .icon.has-color { color: var(--tag); }
-.tag-color-btn { display: inline-flex; align-items: center; gap: 6px; }
-.tag-swatch { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
-.tag-swatch.is-none { border: 1px dashed var(--text-faint, var(--text-dim)); }
+.tag-row.is-unused:is(:hover, :focus-within) { opacity: 1; }
 .tag-palette { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 12px 10px; }
 .tag-swatch-btn { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
 .tag-swatch-btn.is-on { border-color: var(--text); }
@@ -3271,13 +3320,17 @@ a.btn-primary { color: var(--on-accent); }
 .collection-card[draggable="true"] { cursor: grab; }
 .collection-card.is-dragging { opacity: 0.4; }
 .collection-card.is-over { border-color: var(--glow); box-shadow: var(--ring); transform: scale(1.02); }
-.collection-card-link { display: flex; flex-direction: column; color: inherit; }
+.collection-card-link { flex: 1; display: flex; flex-direction: column; color: inherit; }
 .collection-card .collection-tile-bar { border-top: 1px solid var(--border-soft); }
 .collection-cover {
-  aspect-ratio: 1; display: flex; align-items: center; justify-content: center;
+  /* Hidden overflow: a portrait cover stays in its square, not taller. */
+  aspect-ratio: 1; overflow: hidden; display: flex; align-items: center; justify-content: center;
   background: var(--surface-2); color: var(--muted);
 }
 .collection-cover img { width: 100%; height: 100%; object-fit: cover; }
+/* No cover yet: a lower tile, so a grid of new collections is not all
+   blank squares. Beside a cover in its row it grows to match. */
+.collection-cover.is-empty { aspect-ratio: auto; flex: 1; min-height: 120px; }
 .collection-card-info { display: flex; align-items: center; gap: 8px; padding: 10px 12px; }
 .collection-card-name { flex: 1; min-width: 0; font-weight: 700; font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -3306,7 +3359,7 @@ a.btn-primary { color: var(--on-accent); }
 .side-badge {
   margin-left: auto;
   display: inline-flex; align-items: center; gap: 4px;
-  font-family: var(--body); font-variant-numeric: tabular-nums; font-size: var(--fs-2xs); font-weight: 700;
+  font-family: var(--body); font-variant-numeric: tabular-nums; font-size: var(--fs-xs); font-weight: 700;
   color: var(--accent-hover);
   background: rgba(var(--accent-rgb), 0.14);
   border: 1px solid rgba(var(--glow-rgb), 0.3);
@@ -3334,6 +3387,7 @@ a.btn-primary { color: var(--on-accent); }
 }
 .job-spin { color: var(--blue); }
 .job-title { font-size: var(--fs-md); font-weight: 600; color: var(--text); }
+.job-account .platform-icon { display: inline-block; vertical-align: -2px; margin-right: 3px; }
 .job-params { font-size: var(--fs-sm); font-weight: 500; color: var(--text-dim); }
 .job-argv {
   flex: 1; min-width: 120px;
@@ -3382,6 +3436,16 @@ main[tabindex]:focus-visible { outline: none; box-shadow: none; }
   background: var(--bg-soft); border: 1px solid var(--border-soft); border-radius: 10px;
 }
 .dl-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+/* Settings → Tools: a tool is one line that unfolds (#237). */
+.dl-item { list-style: none; scroll-margin-top: 8px; }
+details.dl-row { padding: 0; gap: 0; }
+details.dl-row > summary { list-style: none; cursor: pointer; padding: 10px 12px; border-radius: 10px; min-height: 44px; }
+details.dl-row > summary::-webkit-details-marker { display: none; }
+details.dl-row > summary:hover { background: rgba(255, 255, 255, 0.03); }
+details.dl-row[open] .settings-more-chev { transform: none; }
+.dl-sum { font-size: var(--fs-sm); margin-left: auto; }
+.dl-body { display: flex; flex-direction: column; gap: 6px; padding: 2px 12px 12px; }
+.dl-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .dl-row .btn-secondary { font-size: var(--fs-sm); padding: 6px 11px; }
 .dl-row .kv-row { margin: 0; }
 .dl-row .kv-val code { overflow-wrap: anywhere; }
@@ -3401,6 +3465,12 @@ main[tabindex]:focus-visible { outline: none; box-shadow: none; }
 .script-refused { margin: 0; }
 .script-meta { font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .script-path { font-size: var(--fs-sm); overflow-wrap: anywhere; user-select: all; }
+/* Scripts' intro: one line, the folder in a chip with its Copy (#267). */
+.script-dir-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.script-dir-line .script-path { padding: 2px 8px; border: 1px solid var(--border-soft); border-radius: 6px; background: var(--bg-soft); }
+.script-id { display: block; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+/* A template's command, whole: wraps instead of being cut (#267). */
+.script-row .job-argv { white-space: pre-wrap; overflow-wrap: anywhere; text-overflow: clip; }
 .script-content {
   margin: 0; max-height: 360px; overflow: auto;
   padding: 10px 12px;
@@ -3467,13 +3537,20 @@ main[tabindex]:focus-visible { outline: none; box-shadow: none; }
 .filter.creators-sort { flex-direction: row; align-items: center; gap: 8px; }
 .filter.creators-sort .sort-select { min-width: 0; height: 30px; }
 .creator-grid + .creators-section { margin-top: 22px; }
-/* The header's search on Creators: Creators, Accounts, Links, one under
-   the other. */
-.creator-search-section + .creator-search-section { margin-top: 22px; }
-.creator-search-section:first-child .creators-section { margin-top: 4px; }
-/* Wider cards than the page's: an account carries its person's chip too. */
-.creator-search .creator-grid { grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr)); }
-.creator-search .person-chip { max-width: 160px; }
+/* The header's search on Creators: the links that match, under the cards. */
+.creator-grid + .creator-search-section { margin-top: 22px; }
+/* A card's post count, said as one ("12 posts"): quiet, not a big green
+   number with no label (#235). */
+.post-count { font-size: var(--fs-sm); font-weight: 700; color: var(--text); text-shadow: none; white-space: nowrap; }
+.post-count-unit { font-weight: 500; color: var(--muted); }
+.person-card.is-portrait .creator-count.post-count { font-size: var(--fs-sm); }
+/* A card's one mark when a source needs a look (#235); the details are in
+   Sources, the mark's title says which. */
+.card-look {
+  display: inline-flex; align-items: center; gap: 4px; align-self: flex-start;
+  font-size: var(--fs-2xs); font-weight: 600; color: #ffd59a; white-space: nowrap;
+}
+.card-look .icon { color: #ffd59a; flex-shrink: 0; }
 .creators-view .links-tab { min-height: 28px; padding: 3px 12px; font-size: var(--fs-sm); }
 
 /* Portraits: a grid of tall cards, as Stash shows performers. The picture
@@ -3583,26 +3660,20 @@ a.chip.platform-chip:hover { color: var(--accent-hover); border-color: rgba(var(
 /* The portrait dialog's Remove picture (the head's Delete person is in its ⋯ menu now). */
 .person-delete { flex-shrink: 0; white-space: nowrap; }
 .person-delete:hover:not(:disabled) { color: #ffb3b5; }
-/* The person across the app on the left, their new posts and what they are
-   set to (Muted, Not synced) on the right of the same line (below it when
-   the line is full). */
-.person-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 4px 0 20px; }
-/* The card's head: their portrait on the left, the person across the app
-   and About beside it; the portrait above them on a phone. */
+/* The card's head: their picture, a 96px circle, then the rating and
+   About's line (or its form), and what the ⋯ menu's switches are set to
+   (Muted, Not synced) on the right. On a phone the switches go under. */
 .person-hero {
-  display: grid; grid-template-columns: clamp(170px, 17vw, 230px) minmax(0, 1fr); gap: 18px 26px;
+  display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 14px 22px;
   align-items: start; margin: 4px 0 22px;
 }
-.person-hero .avatar-edit { width: 100%; }
-.person-hero-main { min-width: 0; }
-.person-hero-main > .person-bar { margin: 0 0 18px; }
-.person-hero-main > .person-about { margin-bottom: 0; padding-top: 16px; border-top: 1px solid var(--border-soft); }
+.person-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-height: 32px; }   /* on the rating's line */
+.person-state:empty { display: none; }
 .person-hero + .person-section { padding-top: 18px; border-top: 1px solid var(--border-soft); }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
-  .person-hero { grid-template-columns: minmax(0, 1fr); }
-  .person-hero .avatar-edit { width: min(200px, 60%); }
+  .person-hero { grid-template-columns: 96px minmax(0, 1fr); }
+  .person-state { grid-column: 1 / -1; justify-content: flex-start; min-height: 0; }
 }
-.person-links { display: flex; flex-wrap: wrap; gap: 8px; }
 /* Review and its icon-only Re-review as one split button: they wrap together,
    share a 1px border, and the hovered half draws its whole border on top. */
 .link-pair { display: inline-flex; }
@@ -3610,7 +3681,30 @@ a.chip.platform-chip:hover { color: var(--accent-hover); border-color: rgba(var(
 .link-pair > a + a { margin-left: -1px; padding: 7px 10px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .link-pair > a:hover { position: relative; }
 .person-new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
-.person-new:empty { display: none; }
+/* Their newest posts: square tiles, two rows at most whatever the
+   width (6, 4 or 3 a row), the rest one click away (See all). */
+.person-posts-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; margin-bottom: 12px; }
+.person-posts-head > .card-title { margin: 0; }
+.person-posts-head > .text-link { display: inline-flex; align-items: center; gap: 2px; min-height: 24px; font-size: var(--fs-sm); }   /* a 24px target */
+.person-posts { container-type: inline-size; }
+.person-posts-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.person-posts-grid > :nth-child(n+7) { display: none; }
+@container (min-width: 520px) {
+  .person-posts-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .person-posts-grid > :nth-child(-n+8) { display: flex; }
+}
+@container (min-width: 820px) {
+  .person-posts-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .person-posts-grid > :nth-child(-n+12) { display: flex; }
+}
+.person-posts-grid > .post-card { margin: 0; border-radius: 10px; }
+.person-posts-grid > .post-card > .post-info { display: none; }   /* whose and when: the Feed says it */
+.person-posts-grid .post-cover, .person-posts-grid .post-textbody, .person-post-skeleton { aspect-ratio: 1; }
+.person-posts-grid .post-cover-media { width: 100%; height: 100%; min-height: 0; max-height: none; }
+.person-posts-grid .post-cover-broken { height: 100%; }
+.person-posts-grid .post-textbody { overflow: hidden; padding: 12px; }
+.person-posts-grid .post-textbody p { font-size: var(--fs-sm); -webkit-line-clamp: 6; }
+.person-post-skeleton { display: flex; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); }
 /* Sections apart by a rule, as Settings' cookie notes are. */
 .person-section { margin-bottom: 22px; }
 .person-section + .person-section { padding-top: 18px; border-top: 1px solid var(--border-soft); }
@@ -3708,10 +3802,7 @@ a.chip.platform-chip:hover { color: var(--accent-hover); border-color: rgba(var(
    the open form). */
 .bio-import-fold { margin-top: 12px; }
 .person-link-add:has(> .link-form-open) { padding: 0; border: none; }
-/* The header's search on a person's page: what does not match is hidden,
-   not gone, so what was typed in it is still there after. */
-.person-hero[hidden], .person-section[hidden], .person-link-add[hidden] { display: none; }
-.person-search .creator-sub { white-space: normal; }
+.person-section[hidden], .person-link-add[hidden] { display: none; }
 :is(.bio-import-open, .link-form-open) { display: inline-flex; align-items: center; gap: 7px; }
 .bio-import-form > .btn-ghost, .link-form-actions > .btn-ghost { flex-shrink: 0; }
 .bio-import-off { white-space: normal; overflow: visible; margin: 0 0 8px; }
@@ -3737,7 +3828,7 @@ a.chip.platform-chip:hover { color: var(--accent-hover); border-color: rgba(var(
    on a phone). Labels are blue, apart from the posts' green tags. */
 .person-about-form { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px 24px; align-items: start; }
 .about-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.about-rating, .about-labels, .person-about-form > .person-notes-actions { grid-column: 1 / -1; }
+.about-labels, .person-about-form > .person-notes-actions { grid-column: 1 / -1; }
 .person-about-form > .person-notes-actions { margin-top: 0; }
 .about-label { font-size: var(--fs-sm); font-weight: 700; letter-spacing: 0; color: var(--muted); }
 .about-gender { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -3752,6 +3843,13 @@ a.chip.platform-chip:hover { color: var(--accent-hover); border-color: rgba(var(
 .tag-chip.label-chip { color: var(--blue); background: rgba(91, 157, 255, 0.1); border-color: rgba(91, 157, 255, 0.3); }
 .tag-chip.label-chip > a { min-width: 24px; justify-content: center; }      /* a one-letter label: still a 24px target */
 @media (max-width: 760px) { .person-about-form { grid-template-columns: minmax(0, 1fr); } }
+/* About, read only: the rating, then one line of what is noted and Edit. */
+.person-about { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.person-about > .person-about-form { margin-top: 8px; }
+.about-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
+.about-facts { color: var(--text-dim); overflow-wrap: anywhere; }
+.about-summary .creator-sub { white-space: normal; }
+.about-summary > .about-edit { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 4px 10px; font-size: var(--fs-sm); }   /* a 24px target whatever the font */
 /* A person card's country, before the name, and labels on one line, cut
    to fit (the line's title names them all). */
 .person-flag { margin-right: 6px; }
@@ -3862,7 +3960,7 @@ button.side-add:hover, a.side-unsorted:hover { background: rgba(var(--accent-rgb
 .quick-add-actions { align-items: center; }
 .quick-add-hint { font-size: var(--fs-sm); }
 .quick-add-hint kbd {
-  font-family: var(--mono); font-size: var(--fs-2xs); line-height: 1;
+  font-family: var(--mono); font-size: var(--fs-xs); line-height: 1;
   padding: 2px 5px; margin-right: 3px;
   color: var(--text-dim); background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px;
 }
@@ -3975,7 +4073,7 @@ button.side-add:hover, a.side-unsorted:hover { background: rgba(var(--accent-rgb
 .links-tab.is-on { color: var(--text); background: rgba(var(--accent-rgb), 0.14); box-shadow: inset 0 0 0 1px rgba(var(--glow-rgb), 0.3); }
 .links-tab.is-on:focus-visible { box-shadow: var(--ring); }
 .links-tab-count {
-  font-family: var(--body); font-variant-numeric: tabular-nums; font-size: var(--fs-2xs); font-weight: 700; line-height: 1.4;
+  font-family: var(--body); font-variant-numeric: tabular-nums; font-size: var(--fs-xs); font-weight: 700; line-height: 1.4;
   color: var(--accent-hover); background: rgba(var(--accent-rgb), 0.14);
   border: 1px solid rgba(var(--glow-rgb), 0.3); border-radius: 999px; padding: 1px 7px;
 }
@@ -3993,13 +4091,29 @@ button.side-add:hover, a.side-unsorted:hover { background: rgba(var(--accent-rgb
 .link-check { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex-shrink: 0; margin: 0 -4px; cursor: pointer; user-select: none; }
 .link-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--glow); cursor: pointer; }
 .link-row.is-selected { border-color: rgba(var(--glow-rgb), 0.55); background: rgba(var(--accent-rgb), 0.07); }
-.link-assign { padding: 5px 10px; font-size: var(--fs-sm); margin-right: 4px; }
-.link-assign .icon { color: var(--accent-hover); }
-/* The card's picker opens at its foot, inside the card, which grows: nothing
-   overlaps the cards below, and the others stay where they are. */
+/* A card's Assign (#261): at the right of its foot, so the title keeps the
+   first line; the suggested person's name, cut short when long. */
+.link-assign {
+  flex: 0 1 auto; min-width: 0; max-width: 60%; margin-left: auto; height: 24px; padding: 0 9px; gap: 5px;
+  font-size: var(--fs-xs);
+}
+.link-assign .icon { color: var(--accent-hover); flex-shrink: 0; }
+.link-assign-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-assign.is-suggested { border-color: rgba(var(--glow-rgb), 0.4); }
+.link-unsorted { flex-shrink: 0; color: var(--text-dim); border-style: dashed; }
+/* The card's picker: a popover over the page, under the button (placed by
+   AssignPopover); the grid under it never moves. */
 .link-row.is-assigning { border-color: rgba(var(--glow-rgb), 0.45); }
-.link-row > .link-assign-pick { grid-column: 1 / -1; grid-row: 4; padding: 8px 4px 4px 0; }
-.link-row .link-assign-esc { display: none; }
+.link-assign-pop {
+  position: fixed; inset: auto; margin: 0; z-index: 120; width: 340px; max-width: calc(100vw - 16px);
+  padding: 10px; border-radius: 10px; color: var(--text); background: var(--surface-2); border: 1px solid var(--border);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.45); overflow: visible;
+}
+.link-assign-pop .link-assign-pick { padding: 0; }
+/* Cancel beside it says the last part of the hint. */
+.link-assign-pop .link-assign-esc { display: none; }
+.person-pick-option:has(.person-pick-match) { display: flex; align-items: center; }
+.person-pick-match { margin-left: auto; padding-left: 8px; font-size: var(--fs-xs); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .link-assign-pick { flex-basis: 100%; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 4px 0 2px 34px; }
 .link-assign-pick .person-pick-input { width: 100%; max-width: 420px; padding: 7px 11px; height: 34px; }
 .link-assign-pick .person-pick-list { max-width: 420px; max-height: 196px; }
@@ -4153,7 +4267,7 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
 .source-resolved { flex-basis: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; font-size: var(--fs-sm); color: var(--text-dim); }
 .source-resolved-target { color: var(--text); overflow-wrap: anywhere; }
 .source-resolved .is-err { color: #ffb3b5; }
-.tool-chip { text-transform: none; flex-shrink: 0; font-family: var(--mono); font-size: var(--fs-2xs); }
+.tool-chip { text-transform: none; flex-shrink: 0; font-family: var(--mono); font-size: var(--fs-xs); }
 .tool-chip-gallery-dl { color: #c4b5fd; border-color: rgba(196, 181, 253, 0.35); }
 .tool-chip-yt-dlp { color: #fca5a5; border-color: rgba(252, 165, 165, 0.35); }
 .source-list { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 100%; }
@@ -4230,8 +4344,6 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
 .source-rename .btn-link { min-height: 24px; }
 .source-rename > span { min-width: 0; overflow-wrap: anywhere; }
 .source-rename > .source-rename-actions { display: inline-flex; gap: 10px; flex-shrink: 0; white-space: nowrap; }
-.warn-badge { margin-left: 0; align-self: flex-end; white-space: nowrap; color: #ffd59a; background: rgba(255, 196, 102, 0.12); border-color: rgba(255, 196, 102, 0.4); }
-.warn-badge .icon { color: #ffd59a; }
 .source-suggestion .suggestion-why { gap: 3px; }
 @media (max-width: 760px) {
   .source-row { flex-wrap: wrap; }
@@ -4299,14 +4411,29 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
 .rating-sample.is-rated.is-top-band { box-shadow: inset 0 0 0 1px var(--rating-color); }
 .rating-sample.is-off { border-color: var(--border); box-shadow: none; }
 .rating-actions { flex-wrap: wrap; margin-top: 0; }
+/* A phone: the sample (stars, "Up to 1½★") takes a line of its own under
+   the color, start and Remove, rather than being squeezed out (#237). */
+@media (max-width: 640px) {
+  .rating-band { flex-wrap: wrap; row-gap: 6px; padding-bottom: 6px; }
+  .rating-band > .del-btn { margin-left: auto; }
+  .rating-sample { order: 1; flex: 1 1 100%; }
+}
 
 /* ── Notifications (the sidebar's bell) ─────────────────── */
 .side-bell { position: relative; }
+/* Open, the bell looks pressed, not like the page you are on: no accent
+   bar, no accent tint (#262). */
+.side-link.is-pressed { color: var(--text); background: rgba(255, 255, 255, 0.07); }
+.side-link.is-pressed .icon { color: var(--text-dim); }
+/* Beside the sidebar, level with the bell (--notif-top, set by the
+   component), lifted only as much as a short window needs: never up over the
+   page's title, never past the window's foot. */
 .notif-panel {
+  --notif-y: max(calc(var(--header-h) + 8px), min(var(--notif-top, calc(var(--header-h) + 12px)), calc(100vh - 380px)));
   position: fixed; z-index: 105;
-  top: calc(var(--header-h) + 12px); left: calc(208px + env(safe-area-inset-left));
+  top: var(--notif-y); left: calc(208px + env(safe-area-inset-left));
   width: min(380px, calc(100vw - 224px - env(safe-area-inset-left) - env(safe-area-inset-right)));
-  max-height: calc(100vh - var(--header-h) - 32px - env(safe-area-inset-bottom));
+  max-height: calc(100vh - var(--notif-y) - 16px - env(safe-area-inset-bottom));
   display: flex; flex-direction: column;
   background: rgba(20, 23, 31, 0.97);
   border: 1px solid var(--border); border-radius: 12px;
@@ -4332,7 +4459,7 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   .notif-panel {
     left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right));
-    width: auto; top: calc(var(--header-h) + 8px);
+    width: auto; --notif-y: calc(var(--header-h) + 8px); top: calc(var(--header-h) + 8px);
   }
 }
 /* Mute and Don't sync (#189), items of a ⋯ menu: what they are set to, as
@@ -4477,16 +4604,23 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
 .review-organize { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 6px; }
 .review-organize > * { min-width: 0; }
 .review-organize > :is(.review-tags, .review-collections):has(.tag-chips li) { flex-basis: 100%; }
-/* A desktop: the small controls in one row under Keep and Trash post,
-   Skip and Undo named, the rest icons (their keys in titles and the ? sheet). */
+/* A desktop: the small controls in one quiet row under Keep and Trash
+   post, Skip and Undo named, the rest icons (their keys in titles and the
+   ? sheet): plain until pointed at, not a second row of boxes. */
 @media (min-width: 641px) and (not ((max-height: 500px) and (pointer: coarse))) {
-  .review-actions { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px 6px; }
-  .review-actions > button { grid-column: 1 / -1; justify-content: center; }
-  .review-actions-row { display: contents; }
-  .review-actions-row .btn-secondary { padding: 7px 4px; justify-content: center; min-width: 0; }
-  .review-nav .btn-secondary:is(:nth-child(2), :nth-child(3)) { grid-column: span 2; }
+  .review-actions > button { justify-content: center; }
+  .review-actions-row { gap: 4px; }
+  .review-actions-row .btn-secondary {
+    flex: 1 1 0; padding: 6px 4px; justify-content: center; min-width: 0;
+    background: transparent; border-color: transparent; color: var(--text-dim);
+  }
+  .review-actions-row .btn-secondary:not(:focus-visible) { box-shadow: none; }
+  .review-actions-row .btn-secondary:hover:not(:disabled) { background: rgba(255, 255, 255, 0.05); color: var(--text); }
+  .review-actions-row .review-icon-btn { flex: 0 0 36px; }
   /* Trash item: a quiet line under the two big ones, not a third red button. */
-  .review-actions > .review-trash-item { background: transparent; border-color: transparent; box-shadow: none; padding: 4px 10px; font-size: var(--fs-sm); margin-top: -4px; }
+  /* Under the small row: on a single item its held slot is the panel's
+     spacing before the post's details, not a hole under Trash post. */
+  .review-actions > .review-trash-item { order: 1; background: transparent; border-color: transparent; box-shadow: none; padding: 4px 10px; font-size: var(--fs-sm); margin-top: -4px; }
   .review-actions > .review-trash-item:hover:not(:disabled) { background: rgba(229, 72, 77, 0.1); }
 }
 /* A phone: the post's byline and caption right under the media, where the
@@ -4528,28 +4662,30 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
      buttons go to a row of their own instead. */
   .page-head-text { flex: 1 1 160px; flex-direction: column; align-items: flex-start; gap: 0; padding-top: 0; margin-bottom: 0; }
   .page-head-actions { flex-wrap: nowrap; flex-shrink: 0; gap: 6px; }
-  .page-head-actions:has(.collection-new) { flex: 1 1 100%; }
   .page-head-actions :is(.btn-secondary, .btn-danger-soft) { padding-inline: 10px; }
+  /* The Feed's Mark all seen and All posts: the icon alone (the name stays
+     for screen readers, and in the title), so the title keeps its row. */
+  .feed-head-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .page-head-actions :is(.feed-mark-seen, .feed-all-posts) { width: 44px; padding-inline: 0; justify-content: center; }
 }
 
-/* A Tags row's own actions wait for the pointer (or focus) on a desktop:
-   the names and counts read first. Always shown on touch. (A link's card
-   keeps its buttons in sight.) */
-@media (hover: hover) {
-  .tag-row .tag-row-actions { opacity: 0; transition: opacity 0.12s; }
-  .tag-row:is(:hover, :focus-within) .tag-row-actions { opacity: 1; }
+/* Review: a toast on the title's line, under the header, never over the
+   media's lower part, the caption or the buttons. */
+body:has(.review) .toasts {
+  top: calc(var(--header-h) + 16px); bottom: auto;
+  left: 200px; right: 0; align-items: center;
 }
-/* Review on a desktop: the panel with Keep and Trash is on the right, so a
-   toast sits at the left of the post instead of over the buttons. */
-@media (min-width: 900px) {
-  body:has(.review) .toasts { right: auto; left: 220px; align-items: flex-start; }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
+  body:has(.review) .toasts {
+    top: calc(var(--header-h) + 8px);
+    left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right));
+  }
 }
 /* A phone: no keyboard, so no shortcuts button in Review's bar; Skip takes
    its cell. And Trash item, on a single item, gives its row back (the bar is
    pinned to the bottom, so Keep stays put anyway). */
 @media (max-width: 640px) and (hover: none), (max-height: 500px) and (pointer: coarse) {
   .review-actions-row .btn-secondary[aria-label="Keyboard shortcuts"] { display: none; }
-  .review-nav > :nth-child(2) { grid-column: span 2; }
 }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   .review-actions > .btn-danger-soft.is-single { display: none; }
@@ -4570,8 +4706,13 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
    own frame and title. A fold of several cards splits them with a line. */
 .settings-more-body > .card { background: transparent; border: none; border-radius: 0; box-shadow: none; backdrop-filter: none; padding: 14px 4px 4px; }
 .settings-more-body > .card + .card { border-top: 1px solid var(--border-soft); }
-.settings-more.is-tool .settings-more-body > .card { padding-top: 0; }
-.settings-more.is-tool .settings-more-body > .card > .card-title { display: none; }
+/* A tool's login form, in its unfolded line: no frame, no title (the line
+   names the tool), a rule above it. */
+.dl-body > .card {
+  background: transparent; border: none; border-radius: 0; box-shadow: none; backdrop-filter: none;
+  padding: 12px 0 0; border-top: 1px solid var(--border-soft);
+}
+.dl-body > .card > .card-title { display: none; }
 /* A dialog open: the toasts go under its backdrop, never over its buttons. */
 body:has(.modal-overlay, .review-help) .toasts { z-index: 90; }
 /* A phone: the menu button already leads home; the search gets the room. */

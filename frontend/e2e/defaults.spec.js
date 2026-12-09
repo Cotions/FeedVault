@@ -116,6 +116,10 @@ test("presets: made in Settings, picked on a source's row; Custom opens at its t
     await expect.poll(async () => (await source(request, plain)).preset).toBe(null);
     await pick(plainRow).selectOption({ label: NAME });
     await expect.poll(async () => (await source(request, plain)).preset?.id).toBe(made.id);
+    // Let the Undo's and the pick's reloads of the list land first: Custom…
+    // opens on the row's options as the page has them.
+    await expect(pick(plainRow)).toHaveValue(made.id);
+    await idle(page);
 
     // Custom…: a plain form of what it has now, open at its top (#235):
     // no "set here" marks, no Download radios, no full history.

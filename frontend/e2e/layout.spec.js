@@ -84,7 +84,7 @@ const VIEWS = [
   // The stress person's downloads, to do and done: the tab's two switches, each row's check.
   { name: "Links, Downloads", open: page => openUrl(page, "/links?download=all", pg => pg.locator(".link-done").first()) },
   { name: "Trash › History", open: page => openUrl(page, "/trash?view=history", pg => pg.locator(".trash-event, .trash-page .empty:not(:has-text('Loading'))").first()) },
-  ...["profiles", "downloads", "sync", "appearance", "about"].map(tab => ({
+  ...["profiles", "sync", "tools", "appearance", "about"].map(tab => ({
     name: `Settings › ${tab}`,
     open: page => openUrl(page, `/settings#${tab}`, pg => pg.locator(`.settings-tab[aria-current="page"][href$="#${tab}"]`)),
   })),
@@ -112,10 +112,10 @@ test.describe("pages", () => {
 
 const DIALOGS = [
   {
-    name: "Post › Delete post (confirm)",
+    name: "Post › Trash post (confirm)",
     open: async page => {
       await openUrl(page, `/p/${S.post.platform}/${S.post.post_id}`, pg => pg.locator(".post-page-head"));
-      await page.getByRole("button", { name: "Delete post" }).click();
+      await page.getByRole("button", { name: "Trash post" }).click();
     },
     scope: ".modal-overlay",
   },
@@ -195,15 +195,16 @@ const DIALOGS = [
     scope: ".modal-overlay",
   },
   {
-    // #165 B: a row's picker, open inside the row, under the demo's Unsorted links.
+    // #165 B: a card's picker, over the page under its Assign… (#261), on the demo's Unsorted links.
     name: "Links › Assign an Unsorted link",
     open: async page => {
-      await openUrl(page, "/links?person=none", pg => pg.locator(".link-assign").first());
-      await page.locator(".link-assign").first().click();
+      const assign = pg => pg.locator(".link-assign:not(.is-suggested)").first();
+      await openUrl(page, "/links?person=none", assign);
+      await assign(page).click();
       await expect(page.locator(".link-row.is-assigning .person-pick-option").first()).toBeVisible();
       await idle(page);
     },
-    scope: ".link-list",
+    scope: ".link-assign-pop",
   },
   {
     name: "Links › Selection bar",
@@ -387,8 +388,8 @@ test("every page's title is in the same place", async ({ page }, testInfo) => {
 // The person page and the Links page line up, with the stress person (no
 // source, two links with a long title, address, notes and name), at
 // 1280x800, 1440x900 and 1920x1080:
-//  - The muted marker (the person reported muted) is on the line of
-//    Feed, at the right edge of the sections, where Mute was.
+//  - The muted marker (the person reported muted) is on the line of the
+//    rating, at the right edge of the sections.
 //  - Every section after the first is set apart by a rule, below the one
 //    before it.
 //  - The link-in-bio import, opened (under "More ways to add"), is a box
@@ -410,7 +411,7 @@ test("the person page and the Links page line up", async ({ page }, testInfo) =>
     const muted = body.muted || {};
     await route.fulfill({ response: res, json: { ...body, muted: { ...muted, people: [...(muted.people || []), S.person] } } });
   });
-  await openUrl(page, `/people/${S.person}`, pg => pg.locator(".person-new .state-chip"));
+  await openUrl(page, `/people/${S.person}`, pg => pg.locator(".person-state .state-chip"));
   await openBioImport(page);
   await openAddLink(page);
   await stillPage(page);
@@ -420,10 +421,9 @@ test("the person page and the Links page line up", async ({ page }, testInfo) =>
     const at = `person page at ${s.label}`;
     const m = await page.evaluate(() => {
       const box = e => e.getBoundingClientRect();
-      const nav = box(document.querySelector(".person-links a"));
-      const mute = box(document.querySelector(".person-new .state-chip"));
+      const nav = box(document.querySelector(".about-rating-line"));
+      const mute = box(document.querySelector(".person-state .state-chip"));
       const sections = [...document.querySelectorAll(".person-section")];
-      // About comes first, beside the portrait at the top of the card.
       const accounts = sections.find(x => x.querySelector(".card-title")?.textContent.startsWith("Profiles"));
       const style = e => getComputedStyle(e);
       const bio = document.querySelector(".bio-import"), add = document.querySelector(".person-link-add");
@@ -438,7 +438,7 @@ test("the person page and the Links page line up", async ({ page }, testInfo) =>
         titleRight: title.right, buttonRight: button.right,
       };
     });
-    if (!near(m.nav, m.mute, 2)) problems.push(`${at}: the muted marker is centred at y=${m.mute}, the Feed button at y=${m.nav}`);
+    if (!near(m.nav, m.mute, 2)) problems.push(`${at}: the muted marker is centred at y=${m.mute}, the rating at y=${m.nav}`);
     if (!near(m.muteRight, m.sectionRight)) problems.push(`${at}: the muted marker ends at x=${m.muteRight}, the sections at x=${m.sectionRight}`);
     m.rules.forEach((r, i) => {
       if (r.border < 1) problems.push(`${at}: section ${i + 2} has no rule above it`);
@@ -477,16 +477,16 @@ test("the person page and the Links page line up", async ({ page }, testInfo) =>
   expect(problems, problems.join("\n")).toEqual([]);
 });
 
-// The sidebar fits short desktop windows: at 1280x800 and 1366x768 every
-// entry shows without scrolling it, the last (Quit) whole and clear of the
+// The sidebar fits short desktop windows: at 1280x800, 1366x768 and
+// 1280x720, More open, every entry shows without scrolling it (#262), the last (Quit) whole and clear of the
 // sidebar's bottom edge by its focus ring, and each entry stays a 24px target.
 // Its links come in three named groups (Browse, Library, and More, folded
 // by default; the fixtures open it), Rescan and Quit after them.
-const SIDEBAR_SIZES = [SIZES[1], { label: "1366x768", width: 1366, height: 768 }];
+const SIDEBAR_SIZES = [SIZES[1], { label: "1366x768", width: 1366, height: 768 }, { label: "1280x720", width: 1280, height: 720 }];
 const SIDEBAR_GROUPS = {
   Browse: ["Feed", "Review", "Creators", "Collections", "Tags", "Links"],
   Library: ["Trash", "Notifications", "Settings"],
-  More: ["Stats", "Storage", "Duplicates", "Unmatched", "Jobs", "Scripts"],
+  More: ["Overview", "Duplicates", "Unmatched", "Jobs", "Scripts"],
 };
 
 test("the sidebar fits without scrolling", async ({ page }, testInfo) => {
@@ -507,11 +507,9 @@ test("the sidebar fits without scrolling", async ({ page }, testInfo) => {
   for (const s of SIDEBAR_SIZES) {
     await page.setViewportSize({ width: s.width, height: s.height });
     await settle(page);
-    // At 768px tall the nav fits with More folded (that is what the fold is for);
-    // the taller size is measured with it open, as the fixtures leave it.
+    // Measured with More open, its tallest state, as the fixtures leave it.
     const more = page.locator("#side-more-btn");
-    const wantOpen = s.height >= 800;
-    if (await more.getAttribute("aria-expanded") !== String(wantOpen)) await more.click();
+    if (await more.getAttribute("aria-expanded") !== "true") await more.click();
     await settle(page);
     const m = await page.evaluate(() => {
       const nav = document.querySelector("#main-nav");
@@ -520,7 +518,9 @@ test("the sidebar fits without scrolling", async ({ page }, testInfo) => {
       const last = items.at(-1).getBoundingClientRect();
       const small = [...nav.querySelectorAll(".side-link")].filter(e => e.getBoundingClientRect().height && e.getBoundingClientRect().height < 24)
         .map(e => e.textContent.trim());
-      return { scroll: nav.scrollHeight, client: nav.clientHeight, lastBottom: last.bottom, navBottom: box.bottom, small,
+      // The groups scroll on their own before Quit would leave the window.
+      const groups = nav.querySelector(".side-groups");
+      return { scroll: Math.max(nav.scrollHeight - nav.clientHeight, groups.scrollHeight - groups.clientHeight) + nav.clientHeight, client: nav.clientHeight, lastBottom: last.bottom, navBottom: box.bottom, small,
                lastText: items.at(-1).textContent.trim() };
     });
     const at = `sidebar at ${s.label}`;

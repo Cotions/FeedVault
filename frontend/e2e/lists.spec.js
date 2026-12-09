@@ -58,11 +58,11 @@ test.describe("Unmatched, 3,000 files", () => {
     await expect(page.locator(".page-head .page-count")).toHaveText(/^1 of 3,000 files · /);
     await page.getByLabel("Search unmatched files").fill("");
 
-    // Tab walks the rows' links past the first viewport, each one in view.
-    const first = page.locator(".data-table tbody tr", { hasText: path(0) }).getByRole("link");
+    // Tab walks the rows' ⋯ buttons past the first viewport, each one in view.
+    const first = page.locator(".data-table tbody tr", { hasText: path(0) }).getByRole("button", { name: /^More for / });
     await first.focus();
     for (let i = 0; i < 40; i++) await page.keyboard.press("Tab");
-    const at40 = page.locator(".data-table tbody tr", { hasText: path(40) }).getByRole("link");
+    const at40 = page.locator(".data-table tbody tr", { hasText: path(40) }).getByRole("button", { name: /^More for / });
     await expect(at40).toBeFocused();
     await expect(at40).toBeInViewport();
 
@@ -70,7 +70,7 @@ test.describe("Unmatched, 3,000 files", () => {
     await scrollToBottom(page);
     await expect(page.locator("td.path", { hasText: path(N - 1) })).toBeInViewport();
     await expect(at40).toBeFocused();
-    expect(await focused(page)).toBe("compare in Duplicates");
+    expect(await focused(page)).toBe(`More for ${path(40)}`);
     await idle(page);
   });
 });
@@ -117,7 +117,7 @@ test.describe("Unmatched, 500 files in runs of different lengths", () => {
   });
 });
 
-test.describe("Storage, 2,000 creators", () => {
+test.describe("Overview, 2,000 creators", () => {
   const N = 2000;
   test.beforeEach(async ({ page }) => {
     await page.route(url => url.pathname === "/api/storage", async route => {
@@ -133,7 +133,7 @@ test.describe("Storage, 2,000 creators", () => {
   });
 
   test("renders a window of rows; sorting and the search cover them all", async ({ page }) => {
-    await openPage(page, { name: "Storage", path: "/storage" });
+    await openPage(page, { name: "Overview", path: "/storage" });
     const rows = page.locator(".storage-table tbody tr:not(.win-gap)");
     await expect(page.locator(".card-title", { hasText: "Per creator" })).toHaveText(/Per creator · 2,0\d\d$/);
     expect(await rows.count()).toBeLessThan(MAX_ROWS);
@@ -313,7 +313,7 @@ test.describe("Creators, 1,500 more accounts", () => {
     await expect(page.locator(".page-head .page-count")).toContainText("accounts");
     expect(await cards.count()).toBeLessThan(MAX_ROWS);
 
-    const filter = page.getByLabel("Filter creators");
+    const filter = page.getByRole("textbox", { name: "Search creators, accounts and links" });
     await filter.fill("many.acc.1234");
     await expect(cards).toHaveCount(1);
     await expect(cards).toContainText("@many.acc.1234");

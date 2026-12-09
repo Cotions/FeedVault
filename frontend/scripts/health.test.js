@@ -27,9 +27,9 @@ test("a failed sync's hint is a few words, by error", () => {
   assert.equal(failureHint(null), "");
   assert.equal(failureHint({ state: "done", message: "3 new posts" }), "");
   assert.equal(failureHint(failed("private", "Private profile and no cookies in use: choose a browser's cookies with access "
-    + "for this source, or set them in Settings → Sync")), "needs browser cookies");
+    + "for this source, or set them in Settings → Tools")), "needs browser cookies");
   assert.equal(failureHint(failed("private", "Private profile and no login in use: choose one that follows it for this source, "
-    + "or set one in Settings → Sync")), "login must follow it");
+    + "or set one in Settings → Tools")), "login must follow it");
   assert.equal(failureHint(failed("private", "Private profile: the cookies in use do not have access to it")),
     "login has no access");
   assert.equal(failureHint(failed("login_required")), "needs a login");

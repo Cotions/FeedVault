@@ -39,11 +39,11 @@ test("the menu drawer opens, takes focus, closes on Escape and on a link", async
 
   await menu.tap();
   await expect(nav).toHaveClass(/\bis-open\b/);
-  await nav.getByRole("link", { name: "Storage", exact: true }).tap();
+  await nav.getByRole("link", { name: "Overview", exact: true }).tap();
   await expect(page).toHaveURL(/\/storage$/);
   await expect(nav).not.toHaveClass(/\bis-open\b/);
   await expect(menu).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByRole("heading", { level: 2, name: "Storage", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Overview", exact: true })).toBeVisible();
 });
 
 // #149: no keyboard to press "/" on: the search box shows no "/" hint.
@@ -104,8 +104,8 @@ test("the Feed's filters fold behind their toggle, and count what is set", async
   await expect(scope).toBeVisible();
 });
 
-test("Storage › Per creator: one card per row, none scrolls sideways", async ({ page }) => {
-  await openPage(page, { name: "Storage", path: "/storage" });
+test("Overview › Per creator: one card per row, none scrolls sideways", async ({ page }) => {
+  await openPage(page, { name: "Overview", path: "/storage" });
   const rows = page.locator(".storage-table tbody tr");
   await expect(rows.first()).toBeVisible();
   const cards = await rows.evaluateAll(trs => trs.map(tr => ({
@@ -164,4 +164,32 @@ test("a person's rating on a phone (390 and 375 wide): the stars fit, a tap rate
   } finally {
     await request.post(`/api/people/${S.person}`, { headers: H, data: { rating: null } });
   }
+});
+
+// #238: on a phone, Mark all seen and Select share the title's row (Mark
+// all seen as its icon, named for screen readers), and Sort reads "Newest
+// posted" beside Filters. On a creator's feed Sort takes a row of its own
+// rather than being cut to a letter. The new count is faked.
+test("Feed: one row for the title and its buttons, Sort never cut off", async ({ page }) => {
+  await page.route(url => url.pathname === "/api/jobs", async route => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), new: 3, new_until: 1700000000 } });
+  });
+  await openPage(page, PAGES[0]);
+  const head = page.locator(".page-head");
+  const seen = head.getByRole("button", { name: "Mark all seen" });
+  await expect(seen).toBeVisible();
+  const top = async loc => Math.round((await loc.boundingBox()).y);
+  expect(await top(seen)).toBe(await top(head.getByRole("button", { name: "Select", exact: true })));
+  expect((await seen.boundingBox()).y).toBeLessThan((await head.locator(".page-title").boundingBox()).y + 20);
+  const sort = page.locator(".feed-filters .filter-sort select");
+  await expect(sort.locator("option:checked")).toHaveText("Newest posted");
+  const fits = () => sort.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().width >= 140);
+  expect(await fits()).toBe(true);
+
+  const S = stressData();
+  await page.goto(`/?platform=${S.post.platform}&author=${encodeURIComponent(S.author.id)}`);
+  await expect(page.locator("article.post-card").first()).toBeVisible();
+  await expect(head.getByRole("link", { name: "All posts" })).toBeVisible();
+  expect(await fits()).toBe(true);
 });

@@ -112,8 +112,8 @@ const LISTS = [
   {
     name: "Creators", url: "/creators", rows: ".creator-card",
     total: api => api.people.length + api.authors.filter(a => !a.person).length,
-    action: ["type \"ma\" in its filter, then clear it", async page => {
-      const box = page.getByLabel("Filter creators");
+    action: ["type \"ma\" in the header search, then clear it", async page => {
+      const box = page.getByRole("textbox", { name: "Search creators, accounts and links" });
       await box.pressSequentially("ma");
       await box.press("Backspace");
       await box.press("Backspace");
@@ -280,8 +280,7 @@ async function main() {
       ["/review", "Review"],
       ["/creators", "Creators"],
       [`/people/${person.id}`, "Person"],
-      ["/storage", "Storage"],
-      ["/stats", "Stats"],
+      ["/storage", "Overview"],
       ["/duplicates", "Duplicates"],
       ["/trash", "Trash"],
       ["/tags", "Tags"],

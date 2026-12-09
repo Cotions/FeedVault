@@ -364,7 +364,7 @@ TEST_MESSAGES = {
     "generic": "The test failed",
 }
 # "private" when the test ran with no session (mode "none", #124).
-TEST_NO_SESSION = "The test item needs a login and none is in use: set one in Settings → Sync"
+TEST_NO_SESSION = "The test item needs a login and none is in use: set one in Settings → Tools"
 
 
 def _scratch(cfg):

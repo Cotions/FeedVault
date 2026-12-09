@@ -326,7 +326,7 @@ const SCROLLED = [
     },
   },
   { name: "Creator", open: page => openUrl(page, creatorUrl(), "article.post-card") },
-  { name: "Storage", open: page => open(page, "Storage") },
+  { name: "Overview", open: page => open(page, "Overview") },
   { name: "Jobs › History", open: page => open(page, "Jobs") },
 ];
 
@@ -364,22 +364,23 @@ test.describe("jumps land below the header", () => {
   test("a link to a Settings card", async ({ page }) => {
     for (const s of SIZES) {
       await page.setViewportSize({ width: s.width, height: s.height });
-      await openUrl(page, "/settings#downloaders", "#downloaders");
+      // The last card of the Tools tab, in its fold: far enough down to scroll.
+      await openUrl(page, "/settings#link-labels", "#link-labels");
       await settle(page);
       const [card, bars] = await Promise.all([
-        page.locator("#downloaders").evaluate(el => el.getBoundingClientRect().top),
+        page.locator("#link-labels").evaluate(el => el.getBoundingClientRect().top),
         page.evaluate(() => window.__fv.bars()),
       ]);
       expect(await page.evaluate(() => scrollY), `${s.label}: the page scrolled to the card`).toBeGreaterThan(0);
       const header = bars.find(b => b.kind === "header");
-      expect(card, `${s.label}: #downloaders below the header`).toBeGreaterThanOrEqual(header.y + header.h);
+      expect(card, `${s.label}: #link-labels below the header`).toBeGreaterThanOrEqual(header.y + header.h);
     }
   });
 
   test("a Settings tab clicked low on a long tab", async ({ page }) => {
     for (const s of SIZES) {
       await page.setViewportSize({ width: s.width, height: s.height });
-      await openUrl(page, "/settings#downloads", ".settings-tab[aria-current=page]");
+      await openUrl(page, "/settings#tools", ".settings-tab[aria-current=page]");
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       await page.locator('.settings-tab[href$="#about"]').click();
       await settle(page);
@@ -584,7 +585,8 @@ test.describe("focus stays off <body>", () => {
       await expect(row).toHaveCount(0, { timeout: 20_000 });
       expect((await api(request, "GET", `/api/jobs/${jobId}`)).state).toBe("cancelled");
       await expect.poll(() => onBody(page), "focus after the cancelled job's row went").toBe(false);
-      await expect(page.getByRole("region", { name: "Running and queued jobs" })).toBeFocused();
+      // Nothing runs any more: the list's card went, focus is on the history.
+      await expect(page.getByRole("region", { name: "Job history" })).toBeFocused();
     } finally {
       fs.writeFileSync(fake, kept);
       if (jobId != null) {
@@ -604,6 +606,12 @@ test.describe("focus stays off <body>", () => {
     for (const key of ["Enter", "Escape"]) {
       await bell.click();
       await expect(panel).toBeVisible();
+      // #262: pressed, not a second current page; beside the bell, not over the title.
+      await expect(bell).toHaveClass(/\bis-pressed\b/);
+      await expect(bell).not.toHaveClass(/\bactive\b/);
+      const [p, b, h] = await Promise.all([panel.boundingBox(), bell.boundingBox(), page.locator("main h2").first().boundingBox()]);
+      expect(Math.abs(p.y - b.y)).toBeLessThan(2);
+      expect(p.y).toBeGreaterThan(h.y + h.height);
       await panel.getByRole("button", { name: "Close" }).focus();
       await page.keyboard.press(key);       // Enter on its Close, or Esc
       await expect(panel).toHaveCount(0);
@@ -699,7 +707,8 @@ test.describe("focus stays off <body>", () => {
 });
 
 // Toasts never cover the buttons pinned at the bottom: the selection
-// bar's right after a bulk action, Review's after an undo (#121). The
+// bar's right after a bulk action (#121), and on Review they sit on the
+// title's line, over neither the buttons nor the media (#231). The
 // decisions are faked: nothing changes on the server.
 const TOAST_SIZES = [
   { label: "1280x800", width: 1280, height: 800 },
@@ -716,11 +725,12 @@ test.describe("toasts stay clear of the bottom buttons", () => {
     const keep = page.locator(".select-bar").getByRole("button", { name: "Keep", exact: true });
     for (const s of TOAST_SIZES) {
       await atSize(page, s);
-      // Two toasts: the second keep comes while the first shows.
+      // The second keep comes while the first's toast shows: one toast,
+      // the newest (#231).
       for (const n of [1, 2]) {
         await page.locator("article.post-card").nth(n).click();
         await keep.click();
-        await expect(page.locator(".toast")).toHaveCount(n);
+        await expect(page.locator(".toast")).toHaveCount(1);
       }
       await settle(page);
       expect(await underToasts(page, ".select-bar button"), `${s.label}: buttons under a toast`).toEqual([]);
@@ -728,19 +738,22 @@ test.describe("toasts stay clear of the bottom buttons", () => {
     }
   });
 
-  test("Review: its buttons after Undo", async ({ page }) => {
-    await fakeDecisions(page);
+  test("Review: a toast stays on the title's line, off the buttons and the media", async ({ page }) => {
+    // A keep that fails: its toast is the one Review still shows.
+    await page.route("**/api/review", route => route.fulfill({ json: { ok: false, error: "Could not mark as kept." } }));
     await open(page, "Review");
     const bar = page.locator(".review-actions");
-    const undo = bar.getByRole("button", { name: /^Undo/ });
     for (const s of TOAST_SIZES) {
       await atSize(page, s);
       await bar.getByRole("button", { name: /^Keep/ }).click();
-      await expect(page.locator(".review-session")).toHaveText(/^1 kept/);
-      await undo.click();
-      await expect(page.locator(".toast", { hasText: "Keep undone:" })).toBeVisible();
+      const toast = page.locator(".toast", { hasText: "Could not mark as kept." });
+      await expect(toast).toBeVisible();
       await settle(page);
       expect(await underToasts(page, ".review-actions button"), `${s.label}: buttons under a toast`).toEqual([]);
+      const t = await toast.boundingBox();
+      const stage = await page.locator(".review-stage").boundingBox();
+      const side = await page.locator(".review-side").boundingBox();
+      expect(t.y + t.height, `${s.label}: toast over the media or the panel`).toBeLessThanOrEqual(Math.min(stage.y, side.y));
       await dismissToasts(page);
     }
   });

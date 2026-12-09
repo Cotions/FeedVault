@@ -24,6 +24,7 @@ until the user says it is done (``downloaded_at``: when, NULL for not yet),
 """
 import ipaddress
 import re
+import unicodedata
 from contextlib import contextmanager
 from urllib.parse import unquote_plus, urlsplit, urlunsplit
 
@@ -256,7 +257,8 @@ def listing(conn, person=None, no_person=False, kind_=None, site_=None, q=None, 
     in their order unless another sort is asked for; ``position`` their
     place among them, else None), "sites": [{"site", "count"}] over every
     link of the ``download`` asked for, for a filter and the count the
-    list is "N of"}.
+    list is "N of"}, "total": how many links there are, downloads and all
+    (the page's count, the same on every tab)}.
     ``download`` (a DOWNLOADS key, or None for every link): only the
     downloads still to do ("todo"), done ("done") or both ("all": the Links
     page's Downloads tab), whoever's they are, or only the links that are
@@ -305,7 +307,8 @@ def listing(conn, person=None, no_person=False, kind_=None, site_=None, q=None, 
     for s in every:
         counts[s] = counts.get(s, 0) + 1
     sites = [{"site": s, "count": n} for s, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
-    return {"links": out, "sites": sites}
+    total = conn.execute("SELECT COUNT(*) FROM links").fetchone()[0]
+    return {"links": out, "sites": sites, "total": total}
 
 
 def of_person(conn, pid):
@@ -818,3 +821,96 @@ def restore(conn, row):
         conn.execute("INSERT OR IGNORE INTO link_people(link_id, person_id, position, tied_at) "
                      "SELECT ?, id, ?, ? FROM people WHERE name = ?",
                      (lid, p["position"], created if p["tied_at"] is None else p["tied_at"], p["name"]))
+
+
+# ---------------------------------------------------------------------------
+# Suggested person (an unsorted link's likely owner)
+# ---------------------------------------------------------------------------
+
+# Path parts that name a page, not someone (as sources._PAGE_WORDS, and a few more).
+_NOT_NAMES = frozenset({
+    "user", "users", "u", "profile", "profiles", "channel", "c", "en", "ja", "media", "videos", "shorts",
+    "streams", "tweets", "with_replies", "likes", "submitted", "posts", "artworks", "illustrations",
+    "featured", "playlists", "member", "members", "creator", "artist", "about", "home", "p", "reel", "reels",
+    "watch", "status", "share", "join", "invite", "shop", "store", "blog", "links", "link", "page", "pages",
+    "www", "m", "mobile", "web", "app", "api", "en-us", "index", "main", "post", "tag", "tags", "search",
+})
+_MIN_KEY = 3                                     # shorter: too likely to be anyone's
+
+
+def _name_key(text):
+    """A name or handle compared without case, accents, spaces or
+    punctuation ("Juniper Vale", "juniper_vale" and "junipervale" are one),
+    or None when too short."""
+    folded = unicodedata.normalize("NFKD", (text or "").casefold())
+    key = "".join(c for c in folded if c.isalnum() and not unicodedata.combining(c))
+    return key if len(key) >= _MIN_KEY else None
+
+
+def handles_in(url):
+    """The parts of a link that may name its owner, in order: the subdomain
+    in front of its site (``juniper`` of juniper.substack.com, not www.) and
+    its first two path parts (``@`` dropped), page words such as ``user`` or
+    ``channel`` passed over."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower().rstrip(".")
+    out = []
+    s = _site_of(host)
+    if host.endswith("." + s):
+        sub = host[:-len(s) - 1].split(".")[-1]
+        if sub not in _NOT_NAMES:
+            out.append(sub)
+    taken = 0
+    for part in parts.path.split("/"):
+        part = unquote_plus(part).lstrip("@").strip()
+        if not part or part.lower() in _NOT_NAMES:
+            continue
+        out.append(part)
+        taken += 1
+        if taken == 2:
+            break
+    return out
+
+
+def suggest(items, persons):
+    """Each link of ``items`` with no people gets ``suggested``: the one
+    person a part of its address (handles_in) names, as
+    {"id", "name", "match"}, or None. A part names a person when it is, as
+    _name_key compares them, one of their accounts' handles now or before, an
+    account's id or folder name (not a number), one of their aliases, or
+    their name; ``match`` says which ("@handle", or the alias or name).
+    A part that names several people names no one. Links with people are
+    left as they are."""
+    if not any(not x["people"] for x in items):
+        return items
+    index = {}                                   # key: {person id: (rank, match)}
+    def put(text, pid, rank, match):
+        k = _name_key(text)
+        if k:
+            have = index.setdefault(k, {})
+            if pid not in have or rank < have[pid][0]:
+                have[pid] = (rank, match)
+    who = {}
+    for p in persons:
+        who[p["id"]] = p["name"]
+        for a in p.get("accounts") or ():
+            for h in [a.get("handle"), *(x["handle"] for x in a.get("handles") or ())]:
+                if h:
+                    put(h, p["id"], 0, f"@{h}")
+            for i in [a.get("id"), *(a.get("aliases") or ())]:
+                if i and not str(i).isdigit():
+                    put(str(i), p["id"], 0, f"@{i}")
+        for alias in p.get("aliases") or ():
+            put(alias, p["id"], 1, alias)
+        put(p["name"], p["id"], 2, p["name"])
+    for x in items:
+        if x["people"]:
+            continue
+        x["suggested"] = None
+        for part in handles_in(x["url"]):
+            hit = index.get(_name_key(part) or "")
+            if hit and len(hit) == 1:
+                (pid, (_, match)), = hit.items()
+                x["suggested"] = {"id": pid, "name": who[pid], "match": match}
+                break
+    return items

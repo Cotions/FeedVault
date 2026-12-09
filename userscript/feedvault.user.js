@@ -1459,7 +1459,7 @@ function bioPart() {
       else if (s.state === "offline") out.push(item("Save links — retry", open, { state: "offline", why: "FeedVault is not running" }));
       else if (s.state === "failed") {
         out.push(item("Save links — retry", open, { state: "failed" }),
-                 note(s.message || "Failed", s.settings ? "Open Settings → Downloads" : false));
+                 note(s.message || "Failed", s.settings ? "Open Settings → Tools" : false));
       } else {
         out.push(item("Save links", open, { state: s.state === "done" ? "done" : "idle",
                                             title: "This page and the links it shows, to a person's Links" }));

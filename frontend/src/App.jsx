@@ -3,7 +3,7 @@ import { Routes, Route, Link, NavLink, useLocation, useNavigate, useParams } fro
 import { getScan, startScan, getJobs, getNotifications, getProfiles, quitApp, onConnectionChange } from "./lib/api";
 import { ScanContext } from "./lib/scan";
 import { JobsContext, ENDED, SAVE_KINDS, endTone, shownParams } from "./lib/jobs";
-import { ToastContext } from "./lib/toast";
+import { ClearToastContext, ToastContext } from "./lib/toast";
 import { ProfilesContext } from "./lib/profiles";
 import { fmtAgo, fmtInt, plural } from "./lib/fmt";
 import { SETUP_ERRORS, SYNC_KINDS, batchKey } from "./lib/sources";
@@ -68,6 +68,8 @@ const TOAST_RESUME_MS = 2000;
    people, Back, Forward) keeps nothing typed or opened for the first, so a
    save always goes to the entity whose text it is. */
 const MORE_KEY = "feedvault.sidebarMore";
+// Under this width the header's search box is too narrow for a sentence.
+const NARROW_SEARCH = "(max-width: 699px)";
 const MORE_PAGES = ["/stats", "/storage", "/duplicates", "/unmatched", "/jobs", "/scripts"];
 
 function PerEntity({ page: Page }) {
@@ -124,9 +126,12 @@ export default function App() {
   const toast = useCallback((text, kind = "ok", link) => {
     const id = ++toastId.current;
     const ms = link?.onClick ? TOAST_MS.action : link ? TOAST_MS.link : kind === "err" ? TOAST_MS.err : TOAST_MS.ok;
-    setToasts(list => [...list.slice(-3), { id, text, kind, link, ms }]);
+    // One at a time: the newest replaces the one showing (stacked, they
+    // covered the page and the older ones went stale).
+    setToasts([{ id, text, kind, link, ms }]);
   }, []);
   const dismissToast = useCallback(id => setToasts(list => list.filter(t => t.id !== id)), []);
+  const clearToast = useCallback(() => setToasts(list => (list.length ? [] : list)), []);
 
   // The search box searches the page it is on when that page searches itself
   // (lib/search.js: the Feed, Creators, a person, Links), in that page's `q`
@@ -140,7 +145,6 @@ export default function App() {
   const [query,      setQuery]      = useState(urlQ);
   const [seenUrlQ,   setSeenUrlQ]   = useState(urlQ);
   const [lastPushed, setLastPushed] = useState(urlQ);
-  const [searchName, setSearchName] = useState(null);    // the person whose page it searches
   // The URL changed under us (Back, a hashtag link, another page): adopt it,
   // unless it is just our own push landing.
   if (urlQ !== seenUrlQ) {
@@ -166,10 +170,17 @@ export default function App() {
   const urlQRef = useRef(urlQ);
   useEffect(() => { urlQRef.current = urlQ; }, [urlQ]);
   const searchCtx = useMemo(() => ({
-    setName: setSearchName,
     reset: () => { setQuery(urlQRef.current); setLastPushed(urlQRef.current); },
   }), [setQuery, setLastPushed]);
-  const searchText = scopeText(scope, searchName);
+  const searchText = scopeText(scope);
+  // A narrow box shows the scope in two words, not a clipped sentence.
+  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW_SEARCH).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(NARROW_SEARCH);
+    const onChange = () => setNarrow(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   // The phone's drawer closes first: it traps Tab and makes the rest inert.
   // Opened again while open (Alt+L), it stays as it is, typing and all; a
@@ -511,6 +522,7 @@ export default function App() {
     <ScanContext.Provider value={scanCtx}>
     <JobsContext.Provider value={jobsCtx}>
     <ToastContext.Provider value={toast}>
+    <ClearToastContext.Provider value={clearToast}>
     <ProfilesContext.Provider value={profilesCtx}>
     <SearchContext.Provider value={searchCtx}>
     <QuickAddContext.Provider value={openQuickAdd}>
@@ -542,7 +554,7 @@ export default function App() {
             ref={searchRef}
             type="text"
             className="header-search"
-            placeholder={searchText.placeholder}
+            placeholder={narrow ? searchText.short : searchText.placeholder}
             aria-label={searchText.label}
             value={query}
             onChange={e => setQuery(e.target.value)}
@@ -556,10 +568,13 @@ export default function App() {
           )}
         </div>
         <div className="header-right">
-          <button type="button" className="icon-btn icon-btn-wide header-add" onClick={() => openQuickAdd()}
-                  title="Save a web address to Links (Alt+L)" aria-label="Add a link" aria-keyshortcuts="Alt+L">
-            <Icon name="plus" size={14} />Link
-          </button>
+          {/* The Links page has its own Add link (Alt+L there too): not two on one screen. */}
+          {location.pathname !== "/links" && (
+            <button type="button" className="icon-btn icon-btn-wide header-add" onClick={() => openQuickAdd()}
+                    title="Save a web address to Links (Alt+L)" aria-label="Add a link" aria-keyshortcuts="Alt+L">
+              <Icon name="plus" size={14} />Link
+            </button>
+          )}
           <ProfileSwitch />
           {jobsActive > 0 && (
             <Link to="/jobs" className="nav-jobs-live" title={`${jobsRunning} running, ${jobsActive - jobsRunning} queued`}
@@ -567,12 +582,13 @@ export default function App() {
               <JobsIcon running={jobsRunning} size={13} />{jobsActive}
             </Link>
           )}
-          <span
-            className={`status-dot ${online ? "online" : ""}`}
-            title={online ? "Backend connected" : online === false ? "Backend offline" : "Connecting…"}
-            role="status"
-            aria-label={online ? "Backend connected" : online === false ? "Backend offline" : "Connecting"}
-          />
+          {/* Nothing while connected: a green dot that never changes says
+              nothing (#262). Offline, a red pill says so. */}
+          {online === false && (
+            <span className="offline-pill" role="status" title="The backend is unreachable; the page reconnects on its own">
+              <span className="status-dot" aria-hidden="true" />Offline
+            </span>
+          )}
         </div>
       </header>
 
@@ -590,6 +606,9 @@ export default function App() {
               every day, unlabelled; Trash, notifications and Settings; and
               the occasional ones folded under "More", open by itself on one
               of its pages. Rescan and Quit stay apart at the foot. */}
+          {/* The groups scroll on their own in a short window; Rescan and
+              Quit stay at the foot, always in view (#262). */}
+          <div className="side-groups">
           <div className="side-group" role="group" aria-label="Browse">
             <div className="side-row">
               <NavLink to="/" end className={({ isActive }) => `side-link${isActive && !creatorFeed ? " active" : ""}`}
@@ -626,14 +645,13 @@ export default function App() {
           <div className={`side-group side-more${moreShown ? " is-open" : ""}`} role="group" aria-labelledby="side-more-btn">
             <button type="button" id="side-more-btn" className="side-more-btn" aria-expanded={moreShown}
                     aria-controls="side-more-list" onClick={() => setMoreOpen(!moreShown)}
-                    title={moreShown ? "Hide the occasional pages" : "Stats, storage, duplicates, jobs, scripts"}>
+                    title={moreShown ? "Hide the occasional pages" : "Overview, duplicates, jobs, scripts"}>
               More
               {!moreShown && jobsActive > 0 && <span className="side-more-dot" aria-label={`${jobsActive} job${jobsActive === 1 ? "" : "s"} active`} />}
               <Icon name="chevDown" size={13} className="side-more-chev" />
             </button>
             <div className="side-more-list" id="side-more-list" hidden={!moreShown}>
-              <NavLink to="/stats" className="side-link"><Icon name="chart" />Stats</NavLink>
-              <NavLink to="/storage" className="side-link"><Icon name="disk" />Storage</NavLink>
+              <NavLink to="/storage" className="side-link"><Icon name="chart" />Overview</NavLink>
               <NavLink to="/duplicates" className="side-link"><Icon name="copy" />Duplicates</NavLink>
               <NavLink to="/unmatched" className="side-link"><Icon name="unmatched" />Unmatched</NavLink>
               <NavLink
@@ -650,6 +668,7 @@ export default function App() {
               </NavLink>
               <NavLink to="/scripts" className="side-link" title="Your own download commands and shell scripts"><Icon name="pencil" />Scripts</NavLink>
             </div>
+          </div>
           </div>
           <div className="side-sep" />
           <button
@@ -753,6 +772,7 @@ export default function App() {
     </QuickAddContext.Provider>
     </SearchContext.Provider>
     </ProfilesContext.Provider>
+    </ClearToastContext.Provider>
     </ToastContext.Provider>
     </JobsContext.Provider>
     </ScanContext.Provider>
@@ -869,7 +889,7 @@ function saveToast(toast, j) {
   if (j.state === "done" && j.result?.post) {
     toast(`Saved post ${code}`, "ok", { to: `/p/${encodeURIComponent(platform)}/${encodeURIComponent(code)}`, label: "Show" });
   } else if (j.state === "failed" && SETUP_ERRORS.has(j.result?.error)) {
-    toast(`Saving ${code} failed: ${j.message}`, "err", { to: j.result.error === "login_required" ? "/settings#sync" : "/settings#downloaders", label: "Settings" });
+    toast(`Saving ${code} failed: ${j.message}`, "err", { to: j.result.error === "login_required" ? `/settings#login-${j.kind.replace(/-post$/, "")}` : "/settings#downloaders", label: "Settings" });
   } else {
     toast(`${j.label}: ${j.message}`, endTone(j));
   }

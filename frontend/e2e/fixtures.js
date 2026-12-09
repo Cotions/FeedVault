@@ -111,8 +111,7 @@ export const PAGES = [
   { name: "Tags", path: "/tags" },
   { name: "Links", path: "/links" },
   { name: "Collections", path: "/collections" },
-  { name: "Stats", path: "/stats" },
-  { name: "Storage", path: "/storage" },
+  { name: "Overview", path: "/storage" },
   { name: "Trash", path: "/trash" },
   { name: "Unmatched", path: "/unmatched" },
   { name: "Duplicates", path: "/duplicates" },
@@ -264,7 +263,7 @@ export async function dismissToasts(page) {
 // Review: keep, trash, undo, by the actions given (keys or taps), checked by
 // the session's counts, the count left and which post is current; and by
 // what the page says of it: the line beside the title (what Z undoes
-// next), the undo's toast and the mark on the post it brought back.
+// next) and the mark on the post it brought back. No toast says it again.
 export async function keepTrashUndo(page, { keep, trash, undo }) {
   const session = page.locator(".review-session");
   const leftNow = page.locator(".review-left");
@@ -293,18 +292,17 @@ export async function keepTrashUndo(page, { keep, trash, undo }) {
   await expect(last).toHaveText(`Last: trashed ${secondBy} (post)`);
 
   // Undo brings the trashed post back, as the current one, without asking
-  // for its old cover (#90): any console error fails the test. Its toast
-  // says what came back; the post is marked and on the stage already, read
-  // again before the session went back to it (no "Loading…").
+  // for its old cover (#90): any console error fails the test. The post is
+  // marked and on the stage already, read again before the session went
+  // back to it (no "Loading…"); no toast repeats it (#231).
   await undo();
-  const told = page.locator(".toast", { hasText: `Restored ${secondBy}'s post (` });
-  await expect(told).toContainText(/\(\d+ files?\), back on it\./);
   await expect(page.locator(".review-stage")).not.toContainText("Loading");
   await expect(session).toHaveText("1 kept · 0 trashed");
   await expect(leftNow).toHaveText(String(left - 1));
   await expect(open).toHaveAttribute("href", second);
   await expect(page.locator(".review-meta .review-back")).toHaveText("Restored");
   await expect(last).toHaveText(`Last: kept ${firstBy}`);
+  await expect(page.locator(".toast")).toHaveCount(0);
 }
 
 /* ── Layout checks (layout.spec.js) ─────────────────────────── */
@@ -321,6 +319,8 @@ export function stressData() {
 export const LAYOUT_ALLOW = [
   { rule: "overlap", a: "input.header-search", b: "kbd.search-kbd",
     reason: "the / shortcut hint sits inside the search field by design: the field's 44px right padding keeps typed text clear of it, and it takes no clicks" },
+  { rule: "overlap", a: "input.header-search", b: "button.search-clear",
+    reason: "the search's clear button takes the / hint's place inside the field once something is typed, by design: the same right padding keeps the text clear of it" },
   { rule: "overlap", a: ".side-row > a.side-link", b: "a.side-new",
     reason: "the Feed link's \"N new\" badge is a link of its own laid on the Feed row's right end, past the label (index.css, .side-row)" },
 ];
@@ -1217,12 +1217,12 @@ export async function fakeBioImport(page, { found = null } = {}) {
   return sent;
 }
 
-// Settings: open the fold (a tool's login, "More … settings") whose summary
-// says ``title``, unless it is open already; its body.
+// Settings: open the fold (a tool's line in Tools, "Link settings") whose
+// summary says ``title``, unless it is open already; its body.
 export async function openFold(page, title) {
-  const fold = page.locator(".settings-more", { has: page.locator(":scope > summary", { hasText: title }) }).first();
+  const fold = page.locator(".settings-more, details.dl-row", { has: page.locator(":scope > summary", { hasText: title }) }).first();
   if (!(await fold.evaluate(d => d.open))) await fold.locator(":scope > summary").click();
-  return fold.locator(":scope > .settings-more-body");
+  return fold.locator(":scope > .settings-more-body, :scope > .dl-body");
 }
 
 /* ── Open links in (openlink.py) ────────────────────────────── */

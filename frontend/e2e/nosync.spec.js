@@ -44,7 +44,7 @@ test("Don't sync: asked first, the source kept and marked, the filter, no overla
     // how many sources stop.
     await page.goto(`/people/${S.person}`);
     await expect(page.locator(`.person-profile[data-source-id="${src.id}"]`)).toBeVisible();
-    await expect(page.locator(".person-new .nosync-chip"), "no marker while it syncs").toHaveCount(0);
+    await expect(page.locator(".person-state .nosync-chip"), "no marker while it syncs").toHaveCount(0);
     await idle(page);
     const head = `More for ${person.name}`;
     await (await menuItem(page, page, head, "Don't sync")).click();
@@ -71,7 +71,7 @@ test("Don't sync: asked first, the source kept and marked, the filter, no overla
     await expect(rowMenu).toHaveCount(0);
     await expect(page.getByRole("textbox", { name: "Profile link, or an Instagram name" })).toHaveCount(0);
     // The page says so beside the Feed … Trash line, and its ⋯ menu turns it off.
-    await expect(page.locator(".person-new .nosync-chip")).toBeVisible();
+    await expect(page.locator(".person-state .nosync-chip")).toBeVisible();
     await expect(await menuItem(page, page, head, "Sync again")).toBeVisible();
     await page.keyboard.press("Escape");
     // An account of theirs: turned off on the person only, its item's title says who.

@@ -192,10 +192,14 @@ A **full post** (`GET /api/posts/<platform>/<post_id>`) adds:
   "album": "Summer trip",
   "hashtags": ["travel", "paris"],
   "collections": [{ "id": 3, "name": "Moodboard" }],
-  "source": { "tool": "instaloader", "version": "4.15.1", "meta_path": "/abs/path/2024-06-01_12-00-00_UTC.json" }
+  "source": { "tool": "instaloader", "version": "4.15.1", "meta_path": "/abs/path/2024-06-01_12-00-00_UTC.json" },
+  "disk": { "files": 4, "bytes": 5458210 }
 }
 ```
 
+- `disk`: what deleting the post would move to the trash right now: its media,
+  posters, metadata and side files that exist on disk (`files`, `bytes`), the
+  same count the delete's `files` and `bytes` report
 - `album`: highlight title (or other collection name); for gallery-dl posts a
   note such as `"Retweeted by @someone"` or `"Quoted by @someone"`; `null` otherwise
 - `collections`: the user's collections this post is in (see
@@ -1575,7 +1579,7 @@ The one web page FeedVault fetches itself, and only when asked: a person's
 link-in-bio page (linktr.ee and the like), read for the profiles it links
 to, which are suggested, and for the links it shows a visitor, which are
 saved to that person's [Links](#links) so they outlast the page. Off until
-`{ "bio_import": true }` is set (Settings → Downloads → Link-in-bio
+`{ "bio_import": true }` is set (Settings → Tools → Link-in-bio
 import); `backend/biofetch.py`.
 
 | Method | Path | Returns |
@@ -1800,7 +1804,7 @@ rules](#security-rules)).
   `already` counts every link saved already (of no one or of anyone), and
   `shared` is 0.
 - 403 when the switch is off (`link-in-bio import is off: turn it on in
-  Settings → Downloads`). No account or source is suggested or added: the
+  Settings → Tools`). No account or source is suggested or added: the
   links are bookmarks. The server log has the page's URL and the counts.
 
 ## Links
@@ -1914,7 +1918,7 @@ A **link**:
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/api/links?person=&kind=&site=&q=&download=&sort=` | `{ "links": [link, …], "sites": [{ "site": "patreon.com", "count": 4 }, …] }`, see below |
+| GET | `/api/links?person=&kind=&site=&q=&download=&sort=` | `{ "links": [link, …], "sites": [{ "site": "patreon.com", "count": 4 }, …], "total": 57 }`, see below |
 | POST | `/api/links` | body `{ "url": "…", "title": "…", "notes": "…", "person": 3, "download": false }` or `"people": [3, 5]` in place of `person` (all but `url` may be omitted; `person` `null` or `people` `[]` for no one; `download` `true` saves it as a download, to do, anything but a boolean is a 400; from another site, the userscript's "Add this page", `url` and `title` only, else a 403) → `{ "ok": true, "link": {…} }` |
 | POST | `/api/links/<id>` | body any of `url`, `title`, `notes`, `person`, `people`, `download`, `downloaded` (`person`: that one person in place of any other, `null` unties it from everyone; `people`: exactly those, `[]` for no one; `download`: `true` makes it a download, to do (one already keeps its time and its state), `false` makes it a plain link again, not downloaded either; `downloaded`: `true` says it is downloaded (a link that is not a download becomes one, downloaded), `false` that it is to download again (a link that is not a download stays one); either anything but a boolean, or `download` `false` with `downloaded` `true`, is a 400; none of them is a 400) → `{ "ok": true, "link": {…} }` |
 | DELETE | `/api/links/<id>` | → `{ "ok": true }` |
@@ -1947,8 +1951,25 @@ A **link**:
   the same second keep the order they were saved in. A person's page
   (`GET /api/people/<id>`) is never sorted by it.
   `sites` counts every link of that `download` (every link when it is
-  left out) by site, whatever the other filters, for a site picker and
-  the page's "N of M", most links first.
+  left out) by site, whatever the other filters, for a site picker, most
+  links first. `total` is how many links there are, downloads and all,
+  whatever the filters: the page's count, the same on every tab.
+- `suggested` (`GET /api/links` only, on each link of no one; `null` when
+  nobody is named): the person the link's address names, as
+  `{ "id": 3, "name": "Juniper Vale", "match": "@juniper.makes" }`, for
+  the dashboard's one-click Assign. The parts of the address read are the
+  subdomain in front of its `site` (`juniper` of `juniper.substack.com`;
+  not `www`) and its first two path parts, `@` dropped, words that name a
+  page rather than someone (`user`, `channel`, `p`, `shop` and the like)
+  passed over. A part names a person when it is, compared without case,
+  accents, spaces or punctuation (`Juniper Vale`, `juniper_vale` and
+  `junipervale` are one), at least 3 letters or digits long: one of their
+  accounts' handles, now or before a rename; an account's id or folder
+  name that is not a number; one of their aliases; or their name. `match`
+  says which: `@` and the handle (or id), else the alias or the name as
+  written. The first part that names exactly one person wins; a part
+  that names several names no one. Nothing is fetched: it is read from
+  the address as saved, and never stored.
 - A URL saved already (once cleaned) is a 409
   `{ "ok": false, "error": "that link is saved already", "id": 12, "link": {…} }`
   with the saved link's id and the link itself (its `people` say whose it
@@ -2046,7 +2067,7 @@ A **link**:
 
 ### Link labels
 
-Settings → Downloads → **Link labels**: rules `site → label`, so a saved
+Settings → Tools → **Link labels**: rules `site → label`, so a saved
 link with no title gets a readable name ("Patreon" in place of
 `www.patreon.com/somebody`). `GET /api/config` has `"link_labels": {
 "<site>": "<label>", … }`; `POST /api/config` with `{ "link_labels": {…}
@@ -2129,7 +2150,7 @@ false } }` sets it (`profile` and `private` may be left out: none, and
 profile that is gone since keeps the setting; opening a link then says so.
 A setting a hand edit broke reads as `null`.
 
-In the dashboard (Settings → Downloads → More link settings → **Open links
+In the dashboard (Settings → Tools → Link settings → **Open links
 in**), a left click on a link's title opens it there when a default is
 set; a middle click or Ctrl/Cmd-click still opens a tab here. Each link
 row's ⋯ menu has **Open** (a tab here) and, under **Open in**, each
@@ -2202,7 +2223,9 @@ repairs a source left without its account by an older version.
   its address on the site (the link itself for a link).
 - `platform`: what its posts are indexed under: `instagram`, or from the
   link's host (`twitter` for x.com and twitter.com, `tiktok`, `youtube`,
-  `reddit`, `bluesky`, `pixiv`; another host, the first part of its name).
+  `reddit`, `bluesky`, `pixiv`, `telegraph` for telegra.ph, `mastodon` for
+  gallery-dl's own mastodon instances; another host, the first part of its
+  name: `tumblr`, `twitch`, `bilibili`, …).
 - `folder`: absolute, inside a media root (it need not exist before the
   first sync; the sync creates it).
 - `account`: the indexed account the source belongs to (an alias is
@@ -2296,7 +2319,7 @@ repairs a source left without its account by an older version.
     `login_required` (the site wants a logged-in session),
     `private` (a private profile the session in use does not follow; when
     the sync used no session or cookies, `message` says so and points to
-    Settings → Sync instead: "Private profile and no login in use: …"),
+    Settings → Tools instead: "Private profile and no login in use: …"),
     `not_found` (no such profile: renamed or deleted),
     `rate_limited` (HTTP 429, "Please wait a few minutes"), or `generic`.
     An HTTP 403 counts as `login_required`: it is how Instagram turns away
@@ -2313,7 +2336,7 @@ repairs a source left without its account by an older version.
     [Downloaders](#downloaders)), and `health.state` is `error`: the site
     was never asked. The dashboard links `missing` and `setup` to
     Settings → Downloaders and
-    `login_required` to Settings → Sync, where logins and cookies are set
+    `login_required` to Settings → Tools, where logins and cookies are set
   - `message`: one line for people; `line`: the tool's last line of output
     behind it, or `null`. When the latest-version check is on (see
     [Downloaders](#downloaders)) and the tool is older than PyPI's latest
@@ -2494,8 +2517,22 @@ entries). The defaults:
 |---|---|
 | `instagram.com` | `instaloader` |
 | `x.com`, `twitter.com`, `reddit.com`, `bsky.app`, `pixiv.net` | `gallery-dl` |
+| `tumblr.com`, `pinterest.com`, `deviantart.com`, `artstation.com`, `imgur.com`, `flickr.com`, `vsco.co`, `weibo.com`, `weibo.cn`, `telegra.ph`, `snapchat.com`, `mastodon.social`, `mastodon.art`, `pawoo.net`, `baraag.net`, and a few more gallery-dl sites (`sources.ROUTES`) | `gallery-dl` |
 | `youtube.com` | `yt-dlp` |
 | `tiktok.com` | `yt-dlp` (or `gallery-dl`) |
+| `twitch.tv`, `kick.com`, `bilibili.com`, `vimeo.com`, `dailymotion.com`, `douyin.com` | `yt-dlp` |
+
+- Another mastodon instance: add its host with `gallery-dl`. A profile
+  link there (`/@name`) is given to gallery-dl as `mastodon:<link>`, which
+  gallery-dl reads on any instance; its posts are indexed under the host's
+  first part (gallery-dl's own instances above: `mastodon`).
+- Twitch and Kick: a channel's own link fetches its clips (Twitch: all of
+  them, `/clips?filter=clips&range=all`), not its live stream. Twitch,
+  Kick, Bilibili, Vimeo and Dailymotion videos longer than
+  `youtube_max_seconds` are neither downloaded nor indexed, as YouTube's.
+- bilibili.com goes to yt-dlp for a space's videos; routed to gallery-dl,
+  a space's articles and dynamics (`space.bilibili.com/<id>/dynamic`).
+- Douyin: yt-dlp reads single videos only, not a profile's list.
 
 - A host is a lowercase domain name (`www.` is dropped); a tool one of
   `instaloader`, `gallery-dl`, `yt-dlp`, and `instaloader` only for
@@ -2513,7 +2550,8 @@ entries). The defaults:
   `/search?q=`, …): the query is dropped, so such a link is refused.
 - Normalized to `https://<host><path>`: lowercase host without `www.`,
   `m.` or `mobile.`, no query string or fragment, no repeated or trailing
-  slash. That is the stored target, the same however the link was pasted;
+  slash; a tumblr blog's own host (`name.tumblr.com`) becomes
+  `https://tumblr.com/name`. That is the stored target, the same however the link was pasted;
   the sync checks it again (still normalized, host still in the table) and
   gives it to the tool after `--`.
 
@@ -3168,8 +3206,7 @@ running is never queued again).
   client too). It is
   scheduled again once a sync of it works (Sync clicked), or when its
   schedule or its session changes (for a source without a session of its
-  own, also the tool's session in `POST /api/config`: Settings → Sync or
-  Downloaders, which also starts again the count of one not stopped yet)
+  own, also the tool's session in `POST /api/config`: Settings → Tools, which also starts again the count of one not stopped yet)
   or a rename is accepted (`last_result.resumed` is set until a sync of it
   ends `done` or `failed`, and the count starts again). Only a state read by these tables stops it: a `last_result`
   stored before them (an `error` only) keeps the back-off. `rate_limited` is not stopped: the back-off

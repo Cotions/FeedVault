@@ -325,11 +325,11 @@ MESSAGES = {
     "rate_limited": "Instagram is limiting requests: wait a while before saving again",
     "not_found": "Post not found: removed, or only visible to a logged-in session",
     "private": "Private post: the session in use does not follow its account",
-    "login_required": "Instagram wants a logged-in session for this post; see Settings → Sync",
+    "login_required": "Instagram wants a logged-in session for this post; see Settings → Tools",
     "generic": "instaloader failed",
 }
 # A private post when the save used no login (mode "none", #124).
-NO_SESSION = "Private post and no login in use: set one that follows its account in Settings → Sync"
+NO_SESSION = "Private post and no login in use: set one that follows its account in Settings → Tools"
 
 
 def _outcome(params, code, lines, index, note=None):

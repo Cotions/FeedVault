@@ -282,7 +282,7 @@ single public tweets and TikTok usually do not.
 
 FeedVault's own syncs read your gallery-dl and yt-dlp config files too. If
 something there changes where or how files are saved, turn on "Ignore my
-<tool> config" in that tool's card in Settings → Sync. A sync whose new
+<tool> config" in that tool's line in Settings → Tools. A sync whose new
 files FeedVault cannot read (metadata turned off, another layout) says so
 in its message, and points at that option.
 
@@ -401,7 +401,7 @@ it says what came of it ("4 saved, 2 already there"). It reads the links as
 your browser shows them, so pages drawn by JavaScript work, and nothing is
 fetched. As the link-in-bio import in a person's page, it only adds: a link
 saved already keeps its title and person, and nothing is removed. It is
-under the same switch (**Settings → Downloads → Link-in-bio import**).
+under the same switch (**Settings → Tools → Link-in-bio import**).
 Links are bookmarks: nothing is downloaded from them.
 
 **Add this page to Links** (in the bubble, and as **Add this page to
@@ -415,7 +415,7 @@ The **Jobs** page shows what FeedVault is running for you: the queue, a live
 log, and the last 100 jobs. Quitting FeedVault stops running jobs; a job
 left running by a crash is stopped on the next start.
 
-**Settings → Downloads → Downloaders** shows, for instaloader, gallery-dl, yt-dlp and
+**Settings → Tools → Downloaders** shows, for instaloader, gallery-dl, yt-dlp and
 ffmpeg, whether each is installed, where, which version, and how (pipx, a
 virtualenv, or the system), with the command to install a missing one
 (for instaloader, `pipx install 'instaloader[browser_cookie3]'`: the extra
@@ -434,9 +434,15 @@ because its tool is missing, needs a login, or is out of date links there.
 
 A person (or an account) can have **sources**: a profile link and the folder
 its posts go to. Paste the link (Instagram, X, TikTok, YouTube, Reddit,
-Bluesky, pixiv) and FeedVault picks the tool from **Settings → Downloads → Link
-routing**: instaloader for Instagram, gallery-dl for X, Reddit, Bluesky and
-pixiv, yt-dlp for YouTube and TikTok. **Sync** runs that tool as a job and
+Bluesky, pixiv, Tumblr, Pinterest, DeviantArt, ArtStation, Imgur, Flickr,
+VSCO, Weibo, Mastodon, Telegraph, Snapchat, Twitch, Kick, Bilibili, Douyin,
+Vimeo, Dailymotion and more) and FeedVault picks the tool from **Settings →
+Tools → Link routing**: instaloader for Instagram, gallery-dl for X,
+Reddit, Bluesky, pixiv and the image sites, yt-dlp for YouTube, TikTok and
+the video sites. From Twitch and Kick a channel's clips are kept; from the
+sites of long videos (YouTube, Twitch, Kick, Bilibili, Vimeo, Dailymotion)
+only videos up to the short-video limit (3 minutes by default). Threads
+is not supported: neither tool reads it. **Sync** runs that tool as a job and
 indexes the folder, so new posts show up in the Feed without a terminal.
 gallery-dl and yt-dlp keep their download archives in FeedVault's data
 directory: a sync stops at what they already have, a first sync skips what
@@ -459,7 +465,7 @@ posts; an X profile's timeline, Media, Posts or Replies tab; and so on),
 images only or videos only, nothing older than a date, for gallery-dl and
 yt-dlp a first sync that fetches only the last N posts, the login, the
 metadata files, a script and the schedule. Stories, highlights and tagged
-posts need an Instagram login (**Settings → Sync**). Each preset shows a
+posts need an Instagram login (**Settings → Tools**). Each preset shows a
 summary such as "posts, reels · since 2024-01-01" and how many profiles
 follow it.
 
@@ -512,7 +518,7 @@ handles, and each source's tool, folder and last output. **Add profile**,
 under the list, takes a profile link or an Instagram name; **More ways to
 add** holds the rest: an account FeedVault has already indexed, the "Also
 them?" suggestions and the link-in-bio import. **Feed** is the page's one
-button: Review, Re-review, Storage, Stats and Trash for that person are in
+button: Review, Re-review, Overview and Trash for that person are in
 the ⋯ menu at the top, with Rename, Mute, Don't sync and Delete person.
 
 A person's page has an **About** box: a gender (Female, Male, Transgender,
@@ -552,8 +558,8 @@ notifications** (off by default) pops entries up on the desktop: in the
 browser while a tab is open (it asks permission when you turn it on), else
 with `notify-send` when it is installed.
 
-By default syncs run without a login (public profiles only). **Settings → Sync →
-Instagram sync** can make instaloader use your browser's Instagram cookies
+By default syncs run without a login (public profiles only). **Settings → Tools →
+instaloader** can make instaloader use your browser's Instagram cookies
 (`--load-cookies`) or a session it saved after `instaloader --login` in a
 terminal. FeedVault only passes the browser or user name on (and the path of
 the browser profile you picked, below); it never reads or stores cookies,
@@ -561,11 +567,11 @@ passwords or session files (the one exception is removing the cookies
 yt-dlp copies into info JSONs, below).
 
 gallery-dl and yt-dlp can use a browser's cookies the same way
-(`--cookies-from-browser`, **Settings → Sync**, cards "X, Reddit, Bluesky,
-pixiv sync (gallery-dl)" and "YouTube and TikTok sync (yt-dlp)").
+(`--cookies-from-browser`, **Settings → Tools**, the gallery-dl and yt-dlp
+lines).
 yt-dlp copies the cookies it used into each video's `.info.json`; FeedVault
-rewrites the files of each sync without them, and **Settings → Sync → YouTube
-and TikTok sync** can do the same for info JSONs written before.
+rewrites the files of each sync without them, and **Settings → Tools →
+yt-dlp** can do the same for info JSONs written before.
 
 With several browser profiles (one per account, say), **Browser profile**
 next to the browser picks whose cookies a sync uses; a preset can pick
@@ -608,17 +614,23 @@ heading per site with its count.
 
 Three tabs sit over the list: **All links**, **Unsorted** (the links of no
 one yet, each with an Assign… to give it to a person) and **Downloads**.
+The count beside the page title is every link; each tab's badge counts its
+own. When a link's address names someone you know (one of their handles,
+an old handle, an alias or their name, as in `linktr.ee/juniper.makes`),
+its button is that person: one click gives it to them. Assign… opens the
+picker over the page, that person first ("Matches @juniper.makes"). In All
+links, a link of no one says **Unsorted** and has the same button.
 
 A **download** is a link to something you want another app to download: a
 set, a video, a file. It is a category of its own, apart from a creator's
 socials and other links, and FeedVault never downloads from it: it only
 keeps your note of what is **to download** and what is **downloaded**.
-Tick **Download** when you add a link (it is ticked already in the
+Tick **Download later** when you add a link (it is ticked already in the
 Downloads tab, and Import many… has the same box), or choose **Move to
 Downloads** in a link's ⋯ menu. The Downloads tab lists them all, whoever's
-they are: **To download** (the default; its count is on the tab),
-**Downloaded** or **All**, and **Anyone**, **With creator** or **No
-creator**. The check on a row marks it downloaded: it leaves To download,
+they are, **To download** by default (its count is on the tab); Filters
+holds **Status** (To download, Downloaded or All) and **Creator** (Anyone,
+With a creator or No creator). The check on a row marks it downloaded: it leaves To download,
 with an Undo, and shows dimmed under Downloaded, where the same check takes
 it back. A download of no one still shows in Unsorted until you assign it,
 which keeps it a download; All links never lists one. On a creator's page
@@ -627,8 +639,8 @@ with the same two states and a **Copy URLs** for what is left to download,
 to paste into the other app.
 
 A link can open in another browser than the one showing FeedVault, in one of
-its profiles, or in a private window: set it in **Settings → Downloads →
-More link settings → Open links in** (Firefox, Google Chrome, Chromium,
+its profiles, or in a private window: set it in **Settings → Tools →
+Link settings → Open links in** (Firefox, Google Chrome, Chromium,
 Brave or Microsoft Edge, installed on this machine or as a Flatpak; the
 profiles are the browser's own: Firefox's names, the others' `Default`,
 `Profile 1`). A click on a link's title then starts that browser on it;
@@ -753,9 +765,9 @@ with parameters each kind checks; the API never takes a command, and tools run
 without a shell. Your [scripts](#scripts) are the exception you write
 yourself: whoever reaches the port can run them, so never expose it. The server itself contacts the network for two things only,
 each only if you turn it on: PyPI's JSON page of instaloader, gallery-dl and yt-dlp, at most once a day,
-to say when an update is out (**Settings → Downloads → Downloaders → Check PyPI for new versions**); and a
+to say when an update is out (**Settings → Tools → Downloaders → Check PyPI for new versions**); and a
 person's link-in-bio page (linktr.ee and a few like it), one page each time you click Import on their page
-(**Settings → Downloads → Link-in-bio import**), read for the accounts it lists and for the links it shows,
+(**Settings → Tools → Link-in-bio import**), read for the accounts it lists and for the links it shows,
 which are saved to that person's Links as text (the page itself is never stored, and no saved link is ever fetched). The dashboard
 loads nothing from other sites: its fonts are bundled with it. The rules each request is under:
 [docs/API.md → Security rules](docs/API.md#security-rules). API reference:
