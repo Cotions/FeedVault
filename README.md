@@ -751,6 +751,8 @@ loads nothing from other sites: its fonts are bundled with it. The rules each re
 [docs/API.md → Security rules](docs/API.md#security-rules). API reference:
 [docs/API.md](docs/API.md).
 
+AI agents (Claude Code and other MCP clients) can search the library and sort links through a small local MCP server: see [mcp/README.md](mcp/README.md).
+
 ## Development and tests
 
 The commands below use npm (bun alone is enough to run the app, not for
