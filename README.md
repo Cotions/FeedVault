@@ -321,9 +321,11 @@ browser userscript** in Settings › About, or open
 with the port of the instance it comes from (in its `API_BASE` and its update
 URLs): installed from the demo on 3389, or with `FEEDVAULT_PORT` set, it
 talks to that instance. It runs on Instagram,
-X (x.com, twitter.com) and TikTok (www.tiktok.com), and on the link-in-bio
-sites below. Saved posts get a green
-"saved" badge in grids.
+X (x.com, twitter.com), TikTok (www.tiktok.com), Reddit, Bluesky, Pixiv,
+Tumblr, Pinterest, DeviantArt, Imgur, Twitch, Bilibili, YouTube (Shorts) and
+one more video site, and on the link-in-bio sites below. Saved posts get a
+green "saved" badge in grids (not on Imgur or Twitch, where a link does not
+carry the id FeedVault indexes the post under).
 
 Everything else is in one small round **FV** bubble, on every page the script
 runs on (bottom right; on X left of X's own corner buttons). It stays faded
@@ -359,7 +361,8 @@ has the keyboard focus). It turns while the save runs and gets a red ring
 when it fails (why, in its tooltip), until the tile turns "saved". Each tile
 saves its own post, several at once, and a post's tile and the bubble's Save
 post show the same save. Only tiles whose link names everything a save needs
-get one: on TikTok, a link without the `@name`, and photo posts, do not.
+get one: on TikTok, a link without the `@name`, and photo posts, do not;
+on Imgur and Twitch, no tile does.
 
 - Instagram: instaloader, into its owner's folder: the one of its source,
   else the one holding its posts, else `<first media root>/instagram/<name>`
@@ -376,6 +379,13 @@ get one: on TikTok, a link without the `@name`, and photo posts, do not.
   the post's own link is accepted: a short link (t.co, vm.tiktok.com) is
   refused, open it and save from the post's page. The tool's settings apply
   (browser cookies, ignoring your config).
+- Reddit, Bluesky, Pixiv, Tumblr, Pinterest, DeviantArt and Imgur: gallery-dl;
+  Twitch clips, Bilibili videos and YouTube Shorts: yt-dlp. The same as X and
+  TikTok: one post from its own link (a short link such as pin.it, b23.tv or
+  youtu.be is refused), into its owner's folder (`<first media
+  root>/reddit/<name>`, …). Only clips are saved from Twitch, and only Shorts
+  from YouTube. Add profile on those sites adds the profile with the tool
+  the link routing names (Settings → Link routing); a host not in it says so.
 
 A profile's source that runs a script, or one whose sync logs in (browser
 cookies, an instaloader session), is only synced from the dashboard: Sync now

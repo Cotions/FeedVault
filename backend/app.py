@@ -497,21 +497,22 @@ def saved():
 @app.post("/api/save")
 def save_post():
     """The userscript's Save button: one Instagram post by shortcode only
-    (save.py), or one X or TikTok post by its link only, parsed strictly
-    (save_tools.py). A post FeedVault already has is answered without
-    running anything."""
+    (save.py), or one post of another site save_tools.PLATFORMS lists by its
+    link only, parsed strictly (save_tools.py). A post FeedVault already has
+    is answered without running anything (where the link says its id)."""
     body = request.get_json(silent=True)
     if isinstance(body, dict) and set(body) == {"url"}:
         try:
             params = save_tools.parse_link(body["url"])
         except save_tools.BadLink as e:
             return jsonify({"ok": False, "error": f"{e}; {save_tools.LINK_HELP}"}), 400
-        post = save.have_id(db.connect(), save_tools.post_id(params))
+        pid = save_tools.post_id(params)
+        post = save.have_id(db.connect(), pid) if pid else None
         submit = lambda: save_tools.submit(params)      # noqa: E731
     elif not isinstance(body, dict) or set(body) != {"platform", "shortcode"} or body["platform"] != "instagram" \
             or not save.valid_shortcode(body["shortcode"]):
         return jsonify({"ok": False, "error": 'send { "platform": "instagram", "shortcode": "<5 to 40 of '
-                        'A-Z a-z 0-9 _ ->" } or { "url": "<an X or TikTok post\'s link>" }, and nothing else'}), 400
+                        'A-Z a-z 0-9 _ ->" } or { "url": "<a post\'s link>" }, and nothing else'}), 400
     else:
         code = body["shortcode"]
         post = save.have(db.connect(), code)

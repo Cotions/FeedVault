@@ -69,7 +69,9 @@ the flags FeedVault passes, newest post first:
 
 A link to one post (gallery-dl ``https://x.com/i/web/status/<id>``, yt-dlp
 ``https://www.tiktok.com/@<name>/video/<id>``, as Save passes them) gets
-that post from whichever account has it, alone; one no account has fails as
+that post from whichever account has it, alone (a post of another site:
+an account put under the link Save passes, its "category" any other
+gallery-dl category, its posts' metadata the keys most extractors use); one no account has fails as
 the tools do for a removed post ("NotFoundError: Requested Tweet could not
 be found", "Video not available, status code 10204"). A tweet with
 "retweet_of": <id> saves that tweet's files (a retweet's link gives the
@@ -148,6 +150,13 @@ def _gallery_dl_files(account, post):
                 "content": post.get("text", ""), "author": user, "user": user, "favorite_count": 3,
                 "reply_count": 1, "view_count": 40, "hashtags": [], "type": "video" if post.get("video") else "photo",
                 "filename": f"{post['id']}{num:x}", "extension": ext}))
+    elif account["category"] != "tiktok":       # any other site: the keys most extractors use
+        for num in range(1, post.get("files", 1) + 1):
+            ext = "mp4" if post.get("video") else "jpg"
+            out.append((f"{account['category']}_{post['id']}_{num}.{ext}", {
+                "category": account["category"], "subcategory": "post", "id": post["id"], "num": num,
+                "date": date, "title": post.get("text", ""), "author": user, "filename": f"{post['id']}_{num}",
+                "extension": ext}))
     else:                                       # tiktok
         n = post.get("files", 0)
         items = [(0, "", "mp4")] if not n else [(i, f"{post['id'][-6:]}{i:02d}", "jpg") for i in range(1, n + 1)]
@@ -185,6 +194,8 @@ def _gallery_dl_name(fmt, name, d):
 def _gallery_dl_key(d):
     if d["category"] == "twitter":
         return f"twitter{d['tweet_id']}_{d['retweet_id']}_{d['num']}"
+    if d["category"] != "tiktok":
+        return f"{d['category']}{d['id']}_{d['num']}"
     return f"tiktok{d['id']}_{d['num']}_{d['file_id']}"
 
 

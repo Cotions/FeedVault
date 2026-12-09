@@ -292,6 +292,115 @@ test("Instagram as before", () => {
                    { tool: "instaloader", target: "carol.cooks" });
 });
 
+// The sites after Instagram, X and TikTok: [page, its post id, the link sent]
+// (null: no Save there), then pages that are no post.
+const MORE_POSTS = [
+  ["https://www.reddit.com/r/pics/comments/1abc2d/a_title/", "reddit:1abc2d", "https://www.reddit.com/comments/1abc2d"],
+  ["https://old.reddit.com/comments/1abc2d/", "reddit:1abc2d", "https://www.reddit.com/comments/1abc2d"],
+  ["https://bsky.app/profile/someone.bsky.social/post/3kq2ab4cdefgh", "bluesky:3kq2ab4cdefgh",
+   "https://bsky.app/profile/someone.bsky.social/post/3kq2ab4cdefgh"],
+  ["https://www.pixiv.net/en/artworks/123456789", "pixiv:123456789", "https://www.pixiv.net/artworks/123456789"],
+  ["https://www.tumblr.com/some-blog/712345678901234567/a-slug", "tumblr:712345678901234567",
+   "https://www.tumblr.com/some-blog/712345678901234567"],
+  ["https://www.pinterest.co.uk/pin/title--1234567890123/", "pinterest:1234567890123",
+   "https://www.pinterest.com/pin/1234567890123/"],
+  ["https://www.deviantart.com/someone/art/A-Title-987654321", "deviantart:987654321",
+   "https://www.deviantart.com/someone/art/987654321"],
+  ["https://imgur.com/AbC1234", "imgur:AbC1234", "https://imgur.com/AbC1234"],
+  ["https://imgur.com/a/AbC12", "imgur:AbC12", "https://imgur.com/a/AbC12"],
+  ["https://www.twitch.tv/somechannel/clip/FunnyClip-Ab_1", "twitchclips:FunnyClip-Ab_1",
+   "https://clips.twitch.tv/FunnyClip-Ab_1"],
+  ["https://clips.twitch.tv/FunnyClip-Ab_1", "twitchclips:FunnyClip-Ab_1", "https://clips.twitch.tv/FunnyClip-Ab_1"],
+  ["https://www.bilibili.com/video/BV1xx411c7mD/", "bilibili:BV1xx411c7mD", "https://www.bilibili.com/video/BV1xx411c7mD"],
+  ["https://www.youtube.com/shorts/aBcD_e-F123", "youtube:aBcD_e-F123", "https://www.youtube.com/shorts/aBcD_e-F123"],
+  ["https://www.redgifs.com/watch/happyexcitedcat", "redgifs:happyexcitedcat",
+   "https://www.redgifs.com/watch/happyexcitedcat"],
+];
+const NOT_POSTS = [
+  "https://www.reddit.com/r/pics/", "https://www.reddit.com/r/pics/comments/$(id)/", "https://bsky.app/profile/someone.bsky.social",
+  "https://www.pixiv.net/users/12345", "https://www.tumblr.com/tagged/712345678901234567", "https://www.tumblr.com/some-blog",
+  "https://www.pinterest.com/someone/", "https://www.deviantart.com/someone", "https://imgur.com/privacy",
+  "https://imgur.com/upload", "https://www.twitch.tv/somechannel", "https://clips.twitch.tv/embed",
+  "https://www.bilibili.com/video/av170001", "https://www.youtube.com/watch?v=aBcD_e-F123", "https://www.youtube.com/@someone",
+  "https://www.redgifs.com/users/someone", "https://space.bilibili.com/12345",
+];
+
+test("the other sites: a post page's Save sends a link FeedVault accepts, built from the path", () => {
+  for (const [href, id, url] of MORE_POSTS) {
+    const page = load(href);
+    assert.ok(page.run("SITE"), href);
+    assert.deepEqual(JSON.parse(page.run("JSON.stringify(savePost() && [savePost().id, savePost().body])")),
+                     [id, { url }], href);
+  }
+  for (const href of NOT_POSTS) assert.equal(load(href).run("savePost()"), null, href);
+  for (const href of ["https://reddit.com.evil.example/r/pics/comments/1abc2d/", "https://evil.example/www.youtube.com/shorts/aBcD_e-F123",
+                      "https://some-blog.tumblr.com/post/712345678901234567", "https://api.redgifs.com/watch/happyexcitedcat"]) {
+    assert.equal(load(href).run("SITE"), null, href);
+  }
+});
+
+test("the other sites: profiles Add profile is offered on, and their links", () => {
+  for (const [href, name, target] of [
+    ["https://www.reddit.com/user/Some_One/submitted/", "some_one", "https://www.reddit.com/user/some_one"],
+    ["https://bsky.app/profile/someone.bsky.social", "someone.bsky.social", "https://bsky.app/profile/someone.bsky.social"],
+    ["https://www.pixiv.net/users/12345", "12345", "https://www.pixiv.net/users/12345"],
+    ["https://www.tumblr.com/some-blog", "some-blog", "https://www.tumblr.com/some-blog"],
+    ["https://www.pinterest.com/someone/", "someone", "https://www.pinterest.com/someone/"],
+    ["https://www.deviantart.com/someone/gallery", "someone", "https://www.deviantart.com/someone"],
+    ["https://imgur.com/user/someone/posts", "someone", "https://imgur.com/user/someone"],
+    ["https://www.twitch.tv/somechannel/clips", "somechannel", "https://www.twitch.tv/somechannel"],
+    ["https://space.bilibili.com/12345", "12345", "https://space.bilibili.com/12345"],
+    ["https://www.youtube.com/@someone/shorts", "someone", "https://www.youtube.com/@someone"],
+    ["https://www.redgifs.com/users/someone", "someone", "https://www.redgifs.com/users/someone"],
+  ]) {
+    const page = load(href);
+    assert.equal(page.run("profileName()"), name, href);
+    assert.deepEqual(JSON.parse(page.run(`JSON.stringify(SITE.addBody(${JSON.stringify(name)}))`)), { target }, href);
+    assert.deepEqual(JSON.parse(page.run(`JSON.stringify(SITE.resolveQuery(${JSON.stringify(name)}))`)), { url: target }, href);
+  }
+  for (const href of ["https://www.tumblr.com/dashboard", "https://www.twitch.tv/directory", "https://www.pinterest.com/ideas/",
+                      "https://www.deviantart.com/notifications", "https://clips.twitch.tv/FunnyClip",
+                      "https://www.bilibili.com/video/BV1xx411c7mD", "https://www.youtube.com/shorts/aBcD_e-F123"]) {
+    assert.equal(load(href).run("profileName()"), null, href);
+  }
+});
+
+test("the other sites: post links on their pages carry the id FeedVault indexes", () => {
+  for (const [host, href, id] of [
+    ["https://www.reddit.com/", "/r/pics/comments/1abc2d/a_title/", "reddit:1abc2d"],
+    ["https://bsky.app/", "/profile/someone.bsky.social/post/3kq2ab4cdefgh", "bluesky:3kq2ab4cdefgh"],
+    ["https://www.pixiv.net/", "/artworks/123456789", "pixiv:123456789"],
+    ["https://www.tumblr.com/", "https://www.tumblr.com/some-blog/712345678901234567", "tumblr:712345678901234567"],
+    ["https://www.pinterest.com/", "/pin/1234567890123/", "pinterest:1234567890123"],
+    ["https://www.deviantart.com/", "https://www.deviantart.com/someone/art/A-Title-987654321", "deviantart:987654321"],
+    ["https://www.bilibili.com/", "//www.bilibili.com/video/BV1xx411c7mD/", "bilibili:BV1xx411c7mD"],
+    ["https://www.youtube.com/", "/shorts/aBcD_e-F123", "youtube:aBcD_e-F123"],
+    ["https://www.redgifs.com/", "/watch/happyexcitedcat", "redgifs:happyexcitedcat"],
+  ]) {
+    const page = load(host);
+    assert.equal(page.run(`postOf(${JSON.stringify(href)})`), id, href);
+    assert.equal(page.run(`tilePost(${JSON.stringify(href)})?.id ?? null`), id, href);
+  }
+  // Imgur and Twitch links get nothing: their pages' ids are not all the ones FeedVault indexes.
+  for (const href of ["https://imgur.com/", "https://www.twitch.tv/"]) assert.equal(load(href).run("SITE.tiles"), null);
+});
+
+test("a Twitch clip is never asked about: Save, then View goes to the post FeedVault saved", async () => {
+  const page = load("https://clips.twitch.tv/FunnyClip");
+  await settle();
+  assert.equal(calls(page, "POST", "/api/saved").length, 0);
+  open(page);
+  click(page, "Save post");
+  const save = call(page, "POST", "/api/save");
+  assert.deepEqual(JSON.parse(save.data), { url: "https://clips.twitch.tv/FunnyClip" });
+  await answer(save, 200, { ok: true, have: false, existing: false,
+                            job: { id: 7, state: "done", result: { post: "twitchclips:1234567890" } } });
+  const view = itemOf(page, "View in FeedVault");
+  assert.ok(view, JSON.stringify(labels(page)));
+  assert.equal(view.getAttribute("href"), "http://localhost:3380/p/twitchclips/1234567890");
+  assert.equal(calls(page, "POST", "/api/saved").length, 0);
+});
+
 test("a profile page asks FeedVault about the profile, nothing else", () => {
   const page = load("https://x.com/someone");
   assert.deepEqual(page.calls.map((c) => [c.method, c.url]),
@@ -302,7 +411,7 @@ test("a profile page asks FeedVault about the profile, nothing else", () => {
 test("never a script route, nor the old panel and its combined Add & sync", () => {
   assert.doesNotMatch(SOURCE, /\/api\/scripts|script-sync|\/api\/jobs"/);
   assert.doesNotMatch(SOURCE, /fv-panel|fv-grip|Add & sync|addAndSync/);
-  assert.match(SOURCE, /^\/\/ @version\s+0\.7\.2$/m);
+  assert.match(SOURCE, /^\/\/ @version\s+0\.8\.0$/m);
 });
 
 // ---------------------------------------------------------------------------
