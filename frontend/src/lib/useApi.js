@@ -18,5 +18,8 @@ export function useApi(fn, key) {
   }, [fn, key, tick]);
 
   const reload = useCallback(() => setTick(t => t + 1), []);
-  return { ...state, loading: !state.done, reload };
+  // Change the data on screen at once (an answer the page already has),
+  // ahead of a reload: ``fn(data)`` returns the new data.
+  const mutate = useCallback(fn => setState(s => (s.data ? { ...s, data: fn(s.data) } : s)), []);
+  return { ...state, loading: !state.done, reload, mutate };
 }

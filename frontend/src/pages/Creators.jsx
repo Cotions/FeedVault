@@ -1056,7 +1056,7 @@ export default function Creators() {
                   {listed.map(src => (
                     // Linked to a person: it leaves this list for their card, which the cards' reload shows.
                     <SourceRow key={src.id} source={src} job={sources.jobOf(src)} onSync={sources.sync} onRemove={setRemoving}
-                               onSaved={sources.reload} onLinked={onNoSync} flash={flashKey === `source:${src.id}`} />
+                               onSaved={sources.saved} onLinked={onNoSync} flash={flashKey === `source:${src.id}`} />
                   ))}
                 </ul>
               )}
@@ -1087,7 +1087,7 @@ export default function Creators() {
         )}
 
         <RemoveSourceDialog source={removing} onRemove={sources.remove} onClose={() => setRemoving(null)} />
-        {editing && <SourcePresetDialog source={editing} onClose={() => setEditing(null)} onSaved={sources.reload} />}
+        {editing && <SourcePresetDialog source={editing} onClose={() => setEditing(null)} onSaved={sources.saved} />}
 
         <ConfirmDialog
           open={!!addAll}

@@ -464,6 +464,13 @@ async function api(request, method, url, data) {
   return r.json();
 }
 
+// A Move earlier/later arrow ready for the next Enter. While a move is
+// saved the page ignores the arrows (aria-disabled, never disabled, so
+// focus stays): the answer can reach the test before the page has taken
+// it, and an Enter then did nothing, leaving waitForResponse to wait
+// out the test's 30 s (#172).
+const usable = arrow => expect(arrow).not.toHaveAttribute("aria-disabled", "true");
+
 test.describe("focus stays off <body>", () => {
   test("the Feed's Collection… dialog: a picked collection keeps it, and Esc closes", async ({ page, request }) => {
     const name = `E2E focus pick ${Date.now()}`;
@@ -513,7 +520,8 @@ test.describe("focus stays off <body>", () => {
       const later = moved.getByRole("button", { name: "Move later" });
       await later.focus();
       for (const at of [1, 2]) {
-        const saved = page.waitForResponse(r => r.url().endsWith(`/api/collections/${collection.id}/order`));
+        await usable(later);
+        const saved = page.waitForResponse(r => r.url().endsWith(`/api/collections/${collection.id}/order`), { timeout: 10_000 });
         await page.keyboard.press("Enter");
         await saved;
         await expect(tiles.nth(at).locator(".collection-tile-media"), `moved to ${at}`).toHaveAttribute("href", href);
@@ -542,7 +550,8 @@ test.describe("focus stays off <body>", () => {
       const later = page.getByRole("button", { name: `Move ${c.name} later`, exact: true });
       await later.focus();
       for (const step of [1, 2]) {
-        const saved = page.waitForResponse(r => r.url().endsWith("/api/collections/reorder"));
+        await usable(later);
+        const saved = page.waitForResponse(r => r.url().endsWith("/api/collections/reorder"), { timeout: 10_000 });
         await page.keyboard.press("Enter");
         await saved;
         await expect.poll(async () => (await order()).indexOf(c.id), `move ${step}`).toBe(from + step);
