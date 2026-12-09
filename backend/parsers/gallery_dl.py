@@ -24,10 +24,12 @@ Field names differ per extractor, so each site is one entry in ``SITES``.
 Categories without an entry still become posts from the generic keys when an id
 and a date are there; otherwise their files stay unclaimed (Unmatched).
 """
+import html
 import json
 import os
 import re
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 
 from . import DirResult, Media, ParsedPost, Profile, ext_of, IMAGE_EXT, VIDEO_EXT
 
@@ -63,7 +65,10 @@ def _tags(d, spec):
         tags = tags.split()
     if not isinstance(tags, list):
         return []
-    tags = [t.get("name") or t.get("tag") or t.get("title") if isinstance(t, dict) else t for t in tags]
+    tags = [t.get("name") or t.get("tag") or t.get("tag_name") or t.get("title") if isinstance(t, dict) else t
+            for t in tags]
+    # Some sites write a tag with its "#" (pinterest's hashtags).
+    tags = [t.lstrip("#") if isinstance(t, str) else t for t in tags]
     return [t for t in tags if isinstance(t, str) and t]
 
 
@@ -88,7 +93,9 @@ def _str(v):
 
 
 def _ts(v):
-    """gallery-dl writes dates as "YYYY-MM-DD HH:MM:SS" in UTC."""
+    """gallery-dl writes dates as "YYYY-MM-DD HH:MM:SS" in UTC; a site's
+    own date may be an ISO time or, as pinterest's created_at, an RFC 2822
+    one ("Tue, 04 Jun 2024 12:00:00 +0000")."""
     if isinstance(v, bool):
         return None
     if isinstance(v, (int, float)):
@@ -100,7 +107,10 @@ def _ts(v):
     try:
         d = datetime.fromisoformat(v)
     except ValueError:
-        return None
+        try:
+            d = parsedate_to_datetime(v)
+        except (TypeError, ValueError, IndexError):
+            return None
     if d.tzinfo is None:
         d = d.replace(tzinfo=timezone.utc)
     return int(d.timestamp())
@@ -148,11 +158,127 @@ def _tiktok_hashtags(d):
     return [t for t in tags if isinstance(t, str) and t]
 
 
+_BREAK_RE = re.compile(r"<br\s*/?>|</(?:div|li)>", re.IGNORECASE)
+_PARAGRAPH_RE = re.compile(r"</(?:p|h[1-6]|blockquote)>", re.IGNORECASE)
+_TAG_RE = re.compile(r"<[^>]*>")
+
+
+def _plain(v):
+    """Text from a site's HTML (a toot, a tumblr caption, a weibo): a
+    break as a new line, a paragraph's end as a blank line, no tags,
+    entities decoded."""
+    if not isinstance(v, str) or not v:
+        return None
+    if "<" in v:
+        v = _TAG_RE.sub("", _BREAK_RE.sub("\n", _PARAGRAPH_RE.sub("\n\n", v)))
+    v = html.unescape(v)
+    return re.sub(r"\n{3,}", "\n\n", v).strip() or None
+
+
+def _html(spec):
+    """The text along ``spec`` (keys to try in order), as plain text."""
+    return lambda d: _plain(_first(d, _paths(spec)))
+
+
+def _joined(title, body):
+    """A title and a body, each along keys to try in order: both, one
+    blank line apart, unless one says it all (the body starting with the
+    title, as some sites cut it from there)."""
+    def text(d):
+        parts = [_plain(_first(d, _paths(spec))) for spec in (title, body)]
+        parts = [p for p in parts if p]
+        if len(parts) == 2 and parts[1].startswith(parts[0].rstrip(".…").rstrip()):
+            parts = parts[1:]
+        return "\n\n".join(parts)
+    return text
+
+
+def _https(spec):
+    """A post's own link along ``spec`` (the site's page for it), only an https:// one."""
+    def url(post, d):
+        v = _first(d, _paths(spec))
+        return v if isinstance(v, str) and v.startswith("https://") else None
+    return url
+
+
+def _deviantart_url(post, d):
+    return _https("url")(post, d) or (f"https://www.deviantart.com/{post.author_handle}" if post.author_handle else None)
+
+
+def _artstation_url(post, d):
+    return _https("permalink")(post, d) or (f"https://www.artstation.com/artwork/{d['hash_id']}"
+                                            if _str(d.get("hash_id")) else None)
+
+
+def _imgur_text(d):
+    album = d.get("album") if isinstance(d.get("album"), dict) else None
+    return _joined("title", "description")(album or d)
+
+
+def _imgur_url(post, d):
+    album = _str(_dig(d, ("album", "id")))
+    return f"https://imgur.com/a/{album}" if album else f"https://imgur.com/{post.post_id}"
+
+
+def _flickr_url(post, d):
+    who = _first(d, [("owner", "path_alias"), ("owner", "nsid")])
+    return f"https://www.flickr.com/photos/{who}/{post.post_id}" if who else POST_URLS["flickr"](post.post_id, None)
+
+
+def _vsco_url(post, d):
+    kind = "video" if d.get("video") is True else "media"
+    return f"https://vsco.co/{post.author_handle}/{kind}/{post.post_id}" if post.author_handle else None
+
+
+def _mastodon_fixup(post, d):
+    """An account's acct is "name" on its own instance and "name@instance"
+    elsewhere: always the latter, the one name it has everywhere."""
+    instance = _str(d.get("instance"))
+    if post.author_handle and "@" not in post.author_handle and instance:
+        post.author_handle = f"{post.author_handle}@{instance}"
+    post.author_id = post.author_handle.lower() if post.author_handle else None
+
+
+def _weibo_url(post, d):
+    status = d.get("status") if isinstance(d.get("status"), dict) else d
+    bid = _str(status.get("mblogid")) or _str(status.get("bid"))
+    if bid and post.author_id:
+        return f"https://weibo.com/{post.author_id}/{bid}"
+    return f"https://m.weibo.cn/detail/{post.post_id}"
+
+
+def _bilibili_text(d):
+    content = d.get("content")
+    body = "".join(c for c in content if isinstance(c, str)) if isinstance(content, list) else content
+    return _joined("title", "body")({"title": d.get("title"), "body": body})
+
+
+def _kemono_url(post, d):
+    service, user, pid = _str(d.get("service")), _str(d.get("user")), _str(d.get("id"))
+    root = {"kemono": "https://kemono.cr", "coomer": "https://coomer.st"}.get(d.get("category"))
+    return f"{root}/{service}/user/{user}/post/{pid}" if root and service and user and pid else None
+
+
+# snapchat's title when a story has none of its own.
+_SNAPCHAT_TITLES = {"Snapchat Story", "Snapchat Spotlight"}
+
+
+def _snapchat_text(d):
+    title = _str(d.get("title"))
+    return "" if title in _SNAPCHAT_TITLES else title or ""
+
+
+def _snapchat_url(post, d):
+    if "spotlight" in (d.get("subcategory") or ""):
+        return f"https://www.snapchat.com/spotlight/{post.post_id}"
+    return f"https://www.snapchat.com/@{post.author_handle}" if post.author_handle else None
+
+
 # One entry per gallery-dl category. Values are a key, a tuple of keys into
 # nested dicts, or a list of those to try in order.
 #   post_id      the key all files of one post share
 #   author_*     where the author's id, handle and display name are
-#   text, date   caption and posting time
+#   text, date   caption and posting time (text: keys, or a function of the JSON)
 #   likes/comments/views   counters, when the site reports them
 #   hashtags     a key holding a list of tags, or a function of the JSON;
 #                tags found in the text are always added
@@ -160,6 +286,8 @@ def _tiktok_hashtags(d):
 #   posters      file "type" values that are a video's thumbnail
 #   sides        file "type" values the post owns but are not media (music,
 #                subtitles): claimed, never shown, trashed with the post
+#   skip         file "type" values that are no post (a profile's avatar):
+#                claimed, never indexed
 #   kinds        subcategory -> post kind, e.g. stories
 #   fixup        function (post, json) for what a table cannot say
 #   profile      where the author's own dict is (bio and links, for link
@@ -190,7 +318,150 @@ SITES = {
         "sides": {"audio", "subtitle"},
         "profile": "author",
     },
+    # The key sets below follow each extractor's source (gallery-dl 1.32).
+    "tumblr": {
+        # The blog's name is the account: its uuid is not always written.
+        "post_id": "id",
+        "author_handle": "blog_name", "author_name": ("blog", "title"),
+        "text": _html(["caption", "body", "summary"]), "date": ["date", "timestamp"],
+        "hashtags": "tags",
+    },
+    "pinterest": {
+        # A board's pins are the pinner's: the profile's own account.
+        "post_id": "id",
+        "author_id": ("pinner", "id"), "author_handle": ("pinner", "username"),
+        "author_name": ("pinner", "full_name"),
+        "text": _joined(["title", "grid_title"], ["description", "closeup_unified_description"]),
+        "date": ["date", "created_at"],
+        "comments": "comment_count",
+        "hashtags": "hashtags",
+    },
+    "deviantart": {
+        "post_id": "index",
+        "author_id": ("author", "userid"), "author_handle": ("author", "username"),
+        "text": _joined("title", "description"), "date": "date",
+        "likes": ("stats", "favourites"), "comments": ("stats", "comments"),
+        "hashtags": "tags",
+        "url": _deviantart_url,
+    },
+    "artstation": {
+        "post_id": "id",
+        "author_id": ("user", "id"), "author_handle": ("user", "username"),
+        "author_name": ("user", "full_name"),
+        "text": _joined("title", "description"), "date": "date",
+        "likes": "likes_count", "comments": "comments_count", "views": "views_count",
+        "hashtags": "tags",
+        "url": _artstation_url,
+    },
+    "imgur": {
+        # An album's images are one post; an image on its own, its own.
+        "post_id": [("album", "id"), "id"],
+        "author_id": [("album", "account_id"), ("album", "account", "id"), "account_id", ("account", "id")],
+        "author_handle": [("album", "account", "username"), ("account", "username")],
+        "text": _imgur_text, "date": [("album", "date"), "date"],
+        "likes": [("album", "upvote_count"), "upvote_count"],
+        "comments": [("album", "comment_count"), "comment_count"],
+        "views": [("album", "view_count"), "view_count"],
+        "hashtags": [("album", "tags"), "tags"],
+        "url": _imgur_url,
+    },
+    "flickr": {
+        "post_id": "id",
+        "author_id": ("owner", "nsid"), "author_handle": [("owner", "path_alias"), ("owner", "username")],
+        "author_name": [("owner", "realname"), ("owner", "username")],
+        "text": _joined("title", "description"), "date": "date",
+        "views": "views",
+        "hashtags": "tags",
+        "url": _flickr_url,
+    },
+    "vsco": {
+        # Only the profile's name is always there: it is the account.
+        "post_id": "id",
+        "author_handle": "user",
+        "text": "description", "date": "date",
+        "hashtags": "tags",
+        "url": _vsco_url,
+    },
+    "mastodon": {
+        # Any instance (category_of): a status, its account and the instance.
+        "post_id": "id",
+        "author_handle": ("account", "acct"), "author_name": ("account", "display_name"),
+        "text": _html("content"), "date": ["date", "created_at"],
+        "likes": "favourites_count", "comments": "replies_count",
+        "hashtags": "tags",
+        "url": _https(["url", "uri"]),
+        "fixup": _mastodon_fixup,
+    },
+    "weibo": {
+        # A file's JSON holds its status under "status"; a post-level one is the status.
+        "post_id": [("status", "id"), "id"],
+        "author_id": [("status", "user", "id"), ("user", "id")],
+        "author_handle": [("status", "user", "screen_name"), ("user", "screen_name")],
+        "author_name": [("status", "user", "screen_name"), ("user", "screen_name")],
+        "text": _html([("status", "text_raw"), ("status", "text"), "text_raw", "text"]),
+        "date": [("status", "date"), "date"],
+        "likes": [("status", "attitudes_count"), "attitudes_count"],
+        "comments": [("status", "comments_count"), "comments_count"],
+        "url": _weibo_url,
+        "profile": [("status", "user"), "user"],
+    },
+    "bilibili": {
+        # gallery-dl reads bilibili's articles and dynamics (opus); videos are yt-dlp's.
+        "post_id": "id",
+        "author_id": "user_id", "author_handle": "username", "author_name": "username",
+        "text": _bilibili_text, "date": "date",
+        "hashtags": "tags",
+        "url": lambda post, d: f"https://www.bilibili.com/opus/{post.post_id}",
+    },
+    "telegraph": {
+        # An article: its slug is its id; the author is a name, when it has one.
+        "post_id": "slug",
+        "author_handle": "author", "author_name": "author",
+        "text": _joined("title", "description"), "date": "date",
+    },
+    "kemono": {
+        # The creator's id ("user"), as the generic keys read it before.
+        "post_id": "id",
+        "author_id": "user", "author_handle": "username", "author_name": "username",
+        "text": _joined("title", "content"), "date": "date",
+        "hashtags": "tags",
+        "url": _kemono_url,
+    },
+    "erome": {
+        "post_id": "album_id",
+        "author_handle": "user",
+        "text": "title", "date": "date",
+        "hashtags": "tags",
+        "url": lambda post, d: f"https://www.erome.com/a/{post.post_id}",
+    },
+    "redgifs": {
+        # Each gif its own post, a gallery's too, as the generic keys had them
+        # (the gallery's id would change the ids of posts already indexed).
+        # A gallery's later gifs have no "date": createDate is the same time.
+        "post_id": "id",
+        "author_handle": "userName",
+        "text": "description", "date": ["date", "createDate"],
+        "likes": "likes", "views": "views",
+        "hashtags": "tags",
+        "url": lambda post, d: f"https://www.redgifs.com/watch/{post.post_id}",
+    },
+    "snapchat": {
+        "post_id": "id",
+        "author_handle": "user",
+        "text": _snapchat_text, "date": "date",
+        "url": _snapchat_url,
+        "skip": {"avatar"},
+    },
 }
+SITES["coomer"] = SITES["kemono"]
+
+# gallery-dl's own mastodon instances (its category for them) and their
+# hosts: their posts are the "mastodon" platform. Another instance, reached
+# with a "mastodon:" link (sync.py), has its host as category: its platform
+# is the host's first part, as sources.platform_of names one not in its table.
+MASTODON = {"mastodon.social": "mastodon.social", "mastodon.art": "mastodon.art", "pawoo": "pawoo.net",
+            "baraag": "baraag.net", "aethy": "aethy.com"}
+MASTODON_HOSTS = set(MASTODON.values())
 
 # Any other category: the keys most extractors use.
 GENERIC = {
@@ -227,6 +498,11 @@ POST_URLS = {
     "danbooru": lambda pid, handle: f"https://danbooru.donmai.us/posts/{pid}",
     "gelbooru": lambda pid, handle: f"https://gelbooru.com/index.php?page=post&s=view&id={pid}",
     "redgifs": lambda pid, handle: f"https://www.redgifs.com/watch/{pid}",
+    "imgur": lambda pid, handle: f"https://imgur.com/{pid}",
+    "vsco": lambda pid, handle: f"https://vsco.co/{handle}/media/{pid}" if handle else None,
+    "weibo": lambda pid, handle: f"https://m.weibo.cn/detail/{pid}",
+    "bilibili": lambda pid, handle: f"https://www.bilibili.com/opus/{pid}",
+    "erome": lambda pid, handle: f"https://www.erome.com/a/{pid}",
 }
 
 # Bio text and links in an author dict, by the keys extractors use.
@@ -242,6 +518,24 @@ def _paths(spec):
 
 def _site(category):
     return SITES.get(category, GENERIC)
+
+
+def _mastodon_like(d):
+    return (isinstance(d.get("instance"), str) and isinstance(d.get("account"), dict)
+            and isinstance(d["account"].get("acct"), str))
+
+
+def category_of(d):
+    """(platform, SITES key) of a gallery-dl JSON: its category, but a
+    mastodon instance's status is "mastodon" (one of gallery-dl's own
+    instances) or its host's first part (another one), read as mastodon."""
+    category = d["category"]
+    if category in SITES or not _mastodon_like(d):
+        return category, category
+    host = d["instance"].lower()
+    if category in MASTODON or host in MASTODON_HOSTS:
+        return "mastodon", "mastodon"
+    return host.split(".")[0], "mastodon"
 
 
 def _group_key(d, site):
@@ -279,8 +573,9 @@ def _num(d):
     return n if n is not None else -1          # post-level JSONs sort first
 
 
-def _post_from(category, entries, dirpath):
-    """One post from the (json name, data, file name) entries of one group."""
+def _post_from(platform, category, entries, dirpath):
+    """One post of ``platform`` from the (json name, data, file name)
+    entries of one group, read as ``category`` (its SITES key)."""
     site = _site(category)
     entries.sort(key=lambda e: (_num(e[1]), e[0]))
     files = [e for e in entries if "filename" in e[1]]
@@ -337,7 +632,8 @@ def _post_from(category, entries, dirpath):
             media.append(Media(len(expected), "image", path))
 
     pid = _group_key(d, site)
-    text = _first(d, _paths(site.get("text")))
+    spec = site.get("text")
+    text = spec(d) if callable(spec) else _first(d, _paths(spec))
     text = text if isinstance(text, str) else ""
     tags = _tags(d, site.get("hashtags")) + _HASHTAG_RE.findall(text)
 
@@ -346,7 +642,7 @@ def _post_from(category, entries, dirpath):
         kind = "text" if not expected else "carousel" if len(expected) > 1 else expected[0]
 
     post = ParsedPost(
-        platform=category,
+        platform=platform,
         post_id=pid,
         url=None,
         kind=kind,
@@ -375,6 +671,8 @@ def _post_from(category, entries, dirpath):
         post.url = d["post_url"]               # instagram's, for one
     elif category in POST_URLS:
         post.url = POST_URLS[category](post.post_id, post.author_handle)
+    if post.url is not None and not post.url.startswith("https://"):
+        post.url = None
     post.side_files = [os.path.join(dirpath, e[0]) for e in entries if e is not head] + side_files
     return post
 
@@ -399,7 +697,7 @@ def _profile(site, post, d):
 def parse_dir(root, dirpath, names):
     result = DirResult()
     names_set = set(names)
-    groups = {}                                # (category, post id) -> [(json, data, file)]
+    groups = {}                                # (platform, category, post id) -> [(json, data, file)]
 
     for n in sorted(names):
         if not n.endswith(".json"):
@@ -417,20 +715,24 @@ def parse_dir(root, dirpath, names):
             continue
         if not _is_ours(d):
             continue
-        category = d["category"]
+        platform, category = category_of(d)
         site = _site(category)
         pid = _group_key(d, site)
         fname = _file_for(n, d, names_set)
+        if d.get("type") in site.get("skip", ()):
+            # Not a post (snapchat's avatar): its own, claimed with its file.
+            result.claimed |= {n, fname} - {None}
+            continue
         if pid is None or (category not in SITES and _ts(_first(d, _paths(site["date"]))) is None):
             # gallery-dl's own, but nothing to make a post of: an info.json, or
             # an unknown site without an id and a date. Its file stays unclaimed.
             result.claimed.add(n)
             continue
-        groups.setdefault((category, pid), []).append((n, d, fname))
+        groups.setdefault((platform, category, pid), []).append((n, d, fname))
 
     profiles = {}
-    for (category, _), entries in sorted(groups.items()):
-        post = _post_from(category, entries, dirpath)
+    for (platform, category, _), entries in sorted(groups.items()):
+        post = _post_from(platform, category, entries, dirpath)
         result.posts.append(post)
         # The newest post's view of its author, one per account.
         profile = _profile(_site(category), post, entries[0][1])
@@ -469,6 +771,9 @@ _BARE_IDS = {
     "tumblr": r"\d{8,20}",
     "flickr": r"\d{9,12}",
     "imgur": r"[A-Za-z0-9]{5,7}",
+    "pinterest": r"\d{6,20}",
+    "vsco": r"[0-9a-f]{24}",
+    "bilibili": r"\d{15,20}",                 # an article's (opus) id
     "patreon": r"\d{6,12}",
     "fanbox": r"\d{4,12}",
     "danbooru": r"\d{1,9}",

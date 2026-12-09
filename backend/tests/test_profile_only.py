@@ -114,14 +114,14 @@ def test_the_platform_list_is_checked(env, client):
     assert get(client, "/api/config")["profile_only_platforms"] == []
     for bad in ["twitter", [3], ["Not a platform!"], [f"p{i}" for i in range(sources.PLATFORMS_MAX + 1)]]:
         assert post(client, "/api/config", {"profile_only_platforms": bad})["ok"] is False, bad
-    r = post(client, "/api/config", {"profile_only_platforms": ["Spotify", "twitch", "spotify"]})
-    assert r["config"]["profile_only_platforms"] == ["spotify", "twitch"]
-    assert config.load()["profile_only_platforms"] == ["spotify", "twitch"]
+    r = post(client, "/api/config", {"profile_only_platforms": ["Spotify", "letterboxd", "spotify"]})
+    assert r["config"]["profile_only_platforms"] == ["letterboxd", "spotify"]
+    assert config.load()["profile_only_platforms"] == ["letterboxd", "spotify"]
     # Edited by hand: what is malformed is left out.
     cfg = config.load()
-    cfg["profile_only_platforms"] = ["twitch", 3, "Bad One"]
+    cfg["profile_only_platforms"] = ["letterboxd", 3, "Bad One"]
     config.save(cfg)
-    assert sources.profile_only_platforms() == ["twitch"]
+    assert sources.profile_only_platforms() == ["letterboxd"]
 
 
 # ---------------------------------------------------------------------------
@@ -151,7 +151,7 @@ def test_no_route_queues_the_sync_of_a_profile_only_source(env, client):
     x = add(client, "https://x.com/someone", options={"download": "off"})["source"]
     tt = add(client, "https://www.tiktok.com/@someone", options={"download": "off"})["source"]
     insta = add(client, "someone", tool="instaloader", options={"download": "off"})["source"]
-    none = add(client, "https://twitch.tv/someone", tool="none")["source"]
+    none = add(client, "https://letterboxd.com/someone", tool="none")["source"]
     for kind, s in (("instaloader-sync", insta), ("gallery-dl-sync", x), ("yt-dlp-sync", tt),
                     ("gallery-dl-sync", none)):
         r = post(client, "/api/jobs", {"kind": kind, "params": {"source": str(s["id"])}}, 400)
@@ -183,21 +183,21 @@ def test_a_profile_of_a_site_with_no_downloader(env, client, submitted, schedule
     assert r["ok"] is False and "routing table" in r["error"]
     assert r["profile"] == {"tool": "none", "platform": "spotify",
                             "target": "https://open.spotify.com/artist/4Z8W4fKeB5YxbusRsdQVPb"}
-    r = get(client, "/api/sources/resolve?tool=none&url=https://www.twitch.tv/someone/")
+    r = get(client, "/api/sources/resolve?tool=none&url=https://letterboxd.com/someone/")
     assert (r["ok"], r["tool"], r["platform"], r["target"], r["folder"], r["profile_only"]) == (
-        True, "none", "twitch", "https://twitch.tv/someone", None, True)
-    add(client, "https://www.twitch.tv/someone", 400)
-    s = add(client, "https://www.twitch.tv/someone/", tool="none", person=pid)["source"]
+        True, "none", "letterboxd", "https://letterboxd.com/someone", None, True)
+    add(client, "https://letterboxd.com/someone", 400)
+    s = add(client, "https://letterboxd.com/someone/", tool="none", person=pid)["source"]
     assert (s["tool"], s["platform"], s["target"], s["url"], s["folder"]) == (
-        "none", "twitch", "https://twitch.tv/someone", "https://twitch.tv/someone", "")
+        "none", "letterboxd", "https://letterboxd.com/someone", "https://letterboxd.com/someone", "")
     assert (s["profile_only"], s["needs_tool"], s["person"]) == (True, False, {"id": pid, "name": "Alice"})
     # A normal row in sources: listed, by person, in the user data.
     assert [x["id"] for x in get(client, "/api/sources")["sources"]] == [s["id"]]
     assert sources.of_person(db.connect(), pid) == [s["id"]]
     assert [tuple(r) for r in db.connect().execute("SELECT tool, folder FROM sources")] == [("none", "")]
     # The same profile again, whatever the tool or spelling: refused.
-    assert "already" in add(client, "twitch.tv/SomeOne", 400, tool="none")["error"]
-    assert get(client, "/api/sources/resolve?tool=none&url=twitch.tv/someone")["source"] == s["id"]
+    assert "already" in add(client, "letterboxd.com/SomeOne", 400, tool="none")["error"]
+    assert get(client, "/api/sources/resolve?tool=none&url=letterboxd.com/someone")["source"] == s["id"]
     # Never synced, never a folder.
     assert post(client, f"/api/sources/{s['id']}/sync", status=409)["profile_only"] is True
     assert post(client, "/api/sources/sync-all")["profile_only"] == 1
@@ -208,12 +208,12 @@ def test_a_profile_of_a_site_with_no_downloader(env, client, submitted, schedule
     assert r["needs_tool"] is True and "pick a tool and a folder" in r["error"]
     got = post(client, f"/api/sources/{s['id']}", {"options": {"download": "platform"}})["source"]
     assert (got["profile_only"], got["needs_tool"]) == (True, True)
-    post(client, "/api/config", {"profile_only_platforms": ["twitch"]})
+    post(client, "/api/config", {"profile_only_platforms": ["letterboxd"]})
     assert get(client, f"/api/sources/{s['id']}")["needs_tool"] is False
     # Bad ones.
-    for body in [{"target": "https://twitch.tv/someone", "tool": "none", "folder": str(env["media"] / "t")},
-                 {"target": "https://twitch.tv/", "tool": "none"}, {"target": "javascript:alert(1)", "tool": "none"},
-                 {"target": "https://twitch.tv/other", "tool": "none", "options": {"download": "on"}}]:
+    for body in [{"target": "https://letterboxd.com/someone", "tool": "none", "folder": str(env["media"] / "t")},
+                 {"target": "https://letterboxd.com/", "tool": "none"}, {"target": "javascript:alert(1)", "tool": "none"},
+                 {"target": "https://letterboxd.com/other", "tool": "none", "options": {"download": "on"}}]:
         assert add(client, body.pop("target"), 400, **body)["ok"] is False
     # Adopting accounts after a scan never gives it one from everyone's posts.
     write_post(env["media"] / "carol.cooks", "CAROLPOST001", TS, owner("carol.cooks", 777))
@@ -261,18 +261,18 @@ def test_an_instagram_profile_with_no_downloader_becomes_an_instaloader_source(e
 
 
 def test_a_site_still_not_routed_cannot_be_given_a_downloader(env, client):
-    s = add(client, "https://twitch.tv/someone", tool="none")["source"]
+    s = add(client, "https://letterboxd.com/someone", tool="none")["source"]
     r = post(client, f"/api/sources/{s['id']}", {"options": {"download": "on"}, "folder": None}, 400)
     assert "no downloader takes this link" in r["error"]
-    routes = {**get(client, "/api/config")["routes"], "twitch.tv": "yt-dlp"}
+    routes = {**get(client, "/api/config")["routes"], "letterboxd.com": "yt-dlp"}
     post(client, "/api/config", {"routes": routes})
     got = post(client, f"/api/sources/{s['id']}", {"options": {"download": "on"}, "folder": None})["source"]
-    assert (got["tool"], got["folder"]) == ("yt-dlp", str(env["media"] / "twitch" / "someone"))
+    assert (got["tool"], got["folder"]) == ("yt-dlp", str(env["media"] / "letterboxd" / "someone"))
 
 
 def test_a_profile_only_source_is_user_data(env, client):
     pid = post(client, "/api/people", {"name": "Alice"})["person"]["id"]
-    add(client, "https://twitch.tv/someone", tool="none", person=pid)
+    add(client, "https://letterboxd.com/someone", tool="none", person=pid)
     add(client, "https://x.com/someone", person=pid, options={"download": "off"})
     userdata.flush()
     path = os.path.join(config.load()["data_directory"], "userdata", "sources.json")
@@ -286,7 +286,7 @@ def test_a_profile_only_source_is_user_data(env, client):
 # Link-in-bio suggestions
 # ---------------------------------------------------------------------------
 
-LINKS = ["https://open.spotify.com/artist/4Z8W4fKeB5YxbusRsdQVPb", "https://www.twitch.tv/alice_live",
+LINKS = ["https://open.spotify.com/artist/4Z8W4fKeB5YxbusRsdQVPb", "https://letterboxd.com/alice_live",
          "https://x.com/alice_x", "https://www.tiktok.com/@alice.tt"]
 
 
@@ -298,17 +298,17 @@ def test_bio_suggestions_on_profile_only_platforms(env, client):
     assert [(a["platform"], a["tool"], a["profile_only"]) for a in got] == [
         ("twitter", "gallery-dl", False), ("tiktok", "yt-dlp", False)]
     # Listed: their profiles whatever the table says, profile only.
-    got = biofetch.suggest(conn, pid, LINKS, table, env["roots"], ["spotify", "twitch", "twitter"])
+    got = biofetch.suggest(conn, pid, LINKS, table, env["roots"], ["spotify", "letterboxd", "twitter"])
     assert [(a["platform"], a["handle"], a["tool"], a["status"], a["profile_only"]) for a in got] == [
-        ("spotify", "4Z8W4fKeB5YxbusRsdQVPb", "none", "new", True), ("twitch", "alice_live", "none", "new", True),
+        ("spotify", "4Z8W4fKeB5YxbusRsdQVPb", "none", "new", True), ("letterboxd", "alice_live", "none", "new", True),
         ("twitter", "alice_x", "gallery-dl", "new", True), ("tiktok", "alice.tt", "yt-dlp", "new", False)]
     # Added as the dashboard adds them (Add profile): linked to her the next time.
-    post(client, "/api/config", {"profile_only_platforms": ["spotify", "twitch", "twitter"]})
+    post(client, "/api/config", {"profile_only_platforms": ["spotify", "letterboxd", "twitter"]})
     for a in got[:3]:
         body = {"target": a["url"], "person": pid, **({"tool": "none"} if a["tool"] == "none" else {})}
         s = add(client, body.pop("target"), **body)["source"]
         assert s["profile_only"] is True and s["person"]["id"] == pid
-    got = biofetch.suggest(conn, pid, LINKS, table, env["roots"], ["spotify", "twitch", "twitter"])
+    got = biofetch.suggest(conn, pid, LINKS, table, env["roots"], ["spotify", "letterboxd", "twitter"])
     assert [a["status"] for a in got] == ["linked", "linked", "linked", "new"]
     assert tree(env["media"]) == []
 
