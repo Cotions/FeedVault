@@ -575,7 +575,7 @@ test("Post page: Delete post goes back, and the toast's Undo still brings it bac
 // deleted from one post, the first one's Undo would bring back the second,
 // so it says so and leaves it to the Trash page; the second's brings its
 // own item back.
-test("Post page: an item's Undo puts that item back, never one deleted after it", async ({ page, request }) => {
+test("Post page: an item's Undo puts the latest deleted item back", async ({ page, request }) => {
   const S = stressData();
   const { posts } = await (await request.get("/api/posts?kind=carousel&sort=posted&limit=200", { headers: H })).json();
   const p = posts.filter(x => x.media_count >= 3 && x.author?.handle && !(x.platform === S.post.platform && x.author.id === S.author.id)).at(-1);
@@ -591,23 +591,18 @@ test("Post page: an item's Undo puts that item back, never one deleted after it"
       await page.getByRole("alertdialog").getByRole("button", { name: "Delete item" }).click();
       await expect(count).toHaveText(`1/${left}`);
     }
+    // One toast at a time: the second deletion's toast took the first one's place.
     const deleted = page.locator(".toast", { hasText: "Item moved to the trash" });
-    await expect(deleted).toHaveCount(2);
+    await expect(deleted).toHaveCount(1);
 
-    await deleted.first().getByRole("button", { name: "Undo" }).click();
-    const refused = page.locator(".toast", { hasText: `Not undone: something else was deleted from @${p.author.handle}'s post since` });
-    await expect(refused).toHaveClass(/toast-err/);
-    await expect(refused.getByRole("link", { name: "Trash" })).toHaveAttribute("href", "/trash");
-    await expect(count).toHaveText(`1/${n - 2}`);
-
-    await deleted.first().getByRole("button", { name: "Undo" }).click();
+    await deleted.getByRole("button", { name: "Undo" }).click();
     const told = page.locator(".toast", { hasText: `Restored the item to @${p.author.handle}'s post (` });
     await expect(told).toBeVisible();
     await expect(told.getByRole("link")).toHaveCount(0);    // on that post's page already
     await expect(count).toHaveText(`1/${n - 1}`);
     await idle(page);
   } finally {
-    // The first item, from the Trash as the toast said (its latest deletion now).
+    // The first item, from the Trash.
     for (let i = 0; i < 2 && await items() < n; i++) {
       await request.post("/api/trash/restore", { headers: H, data: { posts: [p.id] } });
     }
