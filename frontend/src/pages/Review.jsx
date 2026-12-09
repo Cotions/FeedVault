@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { getPosts, getPost, getAuthors, getPeople, getTags, getCollections, applyTags, deleteItems, setDecision, restorePosts } from "../lib/api";
 import { setTagColors } from "../lib/tagColors";
 import { useApi } from "../lib/useApi";
-import { useToast } from "../lib/toast";
+import { useClearToast, useToast } from "../lib/toast";
 import { useJobs } from "../lib/jobs";
 import { KINDS, albumLabel, excerpt, fmtBytes, fmtFullDate, fmtIso, fmtShortDate, platformLabel, authorFeedPath } from "../lib/fmt";
 import { sameTag, tagsMatch, withTags } from "../lib/tags";
@@ -14,13 +14,13 @@ import CollectionDialog from "../components/CollectionDialog";
 import Icon from "../components/Icon";
 import PlatformIcon from "../components/PlatformIcon";
 import CreatorPicker from "../components/CreatorPicker";
-import { PHONE, restoreFocus, trapTab, useToastClearance } from "../lib/layout";
+import { PHONE, restoreFocus, trapTab } from "../lib/layout";
 import { useSwipe } from "../lib/swipe";
 import { useFiltersOpen } from "../lib/useFiltersOpen";
 import FiltersToggle from "../components/FiltersToggle";
 import PageHeader from "../components/PageHeader";
 import { PAGE, initial, listPlace, nextUndecided, reducer, undoLabel, undoneToast } from "../lib/reviewQueue";
-import { forgetDeletion, noteDeletion, restoredToast } from "../lib/restore";
+import { forgetDeletion, noteDeletion, restoreNotes, restoredToast } from "../lib/restore";
 import Video from "../components/Video";
 
 /* Review: one unreviewed post at a time, decided from the keyboard.
@@ -48,8 +48,10 @@ import Video from "../components/Video";
 
    Undo (Z) goes back one decision at a time, this session only (the Trash
    page has the rest). The line beside the title says what it undoes next,
-   its toast what it did, and the post it brings back is marked ("Restored",
-   "Back, undecided") until it is left. */
+   and the post it brings back is marked ("Restored", "Back, undecided")
+   until it is left. A toast only for what those do not say: a failure, or
+   a note from the restore. Each decision closes the toast showing, so its
+   hint ("Press K to keep it") never goes stale. */
 
 const TOP_UP_BELOW = 10;
 const PRELOAD_AHEAD = 2;
@@ -100,6 +102,7 @@ function Kbd({ children }) {
 
 function ReviewSession({ scope, scopeControls, againTo }) {
   const toast = useToast();
+  const clearToast = useClearToast();
   const { started } = useJobs();
   const [state, dispatch] = useReducer(reducer, initial);
   const { queue, status, pos, left, exhausted } = state;
@@ -238,6 +241,7 @@ function ReviewSession({ scope, scopeControls, againTo }) {
   // A post kept before this session (a re-review's) is not sent again: it
   // stays kept as it was, and its undo has nothing to clear.
   const keep = () => cur && run(async () => {
+    clearToast();
     const already = cur.decision === "keep";
     if (!already) {
       const r = await setDecision([cur.id], "keep");
@@ -252,6 +256,7 @@ function ReviewSession({ scope, scopeControls, againTo }) {
   // Each trash notes its deletion (lib/restore.js): an Undo of a delete
   // elsewhere (a toast's) must not put back one made here since.
   const trashPost = () => cur && run(async () => {
+    clearToast();
     const r = await deleteItems({ posts: [cur.id], from: "review" });
     if (!r?.posts?.includes(cur.id)) { toast(errorText(r, "The post could not be trashed."), "err"); return; }
     started();   // the new counts (jobs poll) follow now
@@ -262,6 +267,7 @@ function ReviewSession({ scope, scopeControls, againTo }) {
   });
 
   const trashItem = () => cur && m && run(async () => {
+    clearToast();
     const r = await deleteItems({ media: [m.id], from: "review" });
     if (!r?.media?.includes(m.id)) { toast(errorText(r, "The item could not be trashed."), "err"); return; }
     if (r.errors?.length) toast(errorText(r, ""), "err");
@@ -283,9 +289,11 @@ function ReviewSession({ scope, scopeControls, againTo }) {
     }
   });
 
-  // Back on the post of the decision undone, marked, with a toast that says
-  // what came back: a bare "Undone." left it unclear whether anything had.
+  // Back on the post of the decision undone, marked ("Restored", "Back,
+  // undecided"), and the line beside the title moves on: a toast too only
+  // when something went wrong or the restore has a note.
   const undoLast = () => undo.length && run(async () => {
+    clearToast();
     const e = undo[undo.length - 1];
     const id = e.post.id;
     const whole = e.type === "trash" || e.postGone;
@@ -330,7 +338,7 @@ function ReviewSession({ scope, scopeControls, againTo }) {
     setUndo(u => u.slice(0, -1));
     setBack({ id, kind: e.type === "keep" ? (e.already ? "back" : "undecided") : whole ? "restored" : "item", n: ++backN.current });
     const t = undoneToast(e, r, { keys: !window.matchMedia(PHONE).matches });
-    toast(t.text, t.kind, t.link);
+    if (t.kind === "err" || restoreNotes(r)) toast(t.text, t.kind, t.link);
   });
 
   const curTags = cur ? tagsOf[cur.id] ?? post?.tags ?? cur.tags ?? [] : [];
@@ -499,9 +507,6 @@ function ReviewSession({ scope, scopeControls, againTo }) {
       root.removeProperty("--review-bar-h");
     };
   }, []);
-  // Toasts (an undo's) above the buttons, the bar's on a phone, the panel's
-  // on a desktop: never over "?" or Undo.
-  useToastClearance(barRef);
 
   /* ── Render ────────────────────────────────────────────── */
 
@@ -607,6 +612,12 @@ function ReviewSession({ scope, scopeControls, againTo }) {
               <span className="carousel-count">{safeItem + 1}/{media.length}</span>
             </>
           )}
+          {/* On the media, not in the bar: one control fewer under Keep. */}
+          {cur && (canFullscreen || videoFullscreen) && (
+            <button type="button" className="review-fullscreen" onClick={e => act(e, toggleFullscreen)} title="Fullscreen (F)" aria-label="Fullscreen">
+              <Icon name="expand" size={15} />
+            </button>
+          )}
           {busy && <span className="review-busy"><Icon name="refresh" size={14} className="spin" /></span>}
           <div hidden aria-hidden="true">
             {preloadVideos.map(url => <Video key={url} src={url} preload="auto" muted />)}
@@ -623,6 +634,50 @@ function ReviewSession({ scope, scopeControls, againTo }) {
               <span className="ok-text">{session.kept} kept</span> · <span className="warn-text">{session.trashed} trashed</span>
               {session.items > 0 && <> · {session.items} item{session.items === 1 ? "" : "s"}</>}
             </span>
+          </div>
+
+          {/* Above the post's details: Keep stays put from one post to the
+              next, and the panel ends where its content does (no gap
+              between the details and the buttons). On a phone, a bar
+              fixed at the bottom: Keep and Trash post, then one row. */}
+          <div className="review-actions" ref={barRef}>
+            <button type="button" className="btn-keep" onClick={e => act(e, keep)} disabled={!cur || busy}>
+              <Icon name="check" size={15} />Keep<Kbd>K</Kbd>
+            </button>
+            <button type="button" className="btn-danger" onClick={e => act(e, trashPost)} disabled={!cur || busy}>
+              <Icon name="trash" size={15} />Trash post<Kbd>D</Kbd>
+            </button>
+            {/* Always there on a desktop, so the row under it never moves
+                between posts; in the small row on a phone, for an album. */}
+            <button
+              type="button"
+              className={`btn-danger-soft review-trash-item${media.length > 1 ? "" : " is-single"}`}
+              onClick={e => act(e, trashItem)}
+              disabled={media.length < 2 || !m || busy}
+              title={cur && media.length < 2 ? "This post has a single item" : undefined}
+            >
+              <Icon name="trash" size={14} />Trash <span className="review-wide">this </span>item<Kbd>X</Kbd>
+            </button>
+            <div className="review-actions-row review-nav">
+              <button type="button" className="btn-secondary review-icon-btn" onClick={e => act(e, () => dispatch({ type: "prev" }))} title="Previous post (↑ or J)" aria-label="Previous post">
+                <Icon name="arrowUp" size={14} />
+              </button>
+              <button type="button" className="btn-secondary" onClick={e => act(e, () => dispatch({ type: "next" }))} disabled={!cur} title="Skip to the next post (↓ or L)">
+                <Icon name="skip" size={14} />Skip<Kbd>↓</Kbd>
+              </button>
+              <button type="button" className="btn-secondary" onClick={e => act(e, undoLast)} disabled={!undo.length || busy} title="Undo the last decision (Z)">
+                <Icon name="undo" size={14} />Undo<Kbd>Z</Kbd>
+              </button>
+              {/* Only for a video: a picture has nothing to mute. */}
+              {m?.kind === "video" && !m.missing && (
+                <button type="button" className="btn-secondary review-icon-btn" onClick={e => act(e, () => setMuted(v => !v))} aria-pressed={muted} title="Mute (M)" aria-label="Mute">
+                  <Icon name={muted ? "volumeOff" : "volume"} size={14} />
+                </button>
+              )}
+              <button type="button" className="btn-secondary review-icon-btn review-help-btn" ref={helpBtnRef} onClick={e => act(e, () => setHelp(true))} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
+                <Icon name="keyboard" size={14} />
+              </button>
+            </div>
           </div>
 
           {cur && (
@@ -685,48 +740,6 @@ function ReviewSession({ scope, scopeControls, againTo }) {
             </div>
           )}
 
-          <div className="review-actions" ref={barRef}>
-            <button type="button" className="btn-keep" onClick={e => act(e, keep)} disabled={!cur || busy}>
-              <Icon name="check" size={15} />Keep<Kbd>K</Kbd>
-            </button>
-            <button type="button" className="btn-danger" onClick={e => act(e, trashPost)} disabled={!cur || busy}>
-              <Icon name="trash" size={15} />Trash post<Kbd>D</Kbd>
-            </button>
-            {/* Always there, so Keep and Trash post never move between posts. */}
-            <button
-              type="button"
-              className={`btn-danger-soft review-trash-item${media.length > 1 ? "" : " is-single"}`}
-              onClick={e => act(e, trashItem)}
-              disabled={media.length < 2 || !m || busy}
-              title={cur && media.length < 2 ? "This post has a single item" : undefined}
-            >
-              <Icon name="trash" size={14} />Trash <span className="review-wide">this </span>item<Kbd>X</Kbd>
-            </button>
-            <div className="review-actions-row review-nav">
-              <button type="button" className="btn-secondary" onClick={e => act(e, () => dispatch({ type: "prev" }))} title="Previous post (↑ or J)" aria-label="Previous post">
-                <Icon name="arrowUp" size={14} /><Kbd>↑</Kbd>
-              </button>
-              <button type="button" className="btn-secondary" onClick={e => act(e, () => dispatch({ type: "next" }))} disabled={!cur} title="Skip to the next post (↓ or L)">
-                <Icon name="skip" size={14} />Skip<Kbd>↓</Kbd>
-              </button>
-              <button type="button" className="btn-secondary" onClick={e => act(e, undoLast)} disabled={!undo.length || busy} title="Undo the last decision (Z)">
-                <Icon name="undo" size={14} />Undo<Kbd>Z</Kbd>
-              </button>
-            </div>
-            <div className="review-actions-row">
-              <button type="button" className="btn-secondary" onClick={e => act(e, () => setMuted(v => !v))} aria-pressed={muted} title="Mute (M)" aria-label="Mute">
-                <Icon name={muted ? "volumeOff" : "volume"} size={14} /><Kbd>M</Kbd>
-              </button>
-              {(canFullscreen || videoFullscreen) && (
-                <button type="button" className="btn-secondary review-fullscreen" onClick={e => act(e, toggleFullscreen)} title="Fullscreen (F)" aria-label="Fullscreen">
-                  <Icon name="expand" size={14} /><Kbd>F</Kbd>
-                </button>
-              )}
-              <button type="button" className="btn-secondary" ref={helpBtnRef} onClick={e => act(e, () => setHelp(true))} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
-                <Icon name="keyboard" size={14} /><Kbd>?</Kbd>
-              </button>
-            </div>
-          </div>
         </aside>
 
         {collecting && cur && post && (
@@ -802,64 +815,89 @@ export default function Review() {
   const controls = (
     <div className={`review-filters${filtersOpen ? " is-open" : ""}`}>
       <FiltersToggle open={filtersOpen} onToggle={() => setFiltersOpen(v => !v)} active={active} controls="review-scope" />
+      {/* One labelled line per filter: the selects alone read as a stack
+          of values ("New and old", "Unreviewed only") with no question. */}
       <div className="review-scope" id="review-scope" role="group" aria-label="Review scope">
-        <select className="sort-select" aria-label="Platform" value={platform} onChange={e => setParam({ platform: e.target.value, author: "" })}>
-          <option value="">All platforms</option>
-          {platforms.map(p => <option key={p} value={p}>{platformLabel(p)}</option>)}
-        </select>
-        <select className="sort-select" aria-label="Kind" value={kind} onChange={e => setParam({ kind: e.target.value })}>
-          <option value="">All kinds</option>
-          {KINDS.map(k => <option key={k} value={k}>{k}</option>)}
-        </select>
-        <CreatorPicker
-          className="review-scope-author"
-          people={peopleData || []}
-          accounts={authors}
-          platform={person ? "" : platform}
-          allLabel="All creators"
-          value={person ? { person } : author ? { platform, id: author } : null}
-          onChange={c => {
-            if (!c) setParam({ author: "", person: "" });
-            else if (c.person) setParam({ person: String(c.person.id), author: "", platform: "" });
-            else setParam({ platform: c.account.platform, author: c.account.id, person: "" });
-          }}
-        />
-        <select
-          className="sort-select review-scope-tag"
-          aria-label="Tag"
-          value={untagged ? "__untagged" : tag}
-          onChange={e => {
-            const v = e.target.value;
-            setParam(v === "__untagged" ? { untagged: "1", tag: "" } : { tag: v, untagged: "" });
-          }}
-        >
-          <option value="">Any tags</option>
-          <option value="__untagged">Untagged only</option>
-          {tag && !(tagsData || []).some(t => t.name === tag) && <option value={tag}>{tag}</option>}
-          {(tagsData || []).map(t => <option key={t.name} value={t.name}>{t.name} ({t.count})</option>)}
-        </select>
-        {(collections.length > 0 || collection) && (
-          <select className="sort-select review-scope-collection" aria-label="Collection" value={collection}
-                  onChange={e => setParam({ collection: e.target.value })}>
-            <option value="">Any collection</option>
-            {collection && !collections.some(c => String(c.id) === collection) && (
-              <option value={collection} disabled>collection {collection}</option>
-            )}
-            {collections.map(c => <option key={c.id} value={String(c.id)}>{c.name} ({c.count})</option>)}
+        <label className="review-field">
+          <span>Platform</span>
+          <select className="sort-select" value={platform} onChange={e => setParam({ platform: e.target.value, author: "" })}>
+            <option value="">All platforms</option>
+            {platforms.map(p => <option key={p} value={p}>{platformLabel(p)}</option>)}
           </select>
+        </label>
+        <label className="review-field">
+          <span>Kind</span>
+          <select className="sort-select" value={kind} onChange={e => setParam({ kind: e.target.value })}>
+            <option value="">All kinds</option>
+            {KINDS.map(k => <option key={k} value={k}>{k}</option>)}
+          </select>
+        </label>
+        <div className="review-field">
+          <span aria-hidden="true">Creator</span>
+          <CreatorPicker
+            className="review-scope-author"
+            people={peopleData || []}
+            accounts={authors}
+            platform={person ? "" : platform}
+            allLabel="All creators"
+            value={person ? { person } : author ? { platform, id: author } : null}
+            onChange={c => {
+              if (!c) setParam({ author: "", person: "" });
+              else if (c.person) setParam({ person: String(c.person.id), author: "", platform: "" });
+              else setParam({ platform: c.account.platform, author: c.account.id, person: "" });
+            }}
+          />
+        </div>
+        <label className="review-field">
+          <span>Tag</span>
+          <select
+            className="sort-select review-scope-tag"
+            value={untagged ? "__untagged" : tag}
+            onChange={e => {
+              const v = e.target.value;
+              setParam(v === "__untagged" ? { untagged: "1", tag: "" } : { tag: v, untagged: "" });
+            }}
+          >
+            <option value="">Any tags</option>
+            <option value="__untagged">Untagged only</option>
+            {tag && !(tagsData || []).some(t => t.name === tag) && <option value={tag}>{tag}</option>}
+            {(tagsData || []).map(t => <option key={t.name} value={t.name}>{t.name} ({t.count})</option>)}
+          </select>
+        </label>
+        {(collections.length > 0 || collection) && (
+          <label className="review-field">
+            <span>Collection</span>
+            <select className="sort-select review-scope-collection" value={collection}
+                    onChange={e => setParam({ collection: e.target.value })}>
+              <option value="">Any collection</option>
+              {collection && !collections.some(c => String(c.id) === collection) && (
+                <option value={collection} disabled>collection {collection}</option>
+              )}
+              {collections.map(c => <option key={c.id} value={String(c.id)}>{c.name} ({c.count})</option>)}
+            </select>
+          </label>
         )}
-        <select className="sort-select" aria-label="New posts" value={newOnly ? "1" : ""} onChange={e => setParam({ new: e.target.value })}>
-          <option value="">New and old</option>
-          <option value="1">New since last visit</option>
-        </select>
-        <select className="sort-select" aria-label="Posts to review" value={again ? "1" : ""} onChange={e => setParam({ again: e.target.value })}>
-          <option value="">Unreviewed only</option>
-          <option value="1">Kept posts too</option>
-        </select>
-        <select className="sort-select" aria-label="Order" value={order} onChange={e => setParam({ order: e.target.value === "asc" ? "asc" : "" })}>
-          <option value="desc">Newest first</option>
-          <option value="asc">Oldest first</option>
-        </select>
+        <label className="review-field">
+          <span>Seen</span>
+          <select className="sort-select" value={newOnly ? "1" : ""} onChange={e => setParam({ new: e.target.value })}>
+            <option value="">New and old</option>
+            <option value="1">New since last visit</option>
+          </select>
+        </label>
+        <label className="review-field">
+          <span>Status</span>
+          <select className="sort-select" value={again ? "1" : ""} onChange={e => setParam({ again: e.target.value })}>
+            <option value="">Unreviewed only</option>
+            <option value="1">Kept posts too</option>
+          </select>
+        </label>
+        <label className="review-field">
+          <span>Order</span>
+          <select className="sort-select" value={order} onChange={e => setParam({ order: e.target.value === "asc" ? "asc" : "" })}>
+            <option value="desc">Newest first</option>
+            <option value="asc">Oldest first</option>
+          </select>
+        </label>
       </div>
     </div>
   );
