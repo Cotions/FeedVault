@@ -326,7 +326,7 @@ const SCROLLED = [
     },
   },
   { name: "Creator", open: page => openUrl(page, creatorUrl(), "article.post-card") },
-  { name: "Storage", open: page => open(page, "Storage") },
+  { name: "Overview", open: page => open(page, "Overview") },
   { name: "Jobs › History", open: page => open(page, "Jobs") },
 ];
 

@@ -2745,8 +2745,6 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
   color: var(--text-dim);
 }
 .storage-note .icon { color: #ffb3b5; }
-.storage-bars .channel-bar-row { grid-template-columns: 80px 1fr 72px; }
-.storage-bars .channel-bar-count { text-align: right; white-space: nowrap; }
 
 .storage-creators-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
 .storage-creators-head .card-title { margin-bottom: 0; flex: 1; }
@@ -2786,18 +2784,21 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
 .storage-split { min-width: 150px; }
 .split-track {
   display: flex;
-  height: 6px;
-  border-radius: 3px;
+  height: 8px;
+  border-radius: 4px;
   overflow: hidden;
   background: var(--bg);
   border: 1px solid var(--border-soft);
 }
 .split-kept  { background: var(--accent-hover); }
 .split-unrev { background: #ffd59a; opacity: 0.75; }
-.split-labels { display: flex; justify-content: space-between; gap: 10px; margin-top: 4px; font-size: var(--fs-xs); }
-.split-kept-label  { color: var(--accent-text); }
-.split-unrev-label { color: #ffd59a; }
-.storage-actions { display: flex; gap: 6px; justify-content: flex-end; }
+/* The legend in the column head names the bar's two colours. */
+.split-legend { display: inline-flex; gap: 12px; white-space: nowrap; }
+.split-key { display: inline-flex; align-items: center; gap: 5px; }
+.split-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+.storage-table td.cell-actions { text-align: right; white-space: nowrap; }
+/* A 24px target, as the icon buttons it replaced. */
+.storage-review { display: inline-block; padding: 4px 2px; }
 
 .big-files {
   display: grid;
@@ -2843,6 +2844,13 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
 .big-file-foot { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 10px; }
 .big-file-author { flex: 1; min-width: 0; font-size: var(--fs-sm); color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .big-file-trash { width: 28px; height: 28px; flex-shrink: 0; }
+/* With a mouse the trash button shows on the tile under it, or with focus:
+   24 identical red buttons were the loudest thing on the page. It keeps its
+   place, so nothing moves. */
+@media (hover: hover) {
+  .big-file .big-file-trash { opacity: 0; transition: opacity 0.15s; }
+  .big-file:hover .big-file-trash, .big-file:focus-within .big-file-trash { opacity: 1; }
+}
 
 /* ── Trash page ─────────────────────────────────────────── */
 .trash-page > .page-head { margin-bottom: 18px; }

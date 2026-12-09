@@ -486,7 +486,7 @@ const SIDEBAR_SIZES = [SIZES[1], { label: "1366x768", width: 1366, height: 768 }
 const SIDEBAR_GROUPS = {
   Browse: ["Feed", "Review", "Creators", "Collections", "Tags", "Links"],
   Library: ["Trash", "Notifications", "Settings"],
-  More: ["Stats", "Storage", "Duplicates", "Unmatched", "Jobs", "Scripts"],
+  More: ["Overview", "Duplicates", "Unmatched", "Jobs", "Scripts"],
 };
 
 test("the sidebar fits without scrolling", async ({ page }, testInfo) => {

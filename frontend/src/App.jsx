@@ -626,14 +626,13 @@ export default function App() {
           <div className={`side-group side-more${moreShown ? " is-open" : ""}`} role="group" aria-labelledby="side-more-btn">
             <button type="button" id="side-more-btn" className="side-more-btn" aria-expanded={moreShown}
                     aria-controls="side-more-list" onClick={() => setMoreOpen(!moreShown)}
-                    title={moreShown ? "Hide the occasional pages" : "Stats, storage, duplicates, jobs, scripts"}>
+                    title={moreShown ? "Hide the occasional pages" : "Overview, duplicates, jobs, scripts"}>
               More
               {!moreShown && jobsActive > 0 && <span className="side-more-dot" aria-label={`${jobsActive} job${jobsActive === 1 ? "" : "s"} active`} />}
               <Icon name="chevDown" size={13} className="side-more-chev" />
             </button>
             <div className="side-more-list" id="side-more-list" hidden={!moreShown}>
-              <NavLink to="/stats" className="side-link"><Icon name="chart" />Stats</NavLink>
-              <NavLink to="/storage" className="side-link"><Icon name="disk" />Storage</NavLink>
+              <NavLink to="/storage" className="side-link"><Icon name="chart" />Overview</NavLink>
               <NavLink to="/duplicates" className="side-link"><Icon name="copy" />Duplicates</NavLink>
               <NavLink to="/unmatched" className="side-link"><Icon name="unmatched" />Unmatched</NavLink>
               <NavLink

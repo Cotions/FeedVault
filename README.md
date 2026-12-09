@@ -502,7 +502,7 @@ handles, and each source's tool, folder and last output. **Add profile**,
 under the list, takes a profile link or an Instagram name; **More ways to
 add** holds the rest: an account FeedVault has already indexed, the "Also
 them?" suggestions and the link-in-bio import. **Feed** is the page's one
-button: Review, Re-review, Storage, Stats and Trash for that person are in
+button: Review, Re-review, Overview and Trash for that person are in
 the ⋯ menu at the top, with Rename, Mute, Don't sync and Delete person.
 
 A person's page has an **About** box: a gender (Female, Male, Transgender,
