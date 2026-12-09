@@ -259,7 +259,7 @@ def test_failures(env, client, fake, fail, error):
     assert (job["state"], job["result"]["error"]) == ("failed", error)
     assert job["result"]["post"] is None
     if error == "login_required":
-        assert "Settings → Sync" in job["message"]
+        assert "Settings → Tools" in job["message"]
 
 
 def test_private_message_follows_the_session_in_use(env, client, fake):
@@ -267,7 +267,7 @@ def test_private_message_follows_the_session_in_use(env, client, fake):
     fake.set(profile(), fail="private")
     job = save_now(client)
     assert (job["result"]["error"], job["message"]) == ("private", save.NO_SESSION)
-    assert "Settings → Sync" in job["message"] and "session in use" not in job["message"]
+    assert "Settings → Tools" in job["message"] and "session in use" not in job["message"]
     set_config(instaloader={"pause": 0, "session": {"mode": "cookies", "browser": "firefox"}})
     job = save_now(client)
     assert (job["result"]["error"], job["message"]) == (

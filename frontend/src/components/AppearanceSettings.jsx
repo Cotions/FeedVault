@@ -207,9 +207,7 @@ export default function AppearanceSettings() {
           )}
 
           <p className="page-lede theme-note">
-            Themes recolour icons, buttons, highlights and glows. The dark background stays the same, and
-            success messages stay green. Duplicate any theme to pin exact colours for each part, including
-            button text. Saved in this browser.
+            Themes recolour icons, buttons and highlights in this browser; duplicate one to pin each part&rsquo;s colour.
           </p>
         </>
       )}

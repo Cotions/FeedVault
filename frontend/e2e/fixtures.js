@@ -1219,12 +1219,12 @@ export async function fakeBioImport(page, { found = null } = {}) {
   return sent;
 }
 
-// Settings: open the fold (a tool's login, "More … settings") whose summary
-// says ``title``, unless it is open already; its body.
+// Settings: open the fold (a tool's line in Tools, "Link settings") whose
+// summary says ``title``, unless it is open already; its body.
 export async function openFold(page, title) {
-  const fold = page.locator(".settings-more", { has: page.locator(":scope > summary", { hasText: title }) }).first();
+  const fold = page.locator(".settings-more, details.dl-row", { has: page.locator(":scope > summary", { hasText: title }) }).first();
   if (!(await fold.evaluate(d => d.open))) await fold.locator(":scope > summary").click();
-  return fold.locator(":scope > .settings-more-body");
+  return fold.locator(":scope > .settings-more-body, :scope > .dl-body");
 }
 
 /* ── Open links in (openlink.py) ────────────────────────────── */

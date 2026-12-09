@@ -65,8 +65,8 @@ export function SourceStatus({ source: s, job, compact = false, hint = !compact,
       {short && <span className="source-message">{short}</span>}
       {!compact && failed && (SETUP_ERRORS.has(r.error) || r.outdated || noSession) && (
         (r.error === "login_required" || noSession) && !r.outdated
-          ? <Link to="/settings#sync" className="text-link source-setup">Settings → Sync</Link>
-          : <Link to="/settings#downloaders" className="text-link source-setup">Settings → Downloaders</Link>
+          ? <Link to={`/settings#login-${s.tool}`} className="text-link source-setup">Settings → Tools</Link>
+          : <Link to="/settings#downloaders" className="text-link source-setup">Settings → Tools</Link>
       )}
       {/* On a compact row a failure's few words take the time's place (it is in the title). */}
       {s.last_sync_at && !(compact && short) && (
@@ -435,7 +435,7 @@ export function SourceOptions({ tool, platform, target, choices, session, form, 
           {login.length > 0 && (
             <div className="msg err source-msg" role="alert">
               {login.map(k => kindLabel(platform, k)).join(", ")} need a logged-in session: set one in{" "}
-              <Link to="/settings#sync" className="text-link">Settings → Sync</Link>.
+              <Link to={`/settings#login-${tool}`} className="text-link">Settings → Tools</Link>.
             </div>
           )}
         </fieldset>
@@ -518,17 +518,17 @@ export function NoFfmpeg() {
   return (
     <span className="dl-warn" role="note">
       ffmpeg not found: yt-dlp writes the metadata files (full) instead until FeedVault finds it, see{" "}
-      <Link to="/settings#downloaders" className="text-link">Settings → Downloaders</Link>.
+      <Link to="/settings#downloaders" className="text-link">Settings → Tools</Link>.
     </span>
   );
 }
 
-/* The login a sync uses: the tool's, from Settings → Sync (null), or the
+/* The login a sync uses: the tool's, from Settings → Tools (null), or the
    preset's or source's own: none, or a browser's cookies, with the
    browser profile they come from. One made elsewhere (a saved instaloader
    session, through the API) stays as it is until another is picked. */
 const SESSION_EFFECT = {
-  "": "the tool\u2019s, set in Settings \u2192 Sync",
+  "": "the tool\u2019s, set in Settings \u2192 Tools",
   none: "public posts only, whatever Settings says",
   cookies: "its own: the tool reads that browser\u2019s cookies itself",
   login: "its own saved instaloader session",
@@ -876,7 +876,7 @@ function ProfileDownloadDialog({ source: s, onClose, onSaved }) {
                 : !given.ok ? (
                   <div className="msg err source-msg" role="alert">
                     {given.error}{" "}
-                    <Link to="/settings#downloads" className="text-link">Open Link routing</Link>
+                    <Link to="/settings#link-routing" className="text-link">Open Link routing</Link>
                   </div>
                 ) : (
                   <label className="source-opt-line">
@@ -1165,7 +1165,7 @@ export function AddSource({ person = null, onAdded, onDirty, profile: asProfile 
       {login.length > 0 && !there && !off && (
         <div className="msg err source-msg" role="alert">
           {login.map(k => kindLabel(resolved.platform, k)).join(", ")} need a logged-in session: set one in{" "}
-          <Link to="/settings#sync" className="text-link">Settings → Sync</Link>, or pick another preset.
+          <Link to={`/settings#login-${resolved.tool}`} className="text-link">Settings → Tools</Link>, or pick another preset.
         </div>
       )}
       {(error || (resolved?.ok === false && !profile)) && (

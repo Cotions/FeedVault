@@ -450,7 +450,7 @@ def test_test_job_private_message_follows_the_session(layout, client):
         f.write(output)
     job = ended(jobs.submit("tool-test", {"tool": "yt-dlp"})["id"])
     assert (job["result"]["error"], job["message"]) == ("private", downloaders.TEST_NO_SESSION)
-    assert "Settings → Sync" in job["message"]
+    assert "Settings → Tools" in job["message"]
     assert client.post("/api/config", json={"yt-dlp": {"session": {"mode": "cookies", "browser": "firefox"}}},
                        headers=H).status_code == 200
     job = ended(jobs.submit("tool-test", {"tool": "yt-dlp"})["id"])

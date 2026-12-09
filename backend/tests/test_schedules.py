@@ -502,11 +502,11 @@ def test_a_new_tool_session_in_settings_resumes_its_sources(env, client, queued)
     # The same session sent again changes nothing.
     post(client, "/api/config", {"instaloader": {"session": {"mode": "none"}}})
     assert all(stopped(sid) for sid in (ig, own, x, tiktok))
-    # Settings → Sync: instaloader's session. The source with its own stays stopped.
+    # Settings → Tools: instaloader's session. The source with its own stays stopped.
     post(client, "/api/config", {"instaloader": {"session": {"mode": "cookies", "browser": "firefox"}}})
     assert (stopped(ig), stopped(own), stopped(x)) == (None, "paused: login required", "paused: login required")
     assert client.get(f"/api/sources/{ig}", headers=H).get_json()["last_result"]["resumed"] is True
-    # Settings → Downloads: gallery-dl's (X) and yt-dlp's (TikTok) sessions, one at a time.
+    # Settings → Tools: gallery-dl's (X) and yt-dlp's (TikTok) sessions, one at a time.
     post(client, "/api/config", {"gallery-dl": {"session": {"mode": "cookies", "browser": "firefox"}}})
     assert (stopped(x), stopped(tiktok)) == (None, "paused: login required")
     post(client, "/api/config", {"yt-dlp": {"session": {"mode": "cookies", "browser": "chrome"}}})

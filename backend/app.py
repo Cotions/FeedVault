@@ -1422,7 +1422,7 @@ def person_accounts(pid):
     return jsonify({"ok": True, **r})
 
 
-BIO_OFF = "link-in-bio import is off: turn it on in Settings → Downloads"
+BIO_OFF = "link-in-bio import is off: turn it on in Settings → Tools"
 
 
 @app.post("/api/people/<int:pid>/bio-import")
@@ -3001,7 +3001,7 @@ def browser_profiles():
 # Opening a link in another browser, profile or private window (openlink.py)
 # ---------------------------------------------------------------------------
 
-NO_DEFAULT_BROWSER = "links open in this browser (Settings → Downloads → Open links in): name a browser"
+NO_DEFAULT_BROWSER = "links open in this browser (Settings → Tools → Open links in): name a browser"
 
 
 @app.get("/api/open/browsers")

@@ -364,22 +364,23 @@ test.describe("jumps land below the header", () => {
   test("a link to a Settings card", async ({ page }) => {
     for (const s of SIZES) {
       await page.setViewportSize({ width: s.width, height: s.height });
-      await openUrl(page, "/settings#downloaders", "#downloaders");
+      // The last card of the Tools tab, in its fold: far enough down to scroll.
+      await openUrl(page, "/settings#link-labels", "#link-labels");
       await settle(page);
       const [card, bars] = await Promise.all([
-        page.locator("#downloaders").evaluate(el => el.getBoundingClientRect().top),
+        page.locator("#link-labels").evaluate(el => el.getBoundingClientRect().top),
         page.evaluate(() => window.__fv.bars()),
       ]);
       expect(await page.evaluate(() => scrollY), `${s.label}: the page scrolled to the card`).toBeGreaterThan(0);
       const header = bars.find(b => b.kind === "header");
-      expect(card, `${s.label}: #downloaders below the header`).toBeGreaterThanOrEqual(header.y + header.h);
+      expect(card, `${s.label}: #link-labels below the header`).toBeGreaterThanOrEqual(header.y + header.h);
     }
   });
 
   test("a Settings tab clicked low on a long tab", async ({ page }) => {
     for (const s of SIZES) {
       await page.setViewportSize({ width: s.width, height: s.height });
-      await openUrl(page, "/settings#downloads", ".settings-tab[aria-current=page]");
+      await openUrl(page, "/settings#tools", ".settings-tab[aria-current=page]");
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       await page.locator('.settings-tab[href$="#about"]').click();
       await settle(page);

@@ -1119,9 +1119,9 @@ TOOL_MESSAGES = {
 # session or cookies to blame, but where to set some.
 NO_SESSION = {
     "instaloader": "Private profile and no login in use: choose one that follows it for this source, "
-                   "or set one in Settings → Sync",
+                   "or set one in Settings → Tools",
     "tools": "Private profile and no cookies in use: choose a browser's cookies with access for this source, "
-             "or set them in Settings → Sync",
+             "or set them in Settings → Tools",
 }
 
 
