@@ -119,3 +119,23 @@ test("elsewhere the header search still opens the Feed", async ({ page }) => {
   await expect(page).toHaveURL("/?q=a");
   await idle(page);
 });
+
+// #263: a Feed search that names a person or an account offers their
+// pages above the posts.
+test("Feed: a search that names a person or an account offers them above the posts", async ({ page, request }) => {
+  const stamp = Date.now();
+  const made = await setUp(request, stamp);
+  try {
+    await page.goto(`/?q=${encodeURIComponent(made.account.handle)}`);
+    const hits = page.getByRole("navigation", { name: "People and accounts matching the search" });
+    await expect(hits.getByRole("link", { name: made.person.name })).toHaveAttribute("href", `/people/${made.person.id}`);
+    const account = hits.getByRole("button", { name: new RegExp(`^${made.account.handle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} `) });
+    await expect(account.first()).toBeVisible();
+    await account.first().click();
+    await expect(page).toHaveURL(new RegExp(`author=${encodeURIComponent(made.account.id)}`));
+    await expect(hits).toHaveCount(0);
+    await idle(page);
+  } finally {
+    await cleanUp(request, made);
+  }
+});

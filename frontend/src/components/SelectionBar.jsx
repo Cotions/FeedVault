@@ -20,7 +20,7 @@ export default function SelectionBar({ selection, loaded, children }) {
   useToastClearance(ref);
   return (
     <div className="select-bar" role="toolbar" aria-label="Selection" ref={ref}>
-      <span className="select-count"><b>{count}</b> selected</span>
+      <span className="select-count" title="Shift-click selects a range · Esc exits"><b>{count}</b> selected</span>
       <button type="button" className="btn-ghost" onClick={selectAll}>
         Select all loaded ({loaded})
       </button>
@@ -28,7 +28,6 @@ export default function SelectionBar({ selection, loaded, children }) {
         Clear
       </button>
       <div className="page-head-spacer" />
-      <span className="select-hint">Shift-click selects a range · Esc exits</span>
       {children}
     </div>
   );

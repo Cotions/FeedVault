@@ -523,8 +523,8 @@ test("deleting posts from the Feed updates the new counts at once", async ({ pag
 
   await page.getByRole("button", { name: "Select", exact: true }).click();
   await page.locator("article.post-card .select-check").first().click();
-  await page.getByRole("button", { name: "Delete…" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Delete 1 post" }).click();
+  await page.getByRole("button", { name: "Trash…" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Trash 1 post" }).click();
   await expect(page.getByRole("alertdialog")).toBeHidden();
   await expect(sidebar).toHaveText("4 new", { timeout: 3_000 });
   await expect(chip).toHaveText("New since last visit (4)", { timeout: 3_000 });
@@ -558,8 +558,8 @@ test("Feed: a delete's Undo puts the post back and says what came back", async (
   await idle(page);
   await page.getByRole("button", { name: "Select", exact: true }).click();
   await card.locator(".select-check").click();
-  await page.getByRole("button", { name: "Delete…" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Delete 1 post" }).click();
+  await page.getByRole("button", { name: "Trash…" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Trash 1 post" }).click();
   await expect(card).toHaveCount(0);
 
   const deleted = page.locator(".toast", { hasText: "1 post moved to the trash" });
@@ -594,6 +594,30 @@ test("Post page: Trash post goes back, and the toast's Undo still brings it back
   await told.getByRole("link", { name: "Open post" }).click();
   await expect(page).toHaveURL(postHref(p));
   await expect(page.locator(".post-byline-handle")).toHaveText(`@${handle}`);
+  await idle(page);
+});
+
+// #263: a post opened from the Feed steps to its neighbours there (the
+// buttons, J and K) and Esc goes back to the list, its card in focus.
+test("Post page: steps through the Feed's posts, and Esc goes back", async ({ page }) => {
+  const feed = "/";
+  await page.goto(feed);
+  const cards = page.locator("article.post-card");
+  await expect(cards.nth(2)).toBeVisible();
+  const ids = await cards.evaluateAll(els => els.map(e => e.dataset.postId));
+  await cards.nth(0).locator("a.post-cover, a.post-textbody").first().click();
+  const head = page.locator(".post-page-head");
+  await expect(head.locator(".post-step-count")).toHaveText(`1 / ${ids.length}`);
+  await expect(head.getByRole("button", { name: "Previous post" })).toBeDisabled();
+  await head.getByRole("button", { name: "Next post" }).click();
+  await expect(head.locator(".post-step-count")).toHaveText(`2 / ${ids.length}`);
+  await page.keyboard.press("j");
+  await expect(head.locator(".post-step-count")).toHaveText(`3 / ${ids.length}`);
+  await page.keyboard.press("k");
+  await expect(head.locator(".post-step-count")).toHaveText(`2 / ${ids.length}`);
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(feed);
+  await expect(page.locator(`article.post-card[data-post-id="${ids[1]}"]`)).toBeVisible();
   await idle(page);
 });
 
