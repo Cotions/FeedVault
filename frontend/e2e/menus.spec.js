@@ -263,8 +263,8 @@ test("Muted and Not synced markers, on the cards and the person page, nothing in
     }
     await page.getByRole("group", { name: "Show people as" }).getByRole("button", { name: "Portraits" }).click();
     await page.goto(`/people/${person.id}`);
-    await expect(page.locator(".person-new .nosync-chip")).toBeVisible();
-    await expect(page.locator(".person-new .state-chip")).toHaveText("Muted");
+    await expect(page.locator(".person-state .nosync-chip")).toBeVisible();
+    await expect(page.locator(".person-state .state-chip")).toHaveText("Muted");
     await idle(page);
   } finally {
     await request.post("/api/new/mute", { headers: H, data: { account: ref, muted: false } });
