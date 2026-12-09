@@ -16,8 +16,9 @@ test("the Feed, Creators, Links and a person's page search themselves; any other
   }
 });
 
-test("the box's words: the Feed's for a page that sends it there, a person's name once known", () => {
-  assert.equal(scopeText(null).label, "Search posts");
+test("the box's words: all posts for a page that sends it to the Feed, a person's name once known", () => {
+  assert.equal(scopeText(null).placeholder, "Search all posts…");
+  assert.equal(scopeText(null).short, "Search posts");
   const person = searchScope("/people/3");
   assert.equal(scopeText(person, null).placeholder, "Search their profiles, links…");
   assert.equal(scopeText(person, "Ada").placeholder, "Search Ada's profiles, links…");

@@ -9,22 +9,31 @@ import { linkLabel } from "./links.js";
    it. Anywhere else the box searches the Feed, as it always did: typing
    there opens the Feed with `?q=`.
 
-   searchScope(pathname): { placeholder, label } for a page that searches
+   searchScope(pathname): { placeholder, short, label } for a page that searches
    itself (the Feed included), null for one that sends a search to the Feed.
    A person's placeholder names them once their page says who they are
    (useSearchName). */
 
 export const FEED_SCOPE = {
   feed: true,
-  placeholder: "Search captions, authors, tag:name…",
+  placeholder: "Search posts, authors, tag:name…",
+  short: "Search posts",
   label: "Search posts",
+};
+
+/* Any other page (Tags, Collections, Stats…): the box says where a search
+   goes, the whole Feed, before typing leaves the page for it (#262). */
+export const ELSEWHERE = {
+  placeholder: "Search all posts…",
+  short: "Search posts",
+  label: "Search all posts (opens the Feed)",
 };
 
 const SCOPES = [
   [/^\/$/, FEED_SCOPE],
-  [/^\/creators$/, { placeholder: "Search creators, accounts, links…", label: "Search creators, accounts and links" }],
-  [/^\/links$/, { placeholder: "Search links…", label: "Search links" }],
-  [/^\/people\/[^/]+$/, { person: true, placeholder: "Search their profiles, links…", label: "Search this person's profiles and links" }],
+  [/^\/creators$/, { placeholder: "Search creators, accounts, links…", short: "Search creators", label: "Search creators, accounts and links" }],
+  [/^\/links$/, { placeholder: "Search links…", short: "Search links", label: "Search links" }],
+  [/^\/people\/[^/]+$/, { person: true, placeholder: "Search their profiles, links…", short: "Search this person", label: "Search this person's profiles and links" }],
 ];
 
 export function searchScope(pathname) {
@@ -32,10 +41,11 @@ export function searchScope(pathname) {
 }
 
 // The words the box shows for a scope; ``name`` is the person's, once known.
+// ``short``: what fits a phone's narrow box, the scope in two words.
 export function scopeText(scope, name) {
-  if (!scope) return FEED_SCOPE;
+  if (!scope) return ELSEWHERE;
   if (scope.person && name) {
-    return { placeholder: `Search ${name}'s profiles, links…`, label: `Search ${name}'s profiles and links` };
+    return { placeholder: `Search ${name}'s profiles, links…`, short: "Search this person", label: `Search ${name}'s profiles and links` };
   }
   return scope;
 }

@@ -477,12 +477,12 @@ test("the person page and the Links page line up", async ({ page }, testInfo) =>
   expect(problems, problems.join("\n")).toEqual([]);
 });
 
-// The sidebar fits short desktop windows: at 1280x800 and 1366x768 every
-// entry shows without scrolling it, the last (Quit) whole and clear of the
+// The sidebar fits short desktop windows: at 1280x800, 1366x768 and
+// 1280x720, More open, every entry shows without scrolling it (#262), the last (Quit) whole and clear of the
 // sidebar's bottom edge by its focus ring, and each entry stays a 24px target.
 // Its links come in three named groups (Browse, Library, and More, folded
 // by default; the fixtures open it), Rescan and Quit after them.
-const SIDEBAR_SIZES = [SIZES[1], { label: "1366x768", width: 1366, height: 768 }];
+const SIDEBAR_SIZES = [SIZES[1], { label: "1366x768", width: 1366, height: 768 }, { label: "1280x720", width: 1280, height: 720 }];
 const SIDEBAR_GROUPS = {
   Browse: ["Feed", "Review", "Creators", "Collections", "Tags", "Links"],
   Library: ["Trash", "Notifications", "Settings"],
@@ -507,11 +507,9 @@ test("the sidebar fits without scrolling", async ({ page }, testInfo) => {
   for (const s of SIDEBAR_SIZES) {
     await page.setViewportSize({ width: s.width, height: s.height });
     await settle(page);
-    // At 768px tall the nav fits with More folded (that is what the fold is for);
-    // the taller size is measured with it open, as the fixtures leave it.
+    // Measured with More open, its tallest state, as the fixtures leave it.
     const more = page.locator("#side-more-btn");
-    const wantOpen = s.height >= 800;
-    if (await more.getAttribute("aria-expanded") !== String(wantOpen)) await more.click();
+    if (await more.getAttribute("aria-expanded") !== "true") await more.click();
     await settle(page);
     const m = await page.evaluate(() => {
       const nav = document.querySelector("#main-nav");
@@ -520,7 +518,9 @@ test("the sidebar fits without scrolling", async ({ page }, testInfo) => {
       const last = items.at(-1).getBoundingClientRect();
       const small = [...nav.querySelectorAll(".side-link")].filter(e => e.getBoundingClientRect().height && e.getBoundingClientRect().height < 24)
         .map(e => e.textContent.trim());
-      return { scroll: nav.scrollHeight, client: nav.clientHeight, lastBottom: last.bottom, navBottom: box.bottom, small,
+      // The groups scroll on their own before Quit would leave the window.
+      const groups = nav.querySelector(".side-groups");
+      return { scroll: Math.max(nav.scrollHeight - nav.clientHeight, groups.scrollHeight - groups.clientHeight) + nav.clientHeight, client: nav.clientHeight, lastBottom: last.bottom, navBottom: box.bottom, small,
                lastText: items.at(-1).textContent.trim() };
     });
     const at = `sidebar at ${s.label}`;
