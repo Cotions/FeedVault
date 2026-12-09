@@ -722,9 +722,22 @@ def suggestions(conn):
             g = groups.setdefault(key, {"keys": keys, "reasons": []})
             if not any(r["reason"] == reason and r["detail"] == detail for r in g["reasons"]):
                 g["reasons"].append({"reason": reason, "detail": detail})
+        groups = {k: g for k, g in groups.items() if k not in dismissed}
+        # A group inside a larger one is the same question asked twice
+        # (@a + @b, @a + @c, then @a + @b + @c): its reasons go to the
+        # largest group holding it, which is listed once (#259).
+        for key, g in sorted(groups.items(), key=lambda kv: len(kv[1]["keys"])):
+            bigger = [h for k, h in groups.items() if k != key and g["keys"] < h["keys"]]
+            if not bigger:
+                continue
+            into = max(bigger, key=lambda h: len(h["keys"]))
+            for r in g["reasons"]:
+                if r not in into["reasons"]:
+                    into["reasons"].append(r)
+            g["folded"] = True
         out = []
         for key, g in groups.items():
-            if key in dismissed:
+            if g.get("folded"):
                 continue
             g["reasons"].sort(key=lambda r: -SCORES[r["reason"]])
             score = SCORES[g["reasons"][0]["reason"]] + 0.02 * (len({r["reason"] for r in g["reasons"]}) - 1)

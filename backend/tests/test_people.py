@@ -744,6 +744,17 @@ def test_dismissals_persist(env, client):
     assert ("instagram:zed.one", "instagram:zed.three", "instagram:zed.two") in by_accounts(client)
 
 
+def test_a_group_inside_a_larger_one_is_listed_once(env, client):
+    # one same name across three accounts, and two of them with similar handles
+    write_post(env["media"] / "juni.vale", "J1", TS, owner("juni.vale", 701, "Juniper Vale"), "image")
+    write_post(env["media"] / "junivale_", "J2", TS, owner("junivale_", 702, "Juniper Vale"), "image")
+    write_post(env["media"] / "juniper.makes", "J3", TS, owner("juniper.makes", 703, "juniper vale"), "image")
+    scanner.scan(env["roots"])
+    [s] = suggestions(client)["suggestions"]
+    assert sorted(a["handle"] for a in s["accounts"]) == ["juni.vale", "juniper.makes", "junivale_"]
+    assert [r["reason"] for r in s["reasons"]] == ["similar_handle", "same_name"]
+
+
 def test_profiles_are_read_without_claiming_or_posts(env):
     suggestion_archive(env)
     conn = db.connect()

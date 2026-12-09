@@ -1123,7 +1123,7 @@ export function AddSource({ person = null, onAdded, onDirty, profile: asProfile 
       <input
         type="text"
         className="page-filter"
-        placeholder="Profile link: x.com/name, tiktok.com/@name, @instagram_name…"
+        placeholder="Profile link or @handle"
         aria-label="Profile link, or an Instagram name"
         maxLength={500}
         value={target}

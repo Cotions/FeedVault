@@ -937,12 +937,12 @@ test("Creators: an account's Make creator makes it a person, and the page stays"
   }
 });
 
-// A person with many accounts: their card shows one line of at most three
-// chips and a "+n" (lib/people accountChips), a platform with several as
-// its icon and "×n", each chip's title naming its accounts; one with three
-// shows each. Both views, 1280 and 1440 wide. Two people invented in
+// A person with many accounts: their card shows one line of at most four
+// platform chips and a "+n" (lib/people accountChips), each the platform's
+// icon, "×n" for several, its title naming its accounts: no handle cut to
+// "@ju…" (#259). Both views, 1280 and 1440 wide. Two people invented in
 // /api/people's answer (page.route: nothing is written).
-test("Creators: a card's accounts stay on one line, grouped past three, the rest in +n", async ({ page }) => {
+test("Creators: a card's accounts stay on one line, one chip per platform, the rest in +n", async ({ page }) => {
   const tag = "E2E accounts";
   const acc = (platform, handle) => ({ platform, id: `e2e-${handle}`, handle, name: handle, count: 1, bytes: 10,
     aliases: [], handles: [], names: [] });
@@ -967,11 +967,13 @@ test("Creators: a card's accounts stay on one line, grouped past three, the rest
     for (const view of ["Portraits", "Compact"]) {
       await page.getByRole("group", { name: "Show people as" }).getByRole("button", { name: view }).click();
       const chips = card("many").locator(".platform-chip");
-      await expect(chips).toHaveText(["×3", "@tw.one", "@tt.one", "+3"]);
+      await expect(chips).toHaveText(["×3", "", "", "", "+2"]);
       await expect(chips.nth(0)).toHaveAttribute("title", "Instagram: @ig.one, @ig.two, @ig.three");
       await expect(chips.nth(1)).toHaveAttribute("title", "X @tw.one");
-      await expect(chips.nth(3)).toHaveAttribute("title", "YouTube @yt.one, Bluesky @bs.one, Bluesky @bs.two");
-      await expect(card("three").locator(".platform-chip")).toHaveText(["@a.first", "@a.second", "@a.third"]);
+      await expect(chips.nth(3)).toHaveAttribute("title", "YouTube @yt.one");
+      await expect(chips.nth(4)).toHaveAttribute("title", "Bluesky @bs.one, Bluesky @bs.two");
+      await expect(card("three").locator(".platform-chip")).toHaveText(["×2", ""]);
+      await expect(card("three").locator(".platform-chip").nth(1)).toHaveAttribute("title", "TikTok @a.third");
       // One line, the "×n" and "+n" whole, inside the card.
       for (const name of ["many", "three"]) {
         const line = await card(name).evaluate(el => {
@@ -1003,8 +1005,9 @@ test("Creators: in Portraits, a click anywhere on a card selects it, shift-click
       ids.push(r.person.id);
     }
     await openPage(page, { name: "Creators", path: "/creators" });
-    await expect(page.getByRole("group", { name: "Show people as" }).getByRole("button", { name: "Portraits" }))
-      .toHaveAttribute("aria-pressed", "true");
+    const portraits = page.getByRole("group", { name: "Show people as" }).getByRole("button", { name: "Portraits" });
+    await portraits.click();
+    await expect(portraits).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("textbox", { name: "Search creators, accounts and links" }).fill(tag);
     const cards = page.locator(".person-card.is-portrait", { hasText: tag });
     await expect(cards).toHaveCount(3);
@@ -1148,7 +1151,7 @@ test("Person: gender, country and a label, and Creators filters by them", async 
 
 // A person's picture: one uploaded (a picture drawn in the page, framed
 // by a drag), shown as a 2:3 portrait on their page and their Creators
-// card (Portraits, the default), round in Compact, the view kept through
+// card (in Portraits), round in Compact, the view kept through
 // a reload; then one of their posts' pictures; then Remove, back to the
 // letter. The person, made for the test with an account linked to nobody,
 // is deleted after (and their picture's files with them).
@@ -1213,8 +1216,9 @@ test("Person: upload a picture, pick one from a post, remove it", async ({ page,
     expect(await big.evaluate(el => [el.naturalWidth, el.naturalHeight])).toEqual([267, 400]);  // 2:3, never enlarged
     await idle(page);
 
-    // On their Creators card: a portrait in Portraits (the default), the
-    // letter's round place in Compact; the view kept through a reload.
+    // On their Creators card: a portrait in Portraits, the letter's round
+    // place in Compact; the view kept through a reload. (Not chosen yet,
+    // the view follows how many people have a picture, #259: chosen here.)
     const filtered = async () => {
       await page.getByRole("textbox", { name: "Search creators, accounts and links" }).fill(name);
       await expect(page.locator(".person-card", { hasText: name })).toHaveCount(1);
@@ -1223,6 +1227,7 @@ test("Person: upload a picture, pick one from a post, remove it", async ({ page,
     await filtered();
     const card = page.locator(".person-card", { hasText: name });
     const views = page.getByRole("group", { name: "Show people as" });
+    await views.getByRole("button", { name: "Portraits" }).click();
     await expect(views.getByRole("button", { name: "Portraits" })).toHaveAttribute("aria-pressed", "true");
     const tall = card.locator("img.avatar-img");
     await expect(tall).toHaveAttribute("src", `/media/avatars/${uploaded}-300.webp`);

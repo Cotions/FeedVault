@@ -325,6 +325,8 @@ export default function Feed() {
   const selectedAuthor = author
     ? authors.find(a => (a.id === author || a.aliases?.includes(author)) && (!platform || a.platform === platform)) : null;
   const selectedPerson = person ? (peopleApi.data || []).find(p => String(p.id) === person) : null;
+  // The account shown's person ({ id, name }), for the way back to them (#259).
+  const authorPerson = selectedAuthor?.person || null;
 
   // Counted as Review counts them: a creator account sets its platform too,
   // so the two are one filter (a person and a platform are two). Each tag
@@ -526,6 +528,14 @@ export default function Feed() {
                   { label: "Re-review", icon: "refresh", to: `/review?${new URLSearchParams({ ...reviewScope, again: "1" })}`,
                     title: `Go through all of this ${person ? "person" : "creator"}'s posts again, the kept ones too: they stay kept unless you trash them` },
                   person && { label: "Person", icon: "users", to: personPath(person), title: "Accounts, handles and notes of this person" },
+                  // One account's posts: back to its person, or to its card in
+                  // Creators (its ⋯ menu, its sync) when it has none (#259).
+                  selectedAuthor && !person && (authorPerson
+                    ? { label: `Open ${authorPerson.name}`, icon: "users", to: personPath(authorPerson.id),
+                        title: `${authorPerson.name}: their accounts, sources and notes` }
+                    : { label: "Creator card", icon: "users",
+                        to: `/creators?${new URLSearchParams({ q: selectedAuthor.handle || selectedAuthor.id })}`,
+                        title: `@${selectedAuthor.handle || selectedAuthor.id}'s card in Creators: Sync, Make creator and the rest of its ⋯ menu` }),
                 ]}
               />
             </>

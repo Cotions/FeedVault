@@ -104,6 +104,7 @@ test("Don't sync: asked first, the source kept and marked, the filter, no overla
     await expect(card.locator(".nosync-chip")).toBeVisible();
     if (loose) await expect(page.locator(".creator-card:not(.person-card) .nosync-chip").first()).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Sync" })).toHaveValue("off");
+    await page.getByRole("button", { name: "Portraits" }).click();
     await idle(page);
     await checkSizes(page, testInfo, "Creators, Not synced, portraits");
     await page.getByRole("button", { name: "Compact" }).click();

@@ -73,10 +73,10 @@ test("Sources and People: a logo before each name, TikTok's in the text colour",
   expect(await tiktok.evaluate(el => getComputedStyle(el).color)).toBe(text);
   expect(await tiktok.evaluate(el => getComputedStyle(el.querySelector("path:last-of-type")).fill)).toBe(text);
 
-  // A person's card: the logo and @name in one chip.
+  // A person's card: the platform's logo in a chip, its handles in the title (#259).
   const chip = page.locator(".person-card .platform-chip").first();
-  await expect(chip).toHaveText(/^@/);
-  await expectBeforeName(chip.getByRole("img"), chip.locator(".chip-text"));
+  await expect(chip.getByRole("img")).toBeVisible();
+  await expect(chip).toHaveAttribute("title", /@/);
 });
 
 test("Feed: a card's author follows the platform's logo", async ({ page }) => {
