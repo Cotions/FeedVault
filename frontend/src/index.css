@@ -337,7 +337,7 @@ input[type="text"].header-search:focus {
 .action-menu-wrap { display: inline-flex; flex-shrink: 0; }
 .action-menu-btn.is-open { color: var(--text); border-color: rgba(var(--glow-rgb), 0.45); background: var(--surface-2); }
 /* In a page's head, as tall as the toolbar's buttons beside it. */
-.page-head .action-menu-btn { width: 34px; height: 34px; }
+:is(.page-head, .feed-filters) .action-menu-btn { width: 34px; height: 34px; }
 .action-menu {
   position: fixed; inset: auto; margin: 0; z-index: 120;
   width: max-content; min-width: 180px; max-width: min(320px, calc(100vw - 16px));
@@ -367,7 +367,7 @@ input[type="text"].header-search:focus {
 .action-menu-head { padding: 5px 10px 2px; font-size: var(--fs-2xs); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 @media (pointer: coarse) {
   .action-menu-item { min-height: 44px; }
-  .page-head .action-menu-btn { width: 44px; height: 44px; }
+  :is(.page-head, .feed-filters) .action-menu-btn { width: 44px; height: 44px; }
 }
 .header-count {
   font-family: var(--body); font-variant-numeric: tabular-nums;
@@ -1259,7 +1259,7 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
 .feed-fold > .filters-toggle { order: 0; }
 /* "clear filters" and a creator's Review links stay beside the toggle;
    Sort ends the row on the right; the filters open in rows under it. */
-.feed-fold > :is(.filter-clear, .review-link) { order: 1; }
+.feed-fold > :is(.filter-clear, .review-link, .feed-scope-menu) { order: 1; }
 .feed-fold > .filter-sort { order: 2; margin-left: auto; flex-direction: row; align-items: center; gap: 8px; }
 .feed-fold > .page-head-spacer { display: none; }
 .feed-fold > .filter-sort > span {
@@ -1271,8 +1271,9 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   .feed-fold > .filters-toggle { height: 40px; flex-shrink: 0; }
   .feed-fold > .page-head-spacer { display: none; }
-  /* Sort takes what is left beside the toggle. */
-  .feed-fold > .filter-sort { flex: 1 1 0; min-width: 0; margin-left: 0; }
+  /* Sort takes what is left beside the toggle; on a row of its own when
+     a creator's Review links leave it under "Newest posted" (#238). */
+  .feed-fold > .filter-sort { flex: 1 1 150px; min-width: 0; margin-left: 0; }
   .feed-fold > .filter-sort .sort-select { min-width: 0; width: 100%; height: 40px; }
 }
 
@@ -4530,6 +4531,10 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
   .page-head-actions { flex-wrap: nowrap; flex-shrink: 0; gap: 6px; }
   .page-head-actions:has(.collection-new) { flex: 1 1 100%; }
   .page-head-actions :is(.btn-secondary, .btn-danger-soft) { padding-inline: 10px; }
+  /* The Feed's Mark all seen and All posts: the icon alone (the name stays
+     for screen readers, and in the title), so the title keeps its row. */
+  .feed-head-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .page-head-actions :is(.feed-mark-seen, .feed-all-posts) { width: 44px; padding-inline: 0; justify-content: center; }
 }
 
 /* A Tags row's own actions wait for the pointer (or focus) on a desktop:

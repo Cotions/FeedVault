@@ -8,8 +8,12 @@ import Video from "./Video";
 
 /* One tile in the masonry feed. The cover keeps its natural aspect ratio (the
    grid is CSS columns, so tall and wide media sit side by side). Text-only
-   posts put the text itself where the cover would be. */
-export default function PostCard({ post, index = 0, selectMode = false, selected = false, onToggle }) {
+   posts put the text itself where the cover would be. ``hideAuthor``: on
+   a creator's feed, where every card would repeat the same @handle (the
+   page's title has it), the line shows the date alone (#238). Whether a
+   post is kept is Review's business, and the Feed's Review filter: the
+   card shows no unlabeled dot for it. */
+export default function PostCard({ post, index = 0, selectMode = false, selected = false, onToggle, hideAuthor = false }) {
   const [broken, setBroken] = useState(false);
   const cover  = post.cover;
   const text   = post.text || "";
@@ -100,12 +104,13 @@ export default function PostCard({ post, index = 0, selectMode = false, selected
 
       <div className="post-info">
         <div className="post-meta">
-          <PlatformIcon platform={post.platform} size={13} />
-          <Link to={authorFeedPath(post.platform, post.author)} className="post-author"
-                title={post.author?.name && post.author.name !== handle ? `${post.author.name} · @${handle}` : `@${handle}`}>
-            @{handle}
-          </Link>
-          {post.decision === "keep" && <span className="kept-dot" title="Marked as kept" aria-label="kept" role="img" />}
+          {!hideAuthor && <>
+            <PlatformIcon platform={post.platform} size={13} />
+            <Link to={authorFeedPath(post.platform, post.author)} className="post-author"
+                  title={post.author?.name && post.author.name !== handle ? `${post.author.name} · @${handle}` : `@${handle}`}>
+              @{handle}
+            </Link>
+          </>}
           <time className="post-date" dateTime={post.posted_at ? new Date(post.posted_at * 1000).toISOString() : undefined} title={fmtFullDate(post.posted_at)}>
             {fmtShortDate(post.posted_at)}
           </time>

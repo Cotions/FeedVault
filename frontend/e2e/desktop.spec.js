@@ -18,6 +18,28 @@ test("the Feed shows posts", async ({ page }) => {
   expect(await page.locator("article.post-card").count()).toBeGreaterThan(1);
 });
 
+// #238: a creator's feed. The creator is the page's scope, not a filter:
+// the cards leave out the @handle the title has, Filters does not count
+// it, "clear filters" keeps it, and "All posts" leaves it.
+test("Feed: a creator's feed keeps its creator through clear filters", async ({ page }) => {
+  const S = stressData();
+  const scope = new URLSearchParams({ platform: S.post.platform, author: S.author.id });
+  await page.goto(`/?${scope}`);
+  await expect(page.locator("article.post-card").first()).toBeVisible();
+  await expect(page.locator("article.post-card .post-author")).toHaveCount(0);
+  const toggle = page.locator(".filters-toggle");
+  await expect(toggle.locator(".chip")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /clear filters/ })).toHaveCount(0);
+  await page.goto(`/?${scope}&review=unreviewed`);
+  await expect(toggle.locator(".chip")).toHaveText("1");
+  await page.getByRole("button", { name: /clear filters/ }).click();
+  await expect(page).toHaveURL(`/?${scope}`);
+  await page.locator(".page-head").getByRole("link", { name: "All posts" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(page.locator("article.post-card .post-author").first()).toBeVisible();
+  await idle(page);
+});
+
 // QA pass 3: Back from a post opened far down the Feed came back at the
 // top: the position was applied before the posts had loaded again.
 test("Feed: Back from a post returns to where the Feed was scrolled", async ({ page }) => {
@@ -237,9 +259,13 @@ test("Review: re-review goes through a creator's kept posts too and leaves them 
     await expect(kept).toHaveCount(0);
     await idle(page);
 
-    // The Feed of the creator links to it, and a person's page from its ⋯ menu.
+    // The Feed of the creator links to it from its ⋯ menu (#238), and so
+    // does a person's page.
     await page.goto(`/?${scope}`);
-    await expect(page.getByRole("link", { name: "Re-review", exact: true })).toHaveAttribute("href", `/review?${scope}&again=1`);
+    await expect(page.getByRole("link", { name: "Re-review", exact: true }), "not a button of the bar").toHaveCount(0);
+    const fromFeed = await menuItem(page, page.locator(".feed-filters"), "More for this creator", "Re-review");
+    await expect(fromFeed).toHaveAttribute("href", `/review?${scope}&again=1`);
+    await page.keyboard.press("Escape");
     await idle(page);
     await page.goto(`/people/${S.person}`);
     await expect(page.getByRole("link", { name: "Re-review", exact: true }), "not a button of the page").toHaveCount(0);

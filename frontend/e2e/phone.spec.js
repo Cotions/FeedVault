@@ -165,3 +165,31 @@ test("a person's rating on a phone (390 and 375 wide): the stars fit, a tap rate
     await request.post(`/api/people/${S.person}`, { headers: H, data: { rating: null } });
   }
 });
+
+// #238: on a phone, Mark all seen and Select share the title's row (Mark
+// all seen as its icon, named for screen readers), and Sort reads "Newest
+// posted" beside Filters. On a creator's feed Sort takes a row of its own
+// rather than being cut to a letter. The new count is faked.
+test("Feed: one row for the title and its buttons, Sort never cut off", async ({ page }) => {
+  await page.route(url => url.pathname === "/api/jobs", async route => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), new: 3, new_until: 1700000000 } });
+  });
+  await openPage(page, PAGES[0]);
+  const head = page.locator(".page-head");
+  const seen = head.getByRole("button", { name: "Mark all seen" });
+  await expect(seen).toBeVisible();
+  const top = async loc => Math.round((await loc.boundingBox()).y);
+  expect(await top(seen)).toBe(await top(head.getByRole("button", { name: "Select", exact: true })));
+  expect((await seen.boundingBox()).y).toBeLessThan((await head.locator(".page-title").boundingBox()).y + 20);
+  const sort = page.locator(".feed-filters .filter-sort select");
+  await expect(sort.locator("option:checked")).toHaveText("Newest posted");
+  const fits = () => sort.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().width >= 140);
+  expect(await fits()).toBe(true);
+
+  const S = stressData();
+  await page.goto(`/?platform=${S.post.platform}&author=${encodeURIComponent(S.author.id)}`);
+  await expect(page.locator("article.post-card").first()).toBeVisible();
+  await expect(head.getByRole("link", { name: "All posts" })).toBeVisible();
+  expect(await fits()).toBe(true);
+});
