@@ -699,7 +699,7 @@ test("jobs that only wait: a still icon, and the pause in seconds", async ({ pag
 });
 
 // #139: renaming a collection keeps its head's height, so the posts stay
-// where they are; Esc gives focus back to Rename. The hints name the arrows.
+// where they are; Esc gives focus back to the head's ⋯ (Rename is in it). The hints name the arrows.
 test("renaming a collection keeps the page still", async ({ page, request }) => {
   const H = { "X-FeedVault": "1" };
   const { collection } = await (await request.post("/api/collections", { headers: H, data: { name: `E2E rename ${Date.now()}` } })).json();
@@ -721,8 +721,9 @@ test("renaming a collection keeps the page still", async ({ page, request }) => 
       expect(Math.abs(now.head - before.head), `head height ${when}`).toBeLessThan(1);
       expect(Math.abs(now.grid - before.grid), `grid top ${when}`).toBeLessThan(1);
     };
-    const rename = page.getByRole("button", { name: "Rename", exact: true });
-    await rename.click();
+    // Rename is in the head's ⋯ menu; Esc gives focus back to that button.
+    const rename = page.getByRole("button", { name: `More for ${collection.name}`, exact: true });
+    await (await menuItem(page, page, `More for ${collection.name}`, "Rename")).click();
     const field = page.getByRole("textbox", { name: "Collection name" });
     await expect(field).toBeFocused();
     await still("with the rename form open");

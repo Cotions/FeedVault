@@ -3,7 +3,7 @@
 // at that list instead of a group Duplicates no longer shows. The group is
 // the --stress vault's STRESSpost01 and its copy in a deep folder; every
 // test leaves it listed, as it found it.
-import { test, expect, openPage, idle } from "./fixtures.js";
+import { test, expect, openPage, idle, menuItem } from "./fixtures.js";
 import { STRESS_POST } from "./stress.js";
 
 const H = { "X-FeedVault": "1" };
@@ -36,7 +36,7 @@ test("Duplicates: Not a duplicate, then Undo from the toast", async ({ page }) =
     await expect(group).toHaveCount(1);
     await expect(page.locator("#dismissed")).toHaveCount(0);
 
-    await group.getByRole("button", { name: "Not a duplicate" }).click();
+    await (await menuItem(page, group, /^More for group /, "Not a duplicate")).click();
     await expect(group).toHaveCount(0);
     expect(await dismissedIds(page)).toEqual([g.id]);
     const toast = page.locator(".toast", { hasText: "Marked not a duplicate." });
@@ -57,7 +57,7 @@ test("Duplicates: Not a duplicate, then Restore from the Dismissed list", async 
   try {
     await openPage(page, { name: "Duplicates", path: "/duplicates" });
     const group = groupOf(page, g.copy);
-    await group.getByRole("button", { name: "Not a duplicate" }).click();
+    await (await menuItem(page, group, /^More for group /, "Not a duplicate")).click();
     await expect(group).toHaveCount(0);
     // The toast's Undo is not used here: close it, the list is the other way back.
     await page.locator(".toast", { hasText: "Marked not a duplicate." }).getByRole("button", { name: "Dismiss" }).click();
@@ -230,7 +230,7 @@ test("Duplicates: trash just the matching pictures of a similar group, or a whol
   await expect(cards).toHaveCount(4);
   await expect(cards.nth(0)).toHaveClass(/is-keep/);
   for (const n of [1, 2, 3]) await expect(cards.nth(n)).toHaveClass(/is-picture/);
-  await expect(cards.nth(1).locator(".dup-badge-trash")).toHaveText("trash picture");
+  await expect(cards.nth(1).locator(".dup-badge-trash")).toHaveText("Trash picture");
   const plan = group.locator(".dup-plan");
   await expect(plan).toHaveText("Trashes 3 pictures · 2.9 MB · loses nothing found nowhere else");
   const button = group.getByRole("button", { name: /^Trash selected/ });
@@ -239,7 +239,7 @@ test("Duplicates: trash just the matching pictures of a similar group, or a whol
   // the second post whole: 8 files, 7 of them found nowhere else
   await cards.nth(2).getByRole("button", { name: "Whole post" }).click();
   await expect(cards.nth(2)).toHaveClass(/is-post/);
-  await expect(cards.nth(2).locator(".dup-badge-trash")).toHaveText("trash post · 8 files");
+  await expect(cards.nth(2).locator(".dup-badge-trash")).toHaveText("Trash · 8 files");
   await expect(plan).toHaveClass(/is-lossy/);
   await expect(plan).toHaveText("Trashes 2 pictures + 1 post · 9.5 MB · loses 7 items found nowhere else");
   await button.click();
@@ -263,21 +263,21 @@ test("Duplicates: trash just the matching pictures of a similar group, or a whol
   await dialog.getByRole("button", { name: "Cancel" }).click();
   expect(sent).toBeNull();
 
-  // Untick all: none ticked, nothing to send
-  const tickAll = group.getByRole("button", { name: "Tick all", exact: true });
-  const untickAll = group.getByRole("button", { name: "Untick all", exact: true });
-  await expect(tickAll).toHaveCount(0);
-  await untickAll.click();
+  // The head's tick-all box, on with every member going: a click unticks
+  // them all, nothing to send
+  const tickAll = group.locator(".dup-group-head").getByRole("checkbox", { name: "Tick every member" });
+  await expect(tickAll).toBeChecked();
+  await tickAll.click();
   for (const n of [0, 1, 2, 3]) await expect(cards.nth(n).getByRole("checkbox")).not.toBeChecked();
-  await expect(untickAll).toHaveCount(0);
+  await expect(tickAll).not.toBeChecked();
   await expect(button).toBeDisabled();
   await expect(button).toHaveAttribute("title", "Tick the members to trash first");
   await expect(plan).toHaveText("Nothing marked for the trash: tick a member to trash it.");
-  // Tick all: every post whole, then back to none
+  // Ticked again: every post whole, then back to none
   await tickAll.click();
   for (const n of [0, 1, 2, 3]) await expect(cards.nth(n)).toHaveClass(/is-post/);
   await expect(plan).toHaveText("Every member is marked for the trash: the whole group goes · 4 posts · 28.6 MB");
-  await untickAll.click();
+  await tickAll.click();
   await expect(button).toBeDisabled();
 
   // two pictures: they go after the similar group's confirmation
