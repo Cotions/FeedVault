@@ -1,0 +1,2 @@
+# The FeedVault MCP server's own dependencies (mcp/venv), apart from the backend's.
+mcp>=2.3,<3
