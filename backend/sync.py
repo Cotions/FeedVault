@@ -58,7 +58,11 @@ gallery-dl and yt-dlp (archives.py):
   is the likely cause (_unread).
 - metadata on (``--write-metadata``; ``--write-info-json --write-thumbnail``),
   into the source's folder; YouTube videos longer than ``youtube_max_seconds``
-  are not downloaded (ChannelVault's). In the ``none`` metadata mode
+  are not downloaded (ChannelVault's), nor are the other long-video sites'
+  (Twitch, Kick, Bilibili, Vimeo, Dailymotion: parsers.yt_dlp.LONG_VIDEOS).
+  A Twitch or Kick channel's link fetches its clips (yt_dlp_target), a
+  mastodon profile is given to gallery-dl as "mastodon:<link>"
+  (gallery_dl_target). In the ``none`` metadata mode
   neither writes a file beside the media: gallery-dl names it after the
   post's id, number and date (GALLERY_DL_BARE), yt-dlp after the account,
   day and id (yt_dlp_name) and embeds the metadata, chapters and thumbnail
@@ -373,14 +377,15 @@ YT_DLP_EMBED = ["--no-write-info-json", "--no-write-thumbnail", "--embed-metadat
                 "--embed-thumbnail", "--no-embed-info-json", "--remux-video", "webm>mkv"]
 
 
-def yt_dlp_name(mode, youtube=False):
+def yt_dlp_name(mode, channel_first=False):
     """yt-dlp's -o template (inside the folder) for a metadata mode. With
     none the name also carries the platform (extractor key) and the
     account's id, which no file says otherwise: the channel id first on
-    YouTube, as parsers.yt_dlp reads it from an info JSON."""
+    YouTube and Twitch (yt_dlp.CHANNEL_FIRST), as parsers.yt_dlp reads it
+    from an info JSON."""
     if mode != "none":
         return YT_DLP_NAME
-    return YT_DLP_BARE.format(author="channel_id,uploader_id" if youtube else "uploader_id,channel_id")
+    return YT_DLP_BARE.format(author="channel_id,uploader_id" if channel_first else "uploader_id,channel_id")
 
 
 def yt_dlp_metadata_flags(mode):
@@ -1609,7 +1614,7 @@ def _build_gallery_dl(params):
         *gallery_dl_flags(options, src["platform"]),
         "-D", folder,
         *cookie_flags(session),
-        "--", target,
+        "--", gallery_dl_target(src["platform"], target),
     ]}
 
 
@@ -1619,7 +1624,31 @@ def _build_gallery_dl(params):
 # them: it would stop there every time and never reach a new video. Without
 # it the whole listing is paged through (15 videos a request); the archive
 # still keeps every listed video from being fetched again.
-STOPS_AT_ARCHIVED = {"tiktok": False}
+STOPS_AT_ARCHIVED = {"tiktok": False, "twitch": False, "kick": False}
+# A channel's own page on Twitch and Kick is its live stream: a source of
+# one gets its clips instead, all of them (Twitch lists a week's top clips
+# by default). Clips come most viewed first, not newest: hence no stop at
+# the first one archived (STOPS_AT_ARCHIVED).
+CLIPS = {"twitch": "/clips?filter=clips&range=all", "kick": "/clips"}
+
+
+def yt_dlp_target(platform, target):
+    """What yt-dlp gets for a source's link: a Twitch or Kick channel's
+    clips for the channel itself (CLIPS), else the link."""
+    parts = [p for p in urlsplit(target).path.split("/") if p]
+    if platform in CLIPS and len(parts) == 1:
+        return target.rstrip("/") + CLIPS[platform]
+    return target
+
+
+def gallery_dl_target(platform, target):
+    """What gallery-dl gets for a source's link: a mastodon profile
+    (/@name on an instance gallery-dl may not know) as "mastodon:<link>",
+    which it reads on any instance."""
+    if platform == "mastodon" or (platform not in sources.HOST_PLATFORMS.values()
+                                  and re.fullmatch(r"/@[^/]+(?:/media)?", urlsplit(target).path or "")):
+        return "mastodon:" + target
+    return target
 YOUTUBE_TABS = {"videos", "shorts", "streams", "live", "podcasts", "releases", "playlists", "featured"}
 
 
@@ -1640,6 +1669,7 @@ def _build_yt_dlp(params):
     # never reach the next tab. The archive still skips what it lists.
     tabs = src["platform"] == "youtube" and _youtube_root(target)
     ordered = STOPS_AT_ARCHIVED.get(src["platform"], True) and not tabs
+    channel_first = src["platform"] in yt_dlp.CHANNEL_FIRST
     stop = ordered and not options["full_history"]
     floor = _floor(options)
     day = "%04d%02d%02d" % floor if floor else None
@@ -1654,11 +1684,12 @@ def _build_yt_dlp(params):
         *(["--break-match-filters", f"upload_date >=? {day}"] if day and ordered else []),
         *(["--playlist-items", f"1:{int(options['first_posts'])}"] if options["first_posts"] else []),
         # The output template is %-formatted: a % in the folder is doubled.
-        "-o", os.path.join(folder.replace("%", "%%"), yt_dlp_name(mode, src["platform"] == "youtube")),
-        # Long YouTube videos are ChannelVault's; one without a duration (live) is skipped too.
-        *(["--match-filters", f"duration <= {longest}"] if src["platform"] == "youtube" else []),
+        "-o", os.path.join(folder.replace("%", "%%"), yt_dlp_name(mode, channel_first)),
+        # Long YouTube videos are ChannelVault's, other sites' long videos (a
+        # stream's VOD) are not kept; one without a duration (live) is skipped too.
+        *(["--match-filters", f"duration <= {longest}"] if src["platform"] in yt_dlp.LONG_VIDEOS else []),
         *cookie_flags(session),
-        "--", target,
+        "--", yt_dlp_target(src["platform"], target),
     ]}
 
 

@@ -93,13 +93,20 @@ export function safeUrl(url, schemes = ["http:", "https:"]) {
   }
 }
 
-const PLATFORMS = { instagram: "Instagram", twitter: "X", x: "X", tiktok: "TikTok", youtube: "YouTube" };
+const PLATFORMS = {
+  instagram: "Instagram", twitter: "X", x: "X", tiktok: "TikTok", youtube: "YouTube", bluesky: "Bluesky",
+  deviantart: "DeviantArt", artstation: "ArtStation", vsco: "VSCO", redgifs: "RedGIFs", douyin: "Douyin",
+  bilibili: "Bilibili", telegraph: "Telegraph",
+};
 export function platformLabel(p) {
   if (!p) return "—";
   return PLATFORMS[p] || p.charAt(0).toUpperCase() + p.slice(1);
 }
 
-const SHORT = { instagram: "IG", twitter: "X", x: "X", tiktok: "TT", youtube: "YT" };
+const SHORT = {
+  instagram: "IG", twitter: "X", x: "X", tiktok: "TT", youtube: "YT", deviantart: "DA", artstation: "AS",
+  redgifs: "RG", douyin: "DY", dailymotion: "DM", telegraph: "TG", kemono: "KE", coomer: "CO", erome: "ER",
+};
 export function platformShort(p) {
   return SHORT[p] || (p || "").slice(0, 2).toUpperCase();
 }
