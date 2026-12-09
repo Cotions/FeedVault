@@ -566,10 +566,13 @@ export default function App() {
           )}
         </div>
         <div className="header-right">
-          <button type="button" className="icon-btn icon-btn-wide header-add" onClick={() => openQuickAdd()}
-                  title="Save a web address to Links (Alt+L)" aria-label="Add a link" aria-keyshortcuts="Alt+L">
-            <Icon name="plus" size={14} />Link
-          </button>
+          {/* The Links page has its own Add link (Alt+L there too): not two on one screen. */}
+          {location.pathname !== "/links" && (
+            <button type="button" className="icon-btn icon-btn-wide header-add" onClick={() => openQuickAdd()}
+                    title="Save a web address to Links (Alt+L)" aria-label="Add a link" aria-keyshortcuts="Alt+L">
+              <Icon name="plus" size={14} />Link
+            </button>
+          )}
           <ProfileSwitch />
           {jobsActive > 0 && (
             <Link to="/jobs" className="nav-jobs-live" title={`${jobsRunning} running, ${jobsActive - jobsRunning} queued`}

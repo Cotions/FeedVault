@@ -598,17 +598,23 @@ heading per site with its count.
 
 Three tabs sit over the list: **All links**, **Unsorted** (the links of no
 one yet, each with an Assign… to give it to a person) and **Downloads**.
+The count beside the page title is every link; each tab's badge counts its
+own. When a link's address names someone you know (one of their handles,
+an old handle, an alias or their name, as in `linktr.ee/juniper.makes`),
+its button is that person: one click gives it to them. Assign… opens the
+picker over the page, that person first ("Matches @juniper.makes"). In All
+links, a link of no one says **Unsorted** and has the same button.
 
 A **download** is a link to something you want another app to download: a
 set, a video, a file. It is a category of its own, apart from a creator's
 socials and other links, and FeedVault never downloads from it: it only
 keeps your note of what is **to download** and what is **downloaded**.
-Tick **Download** when you add a link (it is ticked already in the
+Tick **Download later** when you add a link (it is ticked already in the
 Downloads tab, and Import many… has the same box), or choose **Move to
 Downloads** in a link's ⋯ menu. The Downloads tab lists them all, whoever's
-they are: **To download** (the default; its count is on the tab),
-**Downloaded** or **All**, and **Anyone**, **With creator** or **No
-creator**. The check on a row marks it downloaded: it leaves To download,
+they are, **To download** by default (its count is on the tab); Filters
+holds **Status** (To download, Downloaded or All) and **Creator** (Anyone,
+With a creator or No creator). The check on a row marks it downloaded: it leaves To download,
 with an Undo, and shows dimmed under Downloaded, where the same check takes
 it back. A download of no one still shows in Unsorted until you assign it,
 which keeps it a download; All links never lists one. On a creator's page

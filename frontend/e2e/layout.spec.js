@@ -195,15 +195,16 @@ const DIALOGS = [
     scope: ".modal-overlay",
   },
   {
-    // #165 B: a row's picker, open inside the row, under the demo's Unsorted links.
+    // #165 B: a card's picker, over the page under its Assign… (#261), on the demo's Unsorted links.
     name: "Links › Assign an Unsorted link",
     open: async page => {
-      await openUrl(page, "/links?person=none", pg => pg.locator(".link-assign").first());
-      await page.locator(".link-assign").first().click();
+      const assign = pg => pg.locator(".link-assign:not(.is-suggested)").first();
+      await openUrl(page, "/links?person=none", assign);
+      await assign(page).click();
       await expect(page.locator(".link-row.is-assigning .person-pick-option").first()).toBeVisible();
       await idle(page);
     },
-    scope: ".link-list",
+    scope: ".link-assign-pop",
   },
   {
     name: "Links › Selection bar",

@@ -4031,13 +4031,29 @@ button.side-add:hover, a.side-unsorted:hover { background: rgba(var(--accent-rgb
 .link-check { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex-shrink: 0; margin: 0 -4px; cursor: pointer; user-select: none; }
 .link-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--glow); cursor: pointer; }
 .link-row.is-selected { border-color: rgba(var(--glow-rgb), 0.55); background: rgba(var(--accent-rgb), 0.07); }
-.link-assign { padding: 5px 10px; font-size: var(--fs-sm); margin-right: 4px; }
-.link-assign .icon { color: var(--accent-hover); }
-/* The card's picker opens at its foot, inside the card, which grows: nothing
-   overlaps the cards below, and the others stay where they are. */
+/* A card's Assign (#261): at the right of its foot, so the title keeps the
+   first line; the suggested person's name, cut short when long. */
+.link-assign {
+  flex: 0 1 auto; min-width: 0; max-width: 60%; margin-left: auto; height: 24px; padding: 0 9px; gap: 5px;
+  font-size: var(--fs-xs);
+}
+.link-assign .icon { color: var(--accent-hover); flex-shrink: 0; }
+.link-assign-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-assign.is-suggested { border-color: rgba(var(--glow-rgb), 0.4); }
+.link-unsorted { flex-shrink: 0; color: var(--text-dim); border-style: dashed; }
+/* The card's picker: a popover over the page, under the button (placed by
+   AssignPopover); the grid under it never moves. */
 .link-row.is-assigning { border-color: rgba(var(--glow-rgb), 0.45); }
-.link-row > .link-assign-pick { grid-column: 1 / -1; grid-row: 4; padding: 8px 4px 4px 0; }
-.link-row .link-assign-esc { display: none; }
+.link-assign-pop {
+  position: fixed; inset: auto; margin: 0; z-index: 120; width: 340px; max-width: calc(100vw - 16px);
+  padding: 10px; border-radius: 10px; color: var(--text); background: var(--surface-2); border: 1px solid var(--border);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.45); overflow: visible;
+}
+.link-assign-pop .link-assign-pick { padding: 0; }
+/* Cancel beside it says the last part of the hint. */
+.link-assign-pop .link-assign-esc { display: none; }
+.person-pick-option:has(.person-pick-match) { display: flex; align-items: center; }
+.person-pick-match { margin-left: auto; padding-left: 8px; font-size: var(--fs-xs); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .link-assign-pick { flex-basis: 100%; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 4px 0 2px 34px; }
 .link-assign-pick .person-pick-input { width: 100%; max-width: 420px; padding: 7px 11px; height: 34px; }
 .link-assign-pick .person-pick-list { max-width: 420px; max-height: 196px; }
