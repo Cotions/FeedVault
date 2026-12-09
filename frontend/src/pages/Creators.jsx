@@ -24,12 +24,11 @@ import StateChips from "../components/StateChips";
 import { useNoSync } from "../components/NoSync";
 import { useMute } from "../lib/useMute";
 import {
-  AddSource, RemoveSourceDialog, ScheduleLine, ScriptWarning, SourcePresetDialog, SourceRow, SourceStatus,
-  SyncAllBar, SyncButton,
+  AddSource, RemoveSourceDialog, ScriptWarning, SourcePresetDialog, SourceRow, SourceStatus, SyncAllBar,
 } from "../components/Sources";
-import { sourceName, useSources, useSyncAll } from "../lib/sources";
+import { ERRORS, sourceName, useSources, useSyncAll } from "../lib/sources";
 import { optionsSummary, presetName } from "../lib/sourceOptions";
-import { healthBadge, warnings } from "../lib/health";
+import { failureHint, healthBadge } from "../lib/health";
 import PageHeader from "../components/PageHeader";
 import { useUnsaved } from "../lib/unsaved";
 import { useWindow } from "../lib/windowing";
@@ -79,29 +78,52 @@ function cardSync(all, jobOf) {
   return { shown, job, idle: sources.filter((s, i) => !jobs[i]), sources };
 }
 
-// Under the card's name: how the last sync went, and the schedule of a
-// source that has one.
-function CardSyncStatus({ sync }) {
+/* Where a card's syncs stand, in one small mark (#235): "syncing…" or
+   "queued" while one runs, else "needs a look" when a source's last sync
+   failed, its account changed (renamed, rate limited, not found, a login
+   needed…), it failed 3+ times in a row or its script would fail. The
+   mark's title says which; the details, Accept and the fixes are in
+   Sources. Nothing when all is well. */
+function lookReasons(sources) {
+  return sources.flatMap(s => {
+    const r = s.last_result;
+    const badge = healthBadge(s.health)?.label || (r?.state === "failed" ? ERRORS[r.error] || "failed" : null);
+    const hint = failureHint(r);
+    const lines = [];
+    if (badge) lines.push(`${sourceName(s)}: ${badge}${hint ? ` (${hint})` : ""}`);
+    else if (s.health?.warning) lines.push(`${sourceName(s)}: ${s.health.warning}`);
+    if (s.script_warning) lines.push(`${sourceName(s)}: script ${s.options?.script}: ${s.script_warning.reason}`);
+    return lines;
+  });
+}
+
+function CardSyncMark({ sync }) {
   if (!sync) return null;
-  const scheduled = sync.sources.find(s => s.schedule?.every && s.schedule.every !== "off");
+  if (sync.job) return <SourceStatus source={sync.shown} job={sync.job} compact />;
+  const why = lookReasons(sync.sources);
+  if (!why.length) return null;
   return (
-    <>
-      <SourceStatus source={sync.shown} job={sync.job} compact />
-      {scheduled && <ScheduleLine source={scheduled} compact />}
-    </>
+    <span className="card-look" title={`${why.join("\n")}\nDetails in Sources`} role="img"
+          aria-label={`Needs a look: ${why.join("; ")}`}>
+      <Icon name="warn" size={11} />needs a look
+    </span>
   );
 }
 
-// Sync every source of the card that is not syncing already.
-function CardSyncButton({ sync, onSync }) {
+// "Sync" of a card, in its ⋯ menu: every source of it not syncing already.
+function syncItem(sync, onSync, name) {
   if (!sync) return null;
+  const busy = !sync.idle.length;
+  return { label: "Sync", icon: "refresh", disabled: busy, onSelect: () => sync.idle.forEach(onSync),
+    title: busy ? "Its sync is queued or running; see Jobs" : `Download ${name}'s new posts` };
+}
+
+// A card's post count, said as one: "12 posts".
+function PostCount({ count }) {
   return (
-    <SyncButton
-      source={sync.idle[0] || sync.shown}
-      job={sync.idle.length ? null : sync.job}
-      small
-      onSync={() => sync.idle.forEach(onSync)}
-    />
+    <span className="creator-count post-count">
+      {fmtInt(count || 0)}<span className="post-count-unit">{count === 1 ? " post" : " posts"}</span>
+    </span>
   );
 }
 
@@ -116,19 +138,6 @@ function NewBadge({ count }) {
 function seenItem(fresh, name, onSeen) {
   return fresh?.count > 0 && { label: "Mark seen", icon: "check", onSelect: onSeen,
     title: `Mark ${name}'s ${plural(fresh.count, "new post")} seen` };
-}
-
-// A source of the card needs a look: its account is not found, it needs a
-// login, or 3+ syncs failed in a row. The title says which and why.
-function WarnBadge({ sync }) {
-  const why = warnings(sync?.sources, sourceName);
-  if (!why.length) return null;
-  return (
-    <span className="side-badge warn-badge" title={why.join("\n")} role="img"
-          aria-label={`Needs a look: ${why.join("; ")}`}>
-      <Icon name="warn" size={11} />{why.length > 1 ? fmtInt(why.length) : "check"}
-    </span>
-  );
 }
 
 // A source of the card whose script would fail its next sync: the same
@@ -192,7 +201,7 @@ function PersonCard({ person: p, index, settled, portrait, selectMode, selected,
   const rated = ratingStyle(p.rating, colors);
   const mute = useMute({ muted: !!muted, whom: { person: p.id }, name: p.name, onDone: onMuted });
   const noSync = useNoSync({ on: !!p.no_sync, whom: { person: p.id }, name: p.name, onDone: onNoSync });
-  const badges = <><NewBadge count={fresh?.count} /><WarnBadge sync={sync} /></>;
+  const badges = <NewBadge count={fresh?.count} />;
   const body = (
     <>
       {portrait ? (
@@ -213,11 +222,11 @@ function PersonCard({ person: p, index, settled, portrait, selectMode, selected,
         <StateChips name={p.name} muted={!!muted} noSync={notSynced(p)}
                     noSyncTitle={p.no_sync ? `${p.name} is set to Don't sync: nothing is downloaded from them. Sync again from their ⋯ menu`
                       : "Each of their accounts is set to Don't sync"} />
-        <CardSyncStatus sync={sync} />
+        <CardSyncMark sync={sync} />
       </span>
       {!portrait && (
         <span className="person-stats">
-          <span className="creator-count">{fmtInt(p.count)}</span>
+          <PostCount count={p.count} />
           <span className="creator-sub">{fmtBytes(p.bytes)}</span>
           {badges}
         </span>
@@ -229,16 +238,16 @@ function PersonCard({ person: p, index, settled, portrait, selectMode, selected,
   // click anywhere on the card toggles it (there are no buttons then).
   const stats = portrait && (
     <span className="person-stats">
-      <span className="creator-count" title={plural(p.count, "post")}>{fmtInt(p.count)}</span>
+      <PostCount count={p.count} />
       <span className="creator-sub">{fmtBytes(p.bytes)}</span>
     </span>
   );
-  // Sync in sight (when they have a source), the rest in the ⋯ menu; none
-  // in select mode, where a portrait is one button.
+  // One ⋯ menu, Sync first (when they have a source); none in select
+  // mode, where a portrait is one button.
   const actions = !selectMode && (
     <>
-      <CardSyncButton sync={sync} onSync={onSync} />
       <ActionMenu label={`More for ${p.name}`} items={[
+        syncItem(sync, onSync, p.name),
         seenItem(fresh, p.name, onSeen),
         "separator",
         muted != null && mute,
@@ -305,12 +314,11 @@ function AccountCard({ account: a, index, settled, query, selectMode, selected, 
         <span className="creator-name">{name}</span>
         <span className="creator-sub" title={sub}>{sub}</span>
         <StateChips name={name} muted={known && !!muted} noSync={!!a.no_sync} />
-        <CardSyncStatus sync={sync} />
+        <CardSyncMark sync={sync} />
       </span>
       <span className="person-stats">
-        <span className="creator-count">{a.count}</span>
+        <PostCount count={a.count} />
         <NewBadge count={fresh?.count} />
-        <WarnBadge sync={sync} />
       </span>
     </>
   );
@@ -329,12 +337,12 @@ function AccountCard({ account: a, index, settled, query, selectMode, selected, 
         <Link to={authorFeedPath(a.platform, a)} className="creator-main" title={`Show posts by ${name}`}>{body}</Link>
       )}
       {!selectMode && (
-        // One quick action in sight, Sync (when it has a source); Review,
-        // Preset, Make creator (a person of its own, in one click) and the
-        // switches in its ⋯ menu, so the card stays one row.
+        // One ⋯ menu: Sync (when it has a source), Review, Preset, Make
+        // creator (a person of its own, in one click) and the switches, so
+        // the card stays one row and its lines keep their width (#235).
         <span className="card-actions">
-          <CardSyncButton sync={sync} onSync={onSync} />
           <ActionMenu label={`More for ${name}`} items={[
+            syncItem(sync, onSync, name),
             known && { label: "Review", icon: "review", to: `/review?${new URLSearchParams({ platform: a.platform, author: a.id })}`,
                        title: `Review ${name}'s unreviewed posts` },
             ...presetItems(sync, onEdit),
@@ -504,8 +512,13 @@ export default function Creators() {
       toast(err.message, "err");
     }
   }
-  const [filter, setFilter] = useState("");
   const [params, setParams] = useLiveSearchParams();
+  // The header's search (lib/search.js), in ?q=: the page's one search
+  // box (#235). It narrows both grids, every name and handle, with the
+  // links that match under them (CreatorSearch).
+  const q = params.get("q") || "";
+  const searching = !!q.trim();
+  const filter = searching ? q : "";
   // Gender, country and label filters: from the address at first (a
   // person's label links here with ?label=), kept in it as they change.
   const [attrs, setAttrs] = useState(() => ({
@@ -564,8 +577,8 @@ export default function Creators() {
   }, [data, filter, attrs]);
   const total = (data || []).reduce((s, a) => s + (a.count || 0), 0);
   // Each grid renders the lines of cards near the viewport once it has many
-  // (lib/windowing.js). The browser's find bar sees those only: the filter
-  // box searches every name and handle.
+  // (lib/windowing.js). The browser's find bar sees those only: the
+  // header's search finds every name and handle.
   const [view, setView] = useState(storedView);
   const portraits = view === "portraits";
   function changeView(v) {
@@ -582,18 +595,6 @@ export default function Creators() {
   ], [people, unlinked]);
   const sel = useSelection(items, { resetKey: `${filter}|${JSON.stringify(attrs)}|${key}`, escapeBlocked: !!merge || !!each });
 
-  // The header's search (lib/search.js), in ?q=: while it has something in
-  // it the page shows what matches (CreatorSearch) instead of its grids, and
-  // leaves select mode. The sources panel stays, hidden, so a source being
-  // typed is still there after.
-  const q = params.get("q") || "";
-  const searching = !!q.trim();
-  const [wasSearching, setWasSearching] = useState(searching);
-  if (searching !== wasSearching) {                         // adjusting state during render, not in an effect
-    setWasSearching(searching);
-    if (searching && sel.active) sel.exit();
-  }
-
   // ?source=<id>, from a failed sync's notification (#123): that source's
   // row or card in view, and lit for a moment, as Links does a link saved
   // already. Nothing filtered or in select mode hides it.
@@ -604,11 +605,19 @@ export default function Creators() {
     setAskedSeen(asked);
     if (asked != null) {
       setFlash(Number(asked));
-      setFilter("");
       setAttrs(NO_FILTERS);
       if (sel.active) sel.exit();
     }
   }
+  // A search drops too, at once: the card asked for may not match it.
+  useEffect(() => {
+    if (asked == null || !q) return;
+    setParams(p => {
+      const next = new URLSearchParams(p);
+      next.delete("q");
+      return next;
+    }, { replace: true });
+  }, [asked, q, setParams]);
   const index = id => items.findIndex(i => i.id === id);
   const chosen = sel.selectedItems;
   const chosenPeople = chosen.filter(i => i.person).map(i => i.person);
@@ -631,8 +640,9 @@ export default function Creators() {
 
   // Sources by the card that shows them: a person's (theirs or their
   // accounts'), else an unlinked account's. The rest (no posts yet, no
-  // person) are listed on their own, and so is one with a new name to
-  // accept or dismiss (a card has no room for that).
+  // person) are listed on their own, and so is one that needs a look (a
+  // new name to accept or dismiss, a failed sync): its card has one small
+  // mark, its row here the details and the fixes (#235).
   const sourceList = useMemo(() => sources.data?.sources || [], [sources.data]);
   const cardSources = useMemo(() => {
     const m = new Map();
@@ -643,23 +653,24 @@ export default function Creators() {
     return m;
   }, [sourceList]);
   const shownAccounts = useMemo(() => new Set((data || []).map(accountKey)), [data]);
-  const loose = sourceList.filter(src => src.health?.rename
-    || (!src.person && !(src.account && shownAccounts.has(accountKey(src.account)))));
+  const onItsOwn = src => !src.person && !(src.account && shownAccounts.has(accountKey(src.account)));
+  const looks = src => !src.no_sync && !src.profile_only && lookReasons([src]).length > 0;
+  const loose = sourceList.filter(src => src.health?.rename || looks(src) || onItsOwn(src));
   const syncOf = k => cardSync(cardSources.get(k), sources.jobOf);
   // The Sources fold: as left (this browser), open while a source is
   // being typed or one is asked for (?source=).
-  const attention = loose.filter(src => src.health?.rename || healthBadge(src.health)
-    || src.last_result?.state === "failed").length;
+  const attention = loose.filter(src => src.health?.rename || looks(src)).length;
   const suggestCount = (sources.data?.suggestions?.length || 0) + (suggestApi.data?.suggestions?.length || 0);
   const [manageOpen, setManageOpenState] = useState(() => { try { return localStorage.getItem(MANAGE_KEY) === "1"; } catch { return false; } });
   function setManageOpen(v) {
     setManageOpenState(v);
     try { localStorage.setItem(MANAGE_KEY, v ? "1" : "0"); } catch { /* this visit only */ }
   }
-  // Where the source asked for is shown: its own row, else its card.
+  // Where the source asked for is shown: its card, else (a new name to
+  // answer, or no card) its own row.
   const flashSource = flash == null ? null : sourceList.find(src => src.id === flash);
   const flashKey = !flashSource ? null
-    : loose.includes(flashSource) ? `source:${flashSource.id}`
+    : flashSource.health?.rename || onItsOwn(flashSource) ? `source:${flashSource.id}`
     : flashSource.person ? `person:${flashSource.person.id}`
     : flashSource.account ? `account:${accountKey(flashSource.account)}` : null;
   const manageShown = manageOpen || newSource || flashKey?.startsWith("source:");
@@ -818,7 +829,7 @@ export default function Creators() {
       setFlash(null);
       setParams(p => {
         const next = new URLSearchParams(p);
-        for (const k of ["source", ...Object.keys(NO_FILTERS)]) next.delete(k);
+        for (const k of ["source", "q", ...Object.keys(NO_FILTERS)]) next.delete(k);
         return next;
       }, { replace: true });
     }, flashKey ? 2400 : 0);
@@ -834,23 +845,13 @@ export default function Creators() {
               .filter(Boolean).join(" · ")
           : "…"}
         actions={<>
-          {!searching && (data?.length > 8 || peopleAll.length > 8) && (
-            <input
-              type="text"
-              className="page-filter"
-              placeholder="Name or any handle…"
-              aria-label="Filter creators"
-              value={filter}
-              onChange={e => setFilter(e.target.value)}
-            />
-          )}
           {!sel.active && (
             <button type="button" className="btn-secondary" onClick={() => setAdding({ name: "", links: "", error: null })}
                     title="A person and their profile links, before anything is downloaded">
               <Icon name="plus" size={14} /> New person
             </button>
           )}
-          {!searching && data?.length > 1 && (
+          {data?.length > 1 && (
             <button
               type="button"
               className={`btn-secondary select-toggle${sel.active ? " is-on" : ""}`}
@@ -867,10 +868,10 @@ export default function Creators() {
       <div className="card">
         {/* Sources and suggestions fold under one line (#ui-declutter), so
             the creators come first; the line says what waits inside. Hidden,
-            not gone, while filtering, searching or selecting: a source being
+            not gone, while searching, filtering or selecting: a source being
             typed stays. */}
         <section className={`creators-manage${manageShown ? " is-open" : ""}`} aria-label="Sources and suggestions"
-                 hidden={sel.active || filtering || searching}>
+                 hidden={sel.active || filtering}>
           <div className="creators-manage-bar">
             <button type="button" className="creators-manage-btn" aria-expanded={manageShown}
                     aria-controls="creators-manage-body" onClick={() => setManageOpen(!manageShown)}>
@@ -907,14 +908,14 @@ export default function Creators() {
           </div>
         </section>
 
-        {peopleApi.data && !searching && <AttributeFilters people={peopleAll} accounts={data || []} value={attrs} onChange={changeAttrs} />}
+        {peopleApi.data && <AttributeFilters people={peopleAll} accounts={data || []} value={attrs} onChange={changeAttrs} />}
 
         {error && !data ? (
           <div className="empty">Could not load creators: {error.message}</div>
-        ) : searching ? (
-          <CreatorSearch query={q} people={peopleApi.data} accounts={data} refreshKey={key} />
         ) : loading ? (
           <div className="empty">Loading…</div>
+        ) : empty && searching ? (
+          <CreatorSearch query={q} refreshKey={key} found={0} />
         ) : empty ? (
           <div className="empty">{filtering ? "No creator matches." : "No creators yet. They appear once posts are indexed."}</div>
         ) : (
@@ -997,6 +998,7 @@ export default function Creators() {
                 </div>
               </>
             )}
+            {searching && <CreatorSearch query={q} refreshKey={key} found={people.length + unlinked.length} />}
           </>
         )}
 

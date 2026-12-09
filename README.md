@@ -282,7 +282,7 @@ single public tweets and TikTok usually do not.
 
 FeedVault's own syncs read your gallery-dl and yt-dlp config files too. If
 something there changes where or how files are saved, turn on "Ignore my
-<tool> config" in that tool's card in Settings → Sync. A sync whose new
+<tool> config" in that tool's line in Settings → Tools. A sync whose new
 files FeedVault cannot read (metadata turned off, another layout) says so
 in its message, and points at that option.
 
@@ -391,7 +391,7 @@ it says what came of it ("4 saved, 2 already there"). It reads the links as
 your browser shows them, so pages drawn by JavaScript work, and nothing is
 fetched. As the link-in-bio import in a person's page, it only adds: a link
 saved already keeps its title and person, and nothing is removed. It is
-under the same switch (**Settings → Downloads → Link-in-bio import**).
+under the same switch (**Settings → Tools → Link-in-bio import**).
 Links are bookmarks: nothing is downloaded from them.
 
 **Add this page to Links** (in the bubble, and as **Add this page to
@@ -405,7 +405,7 @@ The **Jobs** page shows what FeedVault is running for you: the queue, a live
 log, and the last 100 jobs. Quitting FeedVault stops running jobs; a job
 left running by a crash is stopped on the next start.
 
-**Settings → Downloads → Downloaders** shows, for instaloader, gallery-dl, yt-dlp and
+**Settings → Tools → Downloaders** shows, for instaloader, gallery-dl, yt-dlp and
 ffmpeg, whether each is installed, where, which version, and how (pipx, a
 virtualenv, or the system), with the command to install a missing one
 (for instaloader, `pipx install 'instaloader[browser_cookie3]'`: the extra
@@ -424,7 +424,7 @@ because its tool is missing, needs a login, or is out of date links there.
 
 A person (or an account) can have **sources**: a profile link and the folder
 its posts go to. Paste the link (Instagram, X, TikTok, YouTube, Reddit,
-Bluesky, pixiv) and FeedVault picks the tool from **Settings → Downloads → Link
+Bluesky, pixiv) and FeedVault picks the tool from **Settings → Tools → Link
 routing**: instaloader for Instagram, gallery-dl for X, Reddit, Bluesky and
 pixiv, yt-dlp for YouTube and TikTok. **Sync** runs that tool as a job and
 indexes the folder, so new posts show up in the Feed without a terminal.
@@ -449,7 +449,7 @@ posts; an X profile's timeline, Media, Posts or Replies tab; and so on),
 images only or videos only, nothing older than a date, for gallery-dl and
 yt-dlp a first sync that fetches only the last N posts, the login, the
 metadata files, a script and the schedule. Stories, highlights and tagged
-posts need an Instagram login (**Settings → Sync**). Each preset shows a
+posts need an Instagram login (**Settings → Tools**). Each preset shows a
 summary such as "posts, reels · since 2024-01-01" and how many profiles
 follow it.
 
@@ -542,8 +542,8 @@ notifications** (off by default) pops entries up on the desktop: in the
 browser while a tab is open (it asks permission when you turn it on), else
 with `notify-send` when it is installed.
 
-By default syncs run without a login (public profiles only). **Settings → Sync →
-Instagram sync** can make instaloader use your browser's Instagram cookies
+By default syncs run without a login (public profiles only). **Settings → Tools →
+instaloader** can make instaloader use your browser's Instagram cookies
 (`--load-cookies`) or a session it saved after `instaloader --login` in a
 terminal. FeedVault only passes the browser or user name on (and the path of
 the browser profile you picked, below); it never reads or stores cookies,
@@ -551,11 +551,11 @@ passwords or session files (the one exception is removing the cookies
 yt-dlp copies into info JSONs, below).
 
 gallery-dl and yt-dlp can use a browser's cookies the same way
-(`--cookies-from-browser`, **Settings → Sync**, cards "X, Reddit, Bluesky,
-pixiv sync (gallery-dl)" and "YouTube and TikTok sync (yt-dlp)").
+(`--cookies-from-browser`, **Settings → Tools**, the gallery-dl and yt-dlp
+lines).
 yt-dlp copies the cookies it used into each video's `.info.json`; FeedVault
-rewrites the files of each sync without them, and **Settings → Sync → YouTube
-and TikTok sync** can do the same for info JSONs written before.
+rewrites the files of each sync without them, and **Settings → Tools →
+yt-dlp** can do the same for info JSONs written before.
 
 With several browser profiles (one per account, say), **Browser profile**
 next to the browser picks whose cookies a sync uses; a preset can pick
@@ -617,8 +617,8 @@ with the same two states and a **Copy URLs** for what is left to download,
 to paste into the other app.
 
 A link can open in another browser than the one showing FeedVault, in one of
-its profiles, or in a private window: set it in **Settings → Downloads →
-More link settings → Open links in** (Firefox, Google Chrome, Chromium,
+its profiles, or in a private window: set it in **Settings → Tools →
+Link settings → Open links in** (Firefox, Google Chrome, Chromium,
 Brave or Microsoft Edge, installed on this machine or as a Flatpak; the
 profiles are the browser's own: Firefox's names, the others' `Default`,
 `Profile 1`). A click on a link's title then starts that browser on it;
@@ -743,9 +743,9 @@ with parameters each kind checks; the API never takes a command, and tools run
 without a shell. Your [scripts](#scripts) are the exception you write
 yourself: whoever reaches the port can run them, so never expose it. The server itself contacts the network for two things only,
 each only if you turn it on: PyPI's JSON page of instaloader, gallery-dl and yt-dlp, at most once a day,
-to say when an update is out (**Settings → Downloads → Downloaders → Check PyPI for new versions**); and a
+to say when an update is out (**Settings → Tools → Downloaders → Check PyPI for new versions**); and a
 person's link-in-bio page (linktr.ee and a few like it), one page each time you click Import on their page
-(**Settings → Downloads → Link-in-bio import**), read for the accounts it lists and for the links it shows,
+(**Settings → Tools → Link-in-bio import**), read for the accounts it lists and for the links it shows,
 which are saved to that person's Links as text (the page itself is never stored, and no saved link is ever fetched). The dashboard
 loads nothing from other sites: its fonts are bundled with it. The rules each request is under:
 [docs/API.md → Security rules](docs/API.md#security-rules). API reference:

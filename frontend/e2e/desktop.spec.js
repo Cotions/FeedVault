@@ -18,6 +18,28 @@ test("the Feed shows posts", async ({ page }) => {
   expect(await page.locator("article.post-card").count()).toBeGreaterThan(1);
 });
 
+// #238: a creator's feed. The creator is the page's scope, not a filter:
+// the cards leave out the @handle the title has, Filters does not count
+// it, "clear filters" keeps it, and "All posts" leaves it.
+test("Feed: a creator's feed keeps its creator through clear filters", async ({ page }) => {
+  const S = stressData();
+  const scope = new URLSearchParams({ platform: S.post.platform, author: S.author.id });
+  await page.goto(`/?${scope}`);
+  await expect(page.locator("article.post-card").first()).toBeVisible();
+  await expect(page.locator("article.post-card .post-author")).toHaveCount(0);
+  const toggle = page.locator(".filters-toggle");
+  await expect(toggle.locator(".chip")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /clear filters/ })).toHaveCount(0);
+  await page.goto(`/?${scope}&review=unreviewed`);
+  await expect(toggle.locator(".chip")).toHaveText("1");
+  await page.getByRole("button", { name: /clear filters/ }).click();
+  await expect(page).toHaveURL(`/?${scope}`);
+  await page.locator(".page-head").getByRole("link", { name: "All posts" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(page.locator("article.post-card .post-author").first()).toBeVisible();
+  await idle(page);
+});
+
 // QA pass 3: Back from a post opened far down the Feed came back at the
 // top: the position was applied before the posts had loaded again.
 test("Feed: Back from a post returns to where the Feed was scrolled", async ({ page }) => {
@@ -237,9 +259,13 @@ test("Review: re-review goes through a creator's kept posts too and leaves them 
     await expect(kept).toHaveCount(0);
     await idle(page);
 
-    // The Feed of the creator links to it, and a person's page from its ⋯ menu.
+    // The Feed of the creator links to it from its ⋯ menu (#238), and so
+    // does a person's page.
     await page.goto(`/?${scope}`);
-    await expect(page.getByRole("link", { name: "Re-review", exact: true })).toHaveAttribute("href", `/review?${scope}&again=1`);
+    await expect(page.getByRole("link", { name: "Re-review", exact: true }), "not a button of the bar").toHaveCount(0);
+    const fromFeed = await menuItem(page, page.locator(".feed-filters"), "More for this creator", "Re-review");
+    await expect(fromFeed).toHaveAttribute("href", `/review?${scope}&again=1`);
+    await page.keyboard.press("Escape");
     await idle(page);
     await page.goto(`/people/${S.person}`);
     await expect(page.getByRole("link", { name: "Re-review", exact: true }), "not a button of the page").toHaveCount(0);
@@ -340,7 +366,7 @@ test("Person: link-in-bio import is off until Settings allows it", async ({ page
   const card = page.locator("#bio-import");
   await expect(card).toBeVisible();
   await expect(card.getByRole("checkbox", { name: "Import accounts from a link-in-bio page" })).not.toBeChecked();
-  await expect(card).toContainText("fetches that one page");
+  await expect(card).toContainText("once per click");
   expect(imports).toBe(0);
 });
 
@@ -385,7 +411,7 @@ test("Person: link-in-bio import lists the accounts and Add uses the usual calls
 // The demo's fake tools fail them: mossy.trails is rate limited (an
 // account card), demo.hidden is a private TikTok synced with no cookies
 // (a row of its own: a few words after its badge, the sentence in its
-// title, and a link to Settings → Sync, #235).
+// title, and a link to Settings → Tools, #235).
 const H = { "X-FeedVault": "1" };
 
 async function failedSync(page, target) {
@@ -406,7 +432,7 @@ test("a failed sync's notification lands on its source, highlighted", async ({ p
   const cases = [
     { target: "mossy.trails", lit: ".creator-card.is-flash", name: "@mossy.trails" },
     { target: "https://tiktok.com/@demo.hidden", lit: ".source-row.is-flash", name: "demo.hidden",
-      message: "needs browser cookies", title: /^Private profile and no cookies in use: .*Settings → Sync/ },
+      message: "needs browser cookies", title: /^Private profile and no cookies in use: .*Settings → Tools/ },
   ];
   for (const c of cases) c.id = await failedSync(page, c.target);
 
@@ -424,7 +450,7 @@ test("a failed sync's notification lands on its source, highlighted", async ({ p
     if (c.message) {
       await expect(lit.locator(".source-message")).toHaveText(c.message);
       await expect(lit.locator(".source-status")).toHaveAttribute("title", c.title);
-      await expect(lit.locator(".source-status").getByRole("link", { name: "Settings → Sync" })).toHaveAttribute("href", "/settings#sync");
+      await expect(lit.locator(".source-status").getByRole("link", { name: "Settings → Tools" })).toHaveAttribute("href", "/settings#login-yt-dlp");
     }
     // Lit for a moment, then ?source= goes: the same entry can point at it again.
     await expect(page.locator(".is-flash")).toHaveCount(0, { timeout: 6_000 });
@@ -740,7 +766,7 @@ test("Browser profile: picked in Settings and on a source, a missing one stays s
     expect(a.x + a.width, what).toBeLessThanOrEqual(b.x + b.width + 0.5);
   };
   try {
-    await page.goto("/settings#sync");
+    await page.goto("/settings#tools");
     const card = await openFold(page, "Instagram");
     await card.getByRole("radio", { name: /Use my browser/ }).check();
     const browser = card.getByRole("combobox", { name: "Browser", exact: true });
@@ -929,7 +955,7 @@ test("Creators: a card's accounts stay on one line, grouped past three, the rest
       person(990001, `${tag} many`, many), person(990002, `${tag} three`, three)] });
   });
   await openPage(page, { name: "Creators", path: "/creators" });
-  await page.getByRole("textbox", { name: "Filter creators" }).fill(tag);
+  await page.getByRole("textbox", { name: "Search creators, accounts and links" }).fill(tag);
   const card = name => page.locator(".person-card", { hasText: `${tag} ${name}` }).locator(".person-chips");
   for (const width of [1440, 1280]) {
     await page.setViewportSize({ width, height: 900 });
@@ -974,7 +1000,7 @@ test("Creators: in Portraits, a click anywhere on a card selects it, shift-click
     await openPage(page, { name: "Creators", path: "/creators" });
     await expect(page.getByRole("group", { name: "Show people as" }).getByRole("button", { name: "Portraits" }))
       .toHaveAttribute("aria-pressed", "true");
-    await page.getByRole("textbox", { name: "Filter creators" }).fill(tag);
+    await page.getByRole("textbox", { name: "Search creators, accounts and links" }).fill(tag);
     const cards = page.locator(".person-card.is-portrait", { hasText: tag });
     await expect(cards).toHaveCount(3);
     await page.getByRole("button", { name: "Select", exact: true }).click();
@@ -1104,7 +1130,7 @@ test("Person: gender, country and a label, and Creators filters by them", async 
     expect(await cards.count()).toBeGreaterThan(1);
 
     // The text box matches labels and countries too.
-    const box = page.getByRole("textbox", { name: "Filter creators" });
+    const box = page.getByRole("textbox", { name: "Search creators, accounts and links" });
     await box.fill(label);
     await expect(cards).toHaveCount(1);
     await box.fill(`france ${name}`);
@@ -1185,7 +1211,7 @@ test("Person: upload a picture, pick one from a post, remove it", async ({ page,
     // On their Creators card: a portrait in Portraits (the default), the
     // letter's round place in Compact; the view kept through a reload.
     const filtered = async () => {
-      await page.getByRole("textbox", { name: "Filter creators" }).fill(name);
+      await page.getByRole("textbox", { name: "Search creators, accounts and links" }).fill(name);
       await expect(page.locator(".person-card", { hasText: name })).toHaveCount(1);
     };
     await page.goto("/creators");

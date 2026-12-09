@@ -320,6 +320,8 @@ export function stressData() {
 export const LAYOUT_ALLOW = [
   { rule: "overlap", a: "input.header-search", b: "kbd.search-kbd",
     reason: "the / shortcut hint sits inside the search field by design: the field's 44px right padding keeps typed text clear of it, and it takes no clicks" },
+  { rule: "overlap", a: "input.header-search", b: "button.search-clear",
+    reason: "the search's clear button takes the / hint's place inside the field once something is typed, by design: the same right padding keeps the text clear of it" },
   { rule: "overlap", a: ".side-row > a.side-link", b: "a.side-new",
     reason: "the Feed link's \"N new\" badge is a link of its own laid on the Feed row's right end, past the label (index.css, .side-row)" },
 ];
@@ -1216,12 +1218,12 @@ export async function fakeBioImport(page, { found = null } = {}) {
   return sent;
 }
 
-// Settings: open the fold (a tool's login, "More … settings") whose summary
-// says ``title``, unless it is open already; its body.
+// Settings: open the fold (a tool's line in Tools, "Link settings") whose
+// summary says ``title``, unless it is open already; its body.
 export async function openFold(page, title) {
-  const fold = page.locator(".settings-more", { has: page.locator(":scope > summary", { hasText: title }) }).first();
+  const fold = page.locator(".settings-more, details.dl-row", { has: page.locator(":scope > summary", { hasText: title }) }).first();
   if (!(await fold.evaluate(d => d.open))) await fold.locator(":scope > summary").click();
-  return fold.locator(":scope > .settings-more-body");
+  return fold.locator(":scope > .settings-more-body, :scope > .dl-body");
 }
 
 /* ── Open links in (openlink.py) ────────────────────────────── */

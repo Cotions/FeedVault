@@ -33,9 +33,9 @@ const person = async (request, id) => (await request.get(`/api/people/${id}`, { 
 // rgb(r, g, b) of #rrggbb, as getComputedStyle gives a color.
 const rgb = hex => `rgb(${[1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
 
-// The Creators page narrowed to one person by its filter box, and their card.
+// The Creators page narrowed to one person by the header's search, and their card.
 async function cardOf(page, name) {
-  await page.getByRole("textbox", { name: "Filter creators" }).fill(name);
+  await page.getByRole("textbox", { name: "Search creators, accounts and links" }).fill(name);
   const card = page.locator(".person-card").filter({ hasText: name });
   await expect(card).toHaveCount(1);
   return card;
@@ -116,8 +116,7 @@ test("rate from the person page: half stars, keys, clear; the Creators card, sor
   const other = made[0];
   try {
     await rate(request, other.id, 10);
-    await page.getByRole("textbox", { name: "Filter creators" }).fill("");
-    await page.reload();
+    await page.goto("/creators");
     await page.getByRole("combobox", { name: "Sort people" }).selectOption("rating");
     const names = page.locator(".person-card .creator-name");
     await expect(names.nth(0)).toContainText(other.name);

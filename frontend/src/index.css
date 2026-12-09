@@ -337,7 +337,7 @@ input[type="text"].header-search:focus {
 .action-menu-wrap { display: inline-flex; flex-shrink: 0; }
 .action-menu-btn.is-open { color: var(--text); border-color: rgba(var(--glow-rgb), 0.45); background: var(--surface-2); }
 /* In a page's head, as tall as the toolbar's buttons beside it. */
-.page-head .action-menu-btn { width: 34px; height: 34px; }
+:is(.page-head, .feed-filters) .action-menu-btn { width: 34px; height: 34px; }
 .action-menu {
   position: fixed; inset: auto; margin: 0; z-index: 120;
   width: max-content; min-width: 180px; max-width: min(320px, calc(100vw - 16px));
@@ -367,7 +367,7 @@ input[type="text"].header-search:focus {
 .action-menu-head { padding: 5px 10px 2px; font-size: var(--fs-2xs); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 @media (pointer: coarse) {
   .action-menu-item { min-height: 44px; }
-  .page-head .action-menu-btn { width: 44px; height: 44px; }
+  :is(.page-head, .feed-filters) .action-menu-btn { width: 44px; height: 44px; }
 }
 .header-count {
   font-family: var(--body); font-variant-numeric: tabular-nums;
@@ -1143,7 +1143,7 @@ code {
   display: inline-flex;
   align-items: center;
   font-family: var(--body); font-variant-numeric: tabular-nums;
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
   font-weight: 700;
   line-height: 1;
   text-transform: lowercase;
@@ -1259,7 +1259,7 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
 .feed-fold > .filters-toggle { order: 0; }
 /* "clear filters" and a creator's Review links stay beside the toggle;
    Sort ends the row on the right; the filters open in rows under it. */
-.feed-fold > :is(.filter-clear, .review-link) { order: 1; }
+.feed-fold > :is(.filter-clear, .review-link, .feed-scope-menu) { order: 1; }
 .feed-fold > .filter-sort { order: 2; margin-left: auto; flex-direction: row; align-items: center; gap: 8px; }
 .feed-fold > .page-head-spacer { display: none; }
 .feed-fold > .filter-sort > span {
@@ -1271,8 +1271,9 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   .feed-fold > .filters-toggle { height: 40px; flex-shrink: 0; }
   .feed-fold > .page-head-spacer { display: none; }
-  /* Sort takes what is left beside the toggle. */
-  .feed-fold > .filter-sort { flex: 1 1 0; min-width: 0; margin-left: 0; }
+  /* Sort takes what is left beside the toggle; on a row of its own when
+     a creator's Review links leave it under "Newest posted" (#238). */
+  .feed-fold > .filter-sort { flex: 1 1 150px; min-width: 0; margin-left: 0; }
   .feed-fold > .filter-sort .sort-select { min-width: 0; width: 100%; height: 40px; }
 }
 
@@ -1385,7 +1386,7 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
   align-items: center;
   gap: 4px;
   font-family: var(--body); font-variant-numeric: tabular-nums;
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
   font-weight: 700;
   line-height: 1;
   border-radius: 6px;
@@ -2299,7 +2300,7 @@ code.profile-row-path:not(.dim) { color: var(--text-dim); }
   gap: 2px;
   padding: 12px 8px 10px;
   background: var(--bg);
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-sm);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--muted);
@@ -2512,7 +2513,7 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
 .kbd, kbd.kbd {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 18px; height: 18px; padding: 0 5px; margin-left: 4px;
-  font-family: var(--mono); font-size: var(--fs-2xs); font-weight: 700; line-height: 1;
+  font-family: var(--mono); font-size: var(--fs-xs); font-weight: 700; line-height: 1;
   /* The key in the button's own colour (at 0.75 it was under 4.5:1), the
      frame around it fainter. */
   color: inherit;
@@ -3190,7 +3191,7 @@ a.btn-primary { color: var(--on-accent); }
 .tag-chip.is-add { color: var(--blue); background: rgba(91, 157, 255, 0.1); border-color: rgba(91, 157, 255, 0.3); }
 .tag-chip.is-remove { color: #ffb3b5; background: rgba(229, 72, 77, 0.12); border-color: rgba(229, 72, 77, 0.4); text-decoration: line-through; }
 .tag-chips.is-compact { margin-top: 7px; gap: 6px 4px; }
-.tag-chips.is-compact .tag-chip { font-size: var(--fs-2xs); }
+.tag-chips.is-compact .tag-chip { font-size: var(--fs-xs); }
 .tag-chips.is-compact .tag-chip > a, .tag-chips.is-compact .tag-chip > span { padding: 3px 7px; }
 /* Same 24px target on a card; 6px between rows so two rows' targets never meet. */
 .tag-chips.is-compact .tag-chip > a { padding-block: 7px; margin-block: -4px; min-width: 24px; justify-content: center; }
@@ -3336,7 +3337,7 @@ a.btn-primary { color: var(--on-accent); }
 .side-badge {
   margin-left: auto;
   display: inline-flex; align-items: center; gap: 4px;
-  font-family: var(--body); font-variant-numeric: tabular-nums; font-size: var(--fs-2xs); font-weight: 700;
+  font-family: var(--body); font-variant-numeric: tabular-nums; font-size: var(--fs-xs); font-weight: 700;
   color: var(--accent-hover);
   background: rgba(var(--accent-rgb), 0.14);
   border: 1px solid rgba(var(--glow-rgb), 0.3);
@@ -3412,6 +3413,16 @@ main[tabindex]:focus-visible { outline: none; box-shadow: none; }
   background: var(--bg-soft); border: 1px solid var(--border-soft); border-radius: 10px;
 }
 .dl-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+/* Settings → Tools: a tool is one line that unfolds (#237). */
+.dl-item { list-style: none; scroll-margin-top: 8px; }
+details.dl-row { padding: 0; gap: 0; }
+details.dl-row > summary { list-style: none; cursor: pointer; padding: 10px 12px; border-radius: 10px; min-height: 44px; }
+details.dl-row > summary::-webkit-details-marker { display: none; }
+details.dl-row > summary:hover { background: rgba(255, 255, 255, 0.03); }
+details.dl-row[open] .settings-more-chev { transform: none; }
+.dl-sum { font-size: var(--fs-sm); margin-left: auto; }
+.dl-body { display: flex; flex-direction: column; gap: 6px; padding: 2px 12px 12px; }
+.dl-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .dl-row .btn-secondary { font-size: var(--fs-sm); padding: 6px 11px; }
 .dl-row .kv-row { margin: 0; }
 .dl-row .kv-val code { overflow-wrap: anywhere; }
@@ -3497,13 +3508,20 @@ main[tabindex]:focus-visible { outline: none; box-shadow: none; }
 .filter.creators-sort { flex-direction: row; align-items: center; gap: 8px; }
 .filter.creators-sort .sort-select { min-width: 0; height: 30px; }
 .creator-grid + .creators-section { margin-top: 22px; }
-/* The header's search on Creators: Creators, Accounts, Links, one under
-   the other. */
-.creator-search-section + .creator-search-section { margin-top: 22px; }
-.creator-search-section:first-child .creators-section { margin-top: 4px; }
-/* Wider cards than the page's: an account carries its person's chip too. */
-.creator-search .creator-grid { grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr)); }
-.creator-search .person-chip { max-width: 160px; }
+/* The header's search on Creators: the links that match, under the cards. */
+.creator-grid + .creator-search-section { margin-top: 22px; }
+/* A card's post count, said as one ("12 posts"): quiet, not a big green
+   number with no label (#235). */
+.post-count { font-size: var(--fs-sm); font-weight: 700; color: var(--text); text-shadow: none; white-space: nowrap; }
+.post-count-unit { font-weight: 500; color: var(--muted); }
+.person-card.is-portrait .creator-count.post-count { font-size: var(--fs-sm); }
+/* A card's one mark when a source needs a look (#235); the details are in
+   Sources, the mark's title says which. */
+.card-look {
+  display: inline-flex; align-items: center; gap: 4px; align-self: flex-start;
+  font-size: var(--fs-2xs); font-weight: 600; color: #ffd59a; white-space: nowrap;
+}
+.card-look .icon { color: #ffd59a; flex-shrink: 0; }
 .creators-view .links-tab { min-height: 28px; padding: 3px 12px; font-size: var(--fs-sm); }
 
 /* Portraits: a grid of tall cards, as Stash shows performers. The picture
@@ -3892,7 +3910,7 @@ button.side-add:hover, a.side-unsorted:hover { background: rgba(var(--accent-rgb
 .quick-add-actions { align-items: center; }
 .quick-add-hint { font-size: var(--fs-sm); }
 .quick-add-hint kbd {
-  font-family: var(--mono); font-size: var(--fs-2xs); line-height: 1;
+  font-family: var(--mono); font-size: var(--fs-xs); line-height: 1;
   padding: 2px 5px; margin-right: 3px;
   color: var(--text-dim); background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px;
 }
@@ -4005,7 +4023,7 @@ button.side-add:hover, a.side-unsorted:hover { background: rgba(var(--accent-rgb
 .links-tab.is-on { color: var(--text); background: rgba(var(--accent-rgb), 0.14); box-shadow: inset 0 0 0 1px rgba(var(--glow-rgb), 0.3); }
 .links-tab.is-on:focus-visible { box-shadow: var(--ring); }
 .links-tab-count {
-  font-family: var(--body); font-variant-numeric: tabular-nums; font-size: var(--fs-2xs); font-weight: 700; line-height: 1.4;
+  font-family: var(--body); font-variant-numeric: tabular-nums; font-size: var(--fs-xs); font-weight: 700; line-height: 1.4;
   color: var(--accent-hover); background: rgba(var(--accent-rgb), 0.14);
   border: 1px solid rgba(var(--glow-rgb), 0.3); border-radius: 999px; padding: 1px 7px;
 }
@@ -4183,7 +4201,7 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
 .source-resolved { flex-basis: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; font-size: var(--fs-sm); color: var(--text-dim); }
 .source-resolved-target { color: var(--text); overflow-wrap: anywhere; }
 .source-resolved .is-err { color: #ffb3b5; }
-.tool-chip { text-transform: none; flex-shrink: 0; font-family: var(--mono); font-size: var(--fs-2xs); }
+.tool-chip { text-transform: none; flex-shrink: 0; font-family: var(--mono); font-size: var(--fs-xs); }
 .tool-chip-gallery-dl { color: #c4b5fd; border-color: rgba(196, 181, 253, 0.35); }
 .tool-chip-yt-dlp { color: #fca5a5; border-color: rgba(252, 165, 165, 0.35); }
 .source-list { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 100%; }
@@ -4260,8 +4278,6 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
 .source-rename .btn-link { min-height: 24px; }
 .source-rename > span { min-width: 0; overflow-wrap: anywhere; }
 .source-rename > .source-rename-actions { display: inline-flex; gap: 10px; flex-shrink: 0; white-space: nowrap; }
-.warn-badge { margin-left: 0; align-self: flex-end; white-space: nowrap; color: #ffd59a; background: rgba(255, 196, 102, 0.12); border-color: rgba(255, 196, 102, 0.4); }
-.warn-badge .icon { color: #ffd59a; }
 .source-suggestion .suggestion-why { gap: 3px; }
 @media (max-width: 760px) {
   .source-row { flex-wrap: wrap; }
@@ -4329,6 +4345,13 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
 .rating-sample.is-rated.is-top-band { box-shadow: inset 0 0 0 1px var(--rating-color); }
 .rating-sample.is-off { border-color: var(--border); box-shadow: none; }
 .rating-actions { flex-wrap: wrap; margin-top: 0; }
+/* A phone: the sample (stars, "Up to 1½★") takes a line of its own under
+   the color, start and Remove, rather than being squeezed out (#237). */
+@media (max-width: 640px) {
+  .rating-band { flex-wrap: wrap; row-gap: 6px; padding-bottom: 6px; }
+  .rating-band > .del-btn { margin-left: auto; }
+  .rating-sample { order: 1; flex: 1 1 100%; }
+}
 
 /* ── Notifications (the sidebar's bell) ─────────────────── */
 .side-bell { position: relative; }
@@ -4567,6 +4590,10 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
   .page-head-actions { flex-wrap: nowrap; flex-shrink: 0; gap: 6px; }
   .page-head-actions:has(.collection-new) { flex: 1 1 100%; }
   .page-head-actions :is(.btn-secondary, .btn-danger-soft) { padding-inline: 10px; }
+  /* The Feed's Mark all seen and All posts: the icon alone (the name stays
+     for screen readers, and in the title), so the title keeps its row. */
+  .feed-head-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .page-head-actions :is(.feed-mark-seen, .feed-all-posts) { width: 44px; padding-inline: 0; justify-content: center; }
 }
 
 /* A Tags row's own actions wait for the pointer (or focus) on a desktop:
@@ -4613,8 +4640,13 @@ body:has(.review) .toasts {
    own frame and title. A fold of several cards splits them with a line. */
 .settings-more-body > .card { background: transparent; border: none; border-radius: 0; box-shadow: none; backdrop-filter: none; padding: 14px 4px 4px; }
 .settings-more-body > .card + .card { border-top: 1px solid var(--border-soft); }
-.settings-more.is-tool .settings-more-body > .card { padding-top: 0; }
-.settings-more.is-tool .settings-more-body > .card > .card-title { display: none; }
+/* A tool's login form, in its unfolded line: no frame, no title (the line
+   names the tool), a rule above it. */
+.dl-body > .card {
+  background: transparent; border: none; border-radius: 0; box-shadow: none; backdrop-filter: none;
+  padding: 12px 0 0; border-top: 1px solid var(--border-soft);
+}
+.dl-body > .card > .card-title { display: none; }
 /* A dialog open: the toasts go under its backdrop, never over its buttons. */
 body:has(.modal-overlay, .review-help) .toasts { z-index: 90; }
 /* A phone: the menu button already leads home; the search gets the room. */

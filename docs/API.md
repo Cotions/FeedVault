@@ -1575,7 +1575,7 @@ The one web page FeedVault fetches itself, and only when asked: a person's
 link-in-bio page (linktr.ee and the like), read for the profiles it links
 to, which are suggested, and for the links it shows a visitor, which are
 saved to that person's [Links](#links) so they outlast the page. Off until
-`{ "bio_import": true }` is set (Settings → Downloads → Link-in-bio
+`{ "bio_import": true }` is set (Settings → Tools → Link-in-bio
 import); `backend/biofetch.py`.
 
 | Method | Path | Returns |
@@ -1800,7 +1800,7 @@ rules](#security-rules)).
   `already` counts every link saved already (of no one or of anyone), and
   `shared` is 0.
 - 403 when the switch is off (`link-in-bio import is off: turn it on in
-  Settings → Downloads`). No account or source is suggested or added: the
+  Settings → Tools`). No account or source is suggested or added: the
   links are bookmarks. The server log has the page's URL and the counts.
 
 ## Links
@@ -2046,7 +2046,7 @@ A **link**:
 
 ### Link labels
 
-Settings → Downloads → **Link labels**: rules `site → label`, so a saved
+Settings → Tools → **Link labels**: rules `site → label`, so a saved
 link with no title gets a readable name ("Patreon" in place of
 `www.patreon.com/somebody`). `GET /api/config` has `"link_labels": {
 "<site>": "<label>", … }`; `POST /api/config` with `{ "link_labels": {…}
@@ -2129,7 +2129,7 @@ false } }` sets it (`profile` and `private` may be left out: none, and
 profile that is gone since keeps the setting; opening a link then says so.
 A setting a hand edit broke reads as `null`.
 
-In the dashboard (Settings → Downloads → More link settings → **Open links
+In the dashboard (Settings → Tools → Link settings → **Open links
 in**), a left click on a link's title opens it there when a default is
 set; a middle click or Ctrl/Cmd-click still opens a tab here. Each link
 row's ⋯ menu has **Open** (a tab here) and, under **Open in**, each
@@ -2296,7 +2296,7 @@ repairs a source left without its account by an older version.
     `login_required` (the site wants a logged-in session),
     `private` (a private profile the session in use does not follow; when
     the sync used no session or cookies, `message` says so and points to
-    Settings → Sync instead: "Private profile and no login in use: …"),
+    Settings → Tools instead: "Private profile and no login in use: …"),
     `not_found` (no such profile: renamed or deleted),
     `rate_limited` (HTTP 429, "Please wait a few minutes"), or `generic`.
     An HTTP 403 counts as `login_required`: it is how Instagram turns away
@@ -2313,7 +2313,7 @@ repairs a source left without its account by an older version.
     [Downloaders](#downloaders)), and `health.state` is `error`: the site
     was never asked. The dashboard links `missing` and `setup` to
     Settings → Downloaders and
-    `login_required` to Settings → Sync, where logins and cookies are set
+    `login_required` to Settings → Tools, where logins and cookies are set
   - `message`: one line for people; `line`: the tool's last line of output
     behind it, or `null`. When the latest-version check is on (see
     [Downloaders](#downloaders)) and the tool is older than PyPI's latest
@@ -3168,8 +3168,7 @@ running is never queued again).
   client too). It is
   scheduled again once a sync of it works (Sync clicked), or when its
   schedule or its session changes (for a source without a session of its
-  own, also the tool's session in `POST /api/config`: Settings → Sync or
-  Downloaders, which also starts again the count of one not stopped yet)
+  own, also the tool's session in `POST /api/config`: Settings → Tools, which also starts again the count of one not stopped yet)
   or a rename is accepted (`last_result.resumed` is set until a sync of it
   ends `done` or `failed`, and the count starts again). Only a state read by these tables stops it: a `last_result`
   stored before them (an `error` only) keeps the back-off. `rate_limited` is not stopped: the back-off
