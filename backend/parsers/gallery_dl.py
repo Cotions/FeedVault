@@ -365,6 +365,10 @@ def _post_from(category, entries, dirpath):
     )
     if site.get("fixup"):
         site["fixup"](post, d)
+    if post.author_id is None and post.author_handle:
+        # Some sites give a user name and no id: the name, lowercase, stands
+        # for the account, as it does for posts rebuilt from file names.
+        post.author_id = post.author_handle.lower()
     if site.get("url"):
         post.url = site["url"](post, d)
     elif _str(d.get("post_url")) and d["post_url"].startswith("https://"):
