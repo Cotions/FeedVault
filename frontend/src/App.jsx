@@ -68,6 +68,8 @@ const TOAST_RESUME_MS = 2000;
    people, Back, Forward) keeps nothing typed or opened for the first, so a
    save always goes to the entity whose text it is. */
 const MORE_KEY = "feedvault.sidebarMore";
+// Under this width the header's search box is too narrow for a sentence.
+const NARROW_SEARCH = "(max-width: 699px)";
 const MORE_PAGES = ["/stats", "/storage", "/duplicates", "/unmatched", "/jobs", "/scripts"];
 
 function PerEntity({ page: Page }) {
@@ -170,6 +172,14 @@ export default function App() {
     reset: () => { setQuery(urlQRef.current); setLastPushed(urlQRef.current); },
   }), [setQuery, setLastPushed]);
   const searchText = scopeText(scope, searchName);
+  // A narrow box shows the scope in two words, not a clipped sentence.
+  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW_SEARCH).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(NARROW_SEARCH);
+    const onChange = () => setNarrow(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   // The phone's drawer closes first: it traps Tab and makes the rest inert.
   // Opened again while open (Alt+L), it stays as it is, typing and all; a
@@ -542,7 +552,7 @@ export default function App() {
             ref={searchRef}
             type="text"
             className="header-search"
-            placeholder={searchText.placeholder}
+            placeholder={narrow ? searchText.short : searchText.placeholder}
             aria-label={searchText.label}
             value={query}
             onChange={e => setQuery(e.target.value)}
@@ -567,12 +577,13 @@ export default function App() {
               <JobsIcon running={jobsRunning} size={13} />{jobsActive}
             </Link>
           )}
-          <span
-            className={`status-dot ${online ? "online" : ""}`}
-            title={online ? "Backend connected" : online === false ? "Backend offline" : "Connecting…"}
-            role="status"
-            aria-label={online ? "Backend connected" : online === false ? "Backend offline" : "Connecting"}
-          />
+          {/* Nothing while connected: a green dot that never changes says
+              nothing (#262). Offline, a red pill says so. */}
+          {online === false && (
+            <span className="offline-pill" role="status" title="The backend is unreachable; the page reconnects on its own">
+              <span className="status-dot" aria-hidden="true" />Offline
+            </span>
+          )}
         </div>
       </header>
 
@@ -590,6 +601,9 @@ export default function App() {
               every day, unlabelled; Trash, notifications and Settings; and
               the occasional ones folded under "More", open by itself on one
               of its pages. Rescan and Quit stay apart at the foot. */}
+          {/* The groups scroll on their own in a short window; Rescan and
+              Quit stay at the foot, always in view (#262). */}
+          <div className="side-groups">
           <div className="side-group" role="group" aria-label="Browse">
             <div className="side-row">
               <NavLink to="/" end className={({ isActive }) => `side-link${isActive && !creatorFeed ? " active" : ""}`}
@@ -650,6 +664,7 @@ export default function App() {
               </NavLink>
               <NavLink to="/scripts" className="side-link" title="Your own download commands and shell scripts"><Icon name="pencil" />Scripts</NavLink>
             </div>
+          </div>
           </div>
           <div className="side-sep" />
           <button

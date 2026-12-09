@@ -605,6 +605,12 @@ test.describe("focus stays off <body>", () => {
     for (const key of ["Enter", "Escape"]) {
       await bell.click();
       await expect(panel).toBeVisible();
+      // #262: pressed, not a second current page; beside the bell, not over the title.
+      await expect(bell).toHaveClass(/\bis-pressed\b/);
+      await expect(bell).not.toHaveClass(/\bactive\b/);
+      const [p, b, h] = await Promise.all([panel.boundingBox(), bell.boundingBox(), page.locator("main h2").first().boundingBox()]);
+      expect(Math.abs(p.y - b.y)).toBeLessThan(2);
+      expect(p.y).toBeGreaterThan(h.y + h.height);
       await panel.getByRole("button", { name: "Close" }).focus();
       await page.keyboard.press(key);       // Enter on its Close, or Esc
       await expect(panel).toHaveCount(0);
