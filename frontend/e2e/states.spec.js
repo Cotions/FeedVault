@@ -379,7 +379,7 @@ test.describe("jumps land below the header", () => {
   test("a Settings tab clicked low on a long tab", async ({ page }) => {
     for (const s of SIZES) {
       await page.setViewportSize({ width: s.width, height: s.height });
-      await openUrl(page, "/settings#downloads", ".settings-tab[aria-current=page]");
+      await openUrl(page, "/settings#tools", ".settings-tab[aria-current=page]");
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       await page.locator('.settings-tab[href$="#about"]').click();
       await settle(page);

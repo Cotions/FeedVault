@@ -1,5 +1,5 @@
 """Open a saved link in a browser of the user's choice: which browser, which
-of its profiles, and a private window or not (Settings → Downloads → Open
+of its profiles, and a private window or not (Settings → Tools → Open
 links in, and a link row's "Open in…" menu).
 
 The dashboard is a page in one browser; a plain link opens in that one.
@@ -171,7 +171,7 @@ def argv(url, browser, profile=None, private=False):
                       f"nor is the Flatpak {FLATPAKS[browser]} installed")
     if profile is not None and profile not in browsers.names(browser):
         raise browsers.Unknown(f'{NAMES[browser]} has no profile named "{profile}" now (renamed or removed?): '
-                               "pick another in Settings → Downloads → Open links in")
+                               "pick another in Settings → Tools → Open links in")
     # The cleaned address goes (a saved link's is already): http(s), its
     # host lowercased, nothing a browser could read as an option.
     url = clean

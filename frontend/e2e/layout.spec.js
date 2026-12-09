@@ -84,7 +84,7 @@ const VIEWS = [
   // The stress person's downloads, to do and done: the tab's two switches, each row's check.
   { name: "Links, Downloads", open: page => openUrl(page, "/links?download=all", pg => pg.locator(".link-done").first()) },
   { name: "Trash › History", open: page => openUrl(page, "/trash?view=history", pg => pg.locator(".trash-event, .trash-page .empty:not(:has-text('Loading'))").first()) },
-  ...["profiles", "downloads", "sync", "appearance", "about"].map(tab => ({
+  ...["profiles", "sync", "tools", "appearance", "about"].map(tab => ({
     name: `Settings › ${tab}`,
     open: page => openUrl(page, `/settings#${tab}`, pg => pg.locator(`.settings-tab[aria-current="page"][href$="#${tab}"]`)),
   })),

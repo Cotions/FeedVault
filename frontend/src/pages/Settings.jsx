@@ -263,16 +263,9 @@ function CopyCommand({ command }) {
   );
 }
 
-// How a tool signs in, from its sync settings (docs/API.md "Downloaders").
-function LoginStatus({ tool, login }) {
-  if (!login) return <span className="dim">no login needed</span>;
-  if (login.mode === "cookies") return <span>{login.browser}&rsquo;s cookies</span>;
-  if (login.mode === "login") {
-    return login.session_file
-      ? <span>saved session of <b>{login.user}</b></span>
-      : <span className="dl-warn">no saved session for <b>{login.user}</b>: run <CopyCommand command={`instaloader --login ${login.user}`} /></span>;
-  }
-  return <span className="dim">none (public only){tool === "ffmpeg" ? "" : " · set one in its sync card below"}</span>;
+// A login with no saved session: the command that makes one.
+function LoginStatus({ login }) {
+  return <span className="dl-warn">no saved session for <b>{login.user}</b>: run <CopyCommand command={`instaloader --login ${login.user}`} /></span>;
 }
 
 function JobStatus({ job, what }) {
@@ -287,10 +280,13 @@ function JobStatus({ job, what }) {
   );
 }
 
-/* One tool: found or not, how it is installed, its version against PyPI's,
-   its login, the path to run it from, and the Test and Update jobs (read
-   from the shared jobs poll, so they survive leaving the page). */
-function DownloaderRow({ info, saved, test, update, onSaved, shownLog, showLog, onDirty }) {
+/* One tool, one line: its name, what it syncs, how it is installed, its
+   version against PyPI's and its login (#237). It unfolds to the path to
+   run it from, the Test and Update jobs (read from the shared jobs poll,
+   so they survive leaving the page) and its login and pace (``children``).
+   A tool with something to fix starts open, and so does one linked to
+   (/settings#login-gallery-dl). */
+function DownloaderRow({ info, saved, test, update, onSaved, shownLog, showLog, onDirty, sites, login, children }) {
   const { started } = useJobs();
   const [path,   setPath]   = useState(saved || "");
   const [saving, setSaving] = useState(false);
@@ -328,107 +324,131 @@ function DownloaderRow({ info, saved, test, update, onSaved, shownLog, showLog, 
 
   const latest = info.latest;
   const logJob = [test, update].find(j => j && j.id === shownLog);
+  const fold = `tool:${tool}`;
+  const problem = !info.version || !!cookiesFix(info) || (info.login?.mode === "login" && !info.login.session_file);
+  const ref = useRef(null);
+  const location = useLocation();
+  useLayoutEffect(() => {
+    if (location.hash === `#login-${tool}` && ref.current) {
+      ref.current.open = true;
+      ref.current.scrollIntoView({ block: "start" });
+    }
+  }, [location.hash, location.key, tool]);
   return (
-    <li className="dl-row">
-      <div className="dl-head">
-        <code className="tool-name">{tool}</code>
-        <span className={`chip dl-install dl-install-${info.install}`}>{info.install}</span>
-        <span className={`tool-status${info.version ? " is-ok" : " is-err"}`}>
-          {info.version || (info.found ? info.version_error || "no version" : info.path_error || "not found")}
-        </span>
-        {latest && (latest.version
-          ? (info.outdated
-            ? <span className="chip dl-outdated" title={`checked ${fmtAgo(latest.checked_at)}`}>update available: {latest.version}</span>
-            : <span className="dim dl-latest" title={`checked ${fmtAgo(latest.checked_at)}`}>latest {latest.version}{info.outdated === false ? " · up to date" : ""}</span>)
-          : <span className="dim dl-latest" title={latest.error}>could not check PyPI</span>)}
-        <div className="page-head-spacer" />
-        {tool !== "ffmpeg" && (
-          <button type="button" className="btn-secondary" onClick={() => run("tool-test")} disabled={!info.found || testing}
-                  title="Run it once on a public item with its sync's login, to see whether it works">
-            <Icon name="play" size={13} />Test
-          </button>
-        )}
-        {info.update.possible && (
-          <button type="button" className="btn-secondary" onClick={() => run("tool-update")} disabled={updating}
-                  title={info.update.command}>
-            <Icon name="arrowUp" size={13} />Update
-          </button>
-        )}
-      </div>
-      {/* Where it was found, when the field below does not already say it. */}
-      {info.path && (info.path !== (saved || "") || info.real_path) && (
-        <div className="kv-row">
-          <span className="kv-key">found</span>
-          <span className="kv-val">
-            <code title={info.real_path ? `links to ${info.real_path}` : undefined}>{info.path}</code>
-            {info.real_path && <span className="dim"> → <code>{info.real_path}</code></span>}
+    <li className="dl-item" id={`login-${tool}`}>
+      <details className="dl-row" ref={ref} open={problem || openFolds.has(fold) || undefined}
+                onToggle={e => { if (e.currentTarget.open) openFolds.add(fold); else openFolds.delete(fold); }}>
+        <summary className="dl-head">
+          <Icon name="chevDown" size={14} className="settings-more-chev" />
+          <code className="tool-name">{tool}</code>
+          <span className={`tool-status${info.version ? " is-ok" : " is-err"}`}>
+            {info.version || (info.found ? info.version_error || "no version" : info.path_error || "not found")}
           </span>
+          {latest?.version && info.outdated && (
+            <span className="chip dl-outdated" title={`checked ${fmtAgo(latest.checked_at)}`}>update available: {latest.version}</span>
+          )}
+          <span className="dim dl-sum">{[sites, login].filter(Boolean).join(" · ")}</span>
+        </summary>
+        <div className="dl-body">
+          <div className="dl-actions">
+            <span className={`chip dl-install dl-install-${info.install}`}>{info.install}</span>
+            {latest && (latest.version
+              ? (!info.outdated && <span className="dim dl-latest" title={`checked ${fmtAgo(latest.checked_at)}`}>latest {latest.version}{info.outdated === false ? " · up to date" : ""}</span>)
+              : <span className="dim dl-latest" title={latest.error}>could not check PyPI</span>)}
+            <div className="page-head-spacer" />
+            {tool !== "ffmpeg" && (
+              <button type="button" className="btn-secondary" onClick={() => run("tool-test")} disabled={!info.found || testing}
+                      title="Run it once on a public item with its sync's login, to see whether it works">
+                <Icon name="play" size={13} />Test
+              </button>
+            )}
+            {info.update.possible && (
+              <button type="button" className="btn-secondary" onClick={() => run("tool-update")} disabled={updating}
+                      title={info.update.command}>
+                <Icon name="arrowUp" size={13} />Update
+              </button>
+            )}
+          </div>
+          {/* Where it was found, when the field below does not already say it. */}
+          {info.path && (info.path !== (saved || "") || info.real_path) && (
+            <div className="kv-row">
+              <span className="kv-key">found</span>
+              <span className="kv-val">
+                <code title={info.real_path ? `links to ${info.real_path}` : undefined}>{info.path}</code>
+                {info.real_path && <span className="dim"> → <code>{info.real_path}</code></span>}
+              </span>
+            </div>
+          )}
+          {/* The login itself is in the line and in the form below; a login
+              with no saved session says what to run. */}
+          {info.login?.mode === "login" && !info.login.session_file && (
+            <div className="kv-row">
+              <span className="kv-key">login</span>
+              <span className="kv-val"><LoginStatus login={info.login} /></span>
+            </div>
+          )}
+          {cookiesFix(info) && (
+            <div className="kv-row">
+              <span className="kv-key">cookies</span>
+              <span className="kv-val dl-update">
+                <span className="dl-warn">
+                  browser_cookie3 is not installed: {tool} cannot read {info.login.browser}&rsquo;s cookies without it, and
+                  its syncs will fail. Run
+                </span>
+                <CopyCommand command={cookiesFix(info)} />
+              </span>
+            </div>
+          )}
+          {!info.found && info.install_hint && (
+            <div className="kv-row">
+              <span className="kv-key">install</span>
+              <span className="kv-val"><CopyCommand command={info.install_hint} /></span>
+            </div>
+          )}
+          {info.found && !info.update.possible && (
+            <div className="kv-row">
+              <span className="kv-key">update</span>
+              {/* Why FeedVault cannot run it is the same long line for each
+                  tool: in the title once a command is there to copy. */}
+              <span className="kv-val dl-update" title={info.update.command ? info.update.reason : undefined}>
+                {info.update.command ? <CopyCommand command={info.update.command} /> : <span className="dim">{info.update.reason}</span>}
+              </span>
+            </div>
+          )}
+          {(test || update) && (
+            <div className="dl-jobs">
+              <JobStatus job={test} what="test" />
+              <JobStatus job={update} what="update" />
+              {[test, update].filter(Boolean).map(j => (
+                <button key={j.id} type="button" className="btn-ghost" onClick={() => showLog(shownLog === j.id ? null : j.id)}>
+                  {shownLog === j.id ? "Hide log" : `${j.kind === "tool-test" ? "Test" : "Update"} log`}
+                </button>
+              ))}
+            </div>
+          )}
+          {logJob && <JobLog key={logJob.id} jobId={logJob.id} />}
+          <form className="tool-path" onSubmit={e => { e.preventDefault(); if (dirty) save(); }}>
+            <input
+              type="text"
+              placeholder={`found on PATH; or the path to ${tool}`}
+              aria-label={`Path to ${tool}`}
+              value={path}
+              onChange={e => { setPath(e.target.value); setMsg(null); }}
+            />
+            {dirty && <button type="submit" className="btn-secondary" disabled={saving}>{saving ? "Saving…" : "Save"}</button>}
+          </form>
+          {msg && <div className={`msg ${msg.ok ? "ok" : "err"} tool-msg`} role="alert">{msg.text}</div>}
+          {children}
         </div>
-      )}
-      {tool !== "ffmpeg" && (
-        <div className="kv-row">
-          <span className="kv-key">login</span>
-          <span className="kv-val"><LoginStatus tool={tool} login={info.login} /></span>
-        </div>
-      )}
-      {cookiesFix(info) && (
-        <div className="kv-row">
-          <span className="kv-key">cookies</span>
-          <span className="kv-val dl-update">
-            <span className="dl-warn">
-              browser_cookie3 is not installed: {tool} cannot read {info.login.browser}&rsquo;s cookies without it, and
-              its syncs will fail. Run
-            </span>
-            <CopyCommand command={cookiesFix(info)} />
-          </span>
-        </div>
-      )}
-      {!info.found && info.install_hint && (
-        <div className="kv-row">
-          <span className="kv-key">install</span>
-          <span className="kv-val"><CopyCommand command={info.install_hint} /></span>
-        </div>
-      )}
-      {info.found && !info.update.possible && (
-        <div className="kv-row">
-          <span className="kv-key">update</span>
-          {/* Why FeedVault cannot run it is the same long line for each
-              tool: in the title once a command is there to copy. */}
-          <span className="kv-val dl-update" title={info.update.command ? info.update.reason : undefined}>
-            {info.update.command ? <CopyCommand command={info.update.command} /> : <span className="dim">{info.update.reason}</span>}
-          </span>
-        </div>
-      )}
-      {(test || update) && (
-        <div className="dl-jobs">
-          <JobStatus job={test} what="test" />
-          <JobStatus job={update} what="update" />
-          {[test, update].filter(Boolean).map(j => (
-            <button key={j.id} type="button" className="btn-ghost" onClick={() => showLog(shownLog === j.id ? null : j.id)}>
-              {shownLog === j.id ? "Hide log" : `${j.kind === "tool-test" ? "Test" : "Update"} log`}
-            </button>
-          ))}
-        </div>
-      )}
-      {logJob && <JobLog key={logJob.id} jobId={logJob.id} />}
-      <form className="tool-path" onSubmit={e => { e.preventDefault(); if (dirty) save(); }}>
-        <input
-          type="text"
-          placeholder={`found on PATH; or the path to ${tool}`}
-          aria-label={`Path to ${tool}`}
-          value={path}
-          onChange={e => { setPath(e.target.value); setMsg(null); }}
-        />
-        {dirty && <button type="submit" className="btn-secondary" disabled={saving}>{saving ? "Saving…" : "Save"}</button>}
-      </form>
-      {msg && <div className={`msg ${msg.ok ? "ok" : "err"} tool-msg`} role="alert">{msg.text}</div>}
+      </details>
     </li>
   );
 }
 
-/* Settings → Downloaders: what each tool is, and what to do about it. A
-   failed sync links here (#downloaders). */
-function DownloadersCard({ saved, onSaved, onDirty }) {
+/* Settings → Tools → Downloaders: what each tool is, and what to do about
+   it. A failed sync links here (#downloaders). ``logins``: by tool, its
+   few words for the line ({ sites, login }) and its login form. */
+function DownloadersCard({ saved, onSaved, onDirty, logins = {} }) {
   const { list } = useJobs();
   const location = useLocation();
   const { data, error, reload } = useApi(getDownloaders);
@@ -473,10 +493,8 @@ function DownloadersCard({ saved, onSaved, onDirty }) {
     <div className="card" id="downloaders" ref={ref}>
       <div className="card-title">Downloaders</div>
       <p className="page-lede">
-        The tools FeedVault runs, and ffmpeg for video frames. Each is looked up on your PATH, or at the path
-        set here (the file must be named after the tool). <b>Test</b> runs one on a public item with its sync&rsquo;s
-        login; <b>Update</b> upgrades one installed with pipx or in a virtualenv. Their output shows below the tool and
-        on the <Link to="/jobs" className="text-link">Jobs</Link> page.
+        Each tool is looked up on your PATH; open one to set its path, sign in, test or update it
+        (output also on <Link to="/jobs" className="text-link">Jobs</Link>).
       </p>
       <div className="settings-actions">
         <label className="dl-toggle" title="Asks pypi.org at most once a day per tool; nothing else is sent">
@@ -496,14 +514,17 @@ function DownloadersCard({ saved, onSaved, onDirty }) {
         {(data?.tools || []).map(t => (
           <DownloaderRow key={`${t.tool}:${saved[t.tool] || ""}`} info={t} saved={saved[t.tool]} onDirty={onDirty}
                          test={tests[t.tool]} update={updates[t.tool]} shownLog={shownLog} showLog={setShownLog}
-                         onSaved={() => { onSaved(); reload(); }} />
+                         sites={logins[t.tool]?.sites} login={logins[t.tool]?.login}
+                         onSaved={() => { onSaved(); reload(); }}>
+            {logins[t.tool]?.form}
+          </DownloaderRow>
         ))}
       </ul>
     </div>
   );
 }
 
-/* Settings → Downloads: the one page FeedVault fetches itself, off by
+/* Settings → Tools: the one page FeedVault fetches itself, off by
    default (backend/biofetch.py, docs/API.md "Link-in-bio import"). */
 function BioImportCard({ on, onSaved }) {
   const [busy, setBusy] = useState(false);
@@ -532,12 +553,8 @@ function BioImportCard({ on, onSaved }) {
     <div className="card" id="bio-import" ref={ref}>
       <div className="card-title">Link-in-bio import</div>
       <p className="page-lede">
-        On a person&rsquo;s page, paste their linktr.ee (or Beacons, Lnk.Bio, solo.to, Campsite, Linkin.bio,
-        AllMyLinks, Linkme, MyDeck) link and FeedVault fetches that one page, once per click, to list the accounts it links to.
-        Importing also saves the page&rsquo;s address and every link it shows (a shop, a Patreon, a site, the
-        profiles) to that person&rsquo;s Links, so they stay when the page changes or goes; import again later
-        to pick up what is new. Nothing saved before is replaced or removed. Nothing else is fetched, never a
-        saved link, and the page itself is not kept.
+        On a person&rsquo;s page, FeedVault fetches their link-in-bio page (Linktree and the like) once per click and
+        adds the accounts and links it lists; nothing else is fetched.
       </p>
       <label className="dl-toggle">
         <input type="checkbox" checked={on} disabled={busy} onChange={e => set(e.target.checked)} />
@@ -548,7 +565,7 @@ function BioImportCard({ on, onSaved }) {
   );
 }
 
-/* Settings → Downloads → Open links in (docs/API.md "Opening a link
+/* Settings → Tools → Open links in (docs/API.md "Opening a link
    elsewhere"): where a click on a saved link opens it. This browser (a
    plain link, as always), or a browser FeedVault starts on it, one of its
    profiles, a private window. Only the installed browsers are offered
@@ -1490,7 +1507,7 @@ function RoutesCard({ saved, onSaved, msg, setMsg, onDirty }) {
   }
 
   return (
-    <div className="card">
+    <div className="card" id="link-routing">
       <div className="card-title">Link routing</div>
       <p className="page-lede">
         Which downloader a pasted profile link goes to, by its site. A site covers its subdomains too
@@ -1589,9 +1606,7 @@ function LinkLabelsCard({ saved, onSaved, msg, setMsg, onDirty }) {
     <div className="card" id="link-labels" ref={ref}>
       <div className="card-title">Link labels</div>
       <p className="page-lede">
-        What a saved link with no title is called, by its site: <code>patreon.com</code> → “Patreon”. A site covers
-        its subdomains too. A title you gave a link always wins. A site with no label here that FeedVault does not
-        sync (not in Link routing) shows its own name, such as “Patreon.com”; one it syncs shows the link’s address.
+        What a saved link with no title of its own is called, by site and its subdomains: <code>patreon.com</code> → “Patreon”.
       </p>
       <form className="insta-form" onSubmit={save}>
         {rows.length > 0 && (
@@ -1686,9 +1701,7 @@ function RatingColorsCard({ saved, onSaved, msg, setMsg, onDirty }) {
     <div className="card" id="rating-colors">
       <div className="card-title">Rating colors</div>
       <p className="page-lede">
-        A rated person&rsquo;s card on Creators takes the color of their rating&rsquo;s band: the band that
-        starts at or below their rating, the highest one. A rating below the first band, and a person not
-        rated, keep the plain border. Their stars are on the card either way.
+        A rated person&rsquo;s card on Creators takes the color of the highest band at or below their rating.
       </p>
       <form className="insta-form" onSubmit={save}>
         <label className="dl-toggle">
@@ -1755,17 +1768,19 @@ function RatingColorsCard({ saved, onSaved, msg, setMsg, onDirty }) {
 const TABS = [
   { id: "library",    label: "Library",    icon: "folder" },
   { id: "profiles",   label: "Profiles",   icon: "vault" },
-  { id: "downloads",  label: "Downloads",  icon: "download" },
   { id: "sync",       label: "Sync",       icon: "refresh" },
+  { id: "tools",      label: "Tools",      icon: "download" },
   { id: "appearance", label: "Appearance", icon: "palette" },
   { id: "about",      label: "About",      icon: "info" },
 ];
 // Cards linked to from elsewhere (/settings#downloaders), and their tab.
-const ANCHORS = { "rating-colors": "appearance", downloaders: "downloads", "bio-import": "downloads", "link-labels": "downloads", "open-links": "downloads", presets: "sync", "download-defaults": "sync", "slim-metadata": "sync",
-  "profile-only": "sync" };
+// "downloads" is the Tools tab's old name; a tool's login is #login-<tool>.
+const ANCHORS = { "rating-colors": "appearance", downloads: "tools", downloaders: "tools", "bio-import": "tools", "link-labels": "tools",
+  "open-links": "tools", "link-routing": "tools", presets: "sync", "download-defaults": "sync", "slim-metadata": "sync", "profile-only": "sync" };
 
 function tabOf(hash) {
   const h = hash.replace(/^#/, "");
+  if (h.startsWith("login-")) return "tools";
   return TABS.some(t => t.id === h) ? h : ANCHORS[h] || "library";
 }
 
@@ -1783,7 +1798,7 @@ function loginSum(session) {
 // remounts them, and the one being edited stays open.
 const openFolds = new Set();
 
-function SettingsMore({ title, sum, tool = false, children }) {
+function SettingsMore({ title, sum, children }) {
   const ref = useRef(null);
   const location = useLocation();
   useLayoutEffect(() => {
@@ -1791,7 +1806,7 @@ function SettingsMore({ title, sum, tool = false, children }) {
     if (id && ref.current && [...ref.current.querySelectorAll("[id]")].some(e => e.id === id)) ref.current.open = true;
   }, [location.hash, location.key]);
   return (
-    <details className={`settings-more${tool ? " is-tool" : ""}`} ref={ref} open={openFolds.has(title) || undefined}
+    <details className="settings-more" ref={ref} open={openFolds.has(title) || undefined}
              onToggle={e => { if (e.currentTarget.open) openFolds.add(title); else openFolds.delete(title); }}>
       <summary><Icon name="chevDown" size={14} className="settings-more-chev" /><span className="settings-more-title">{title}</span>
         {sum && <span className="settings-more-sum">{sum}</span>}</summary>
@@ -1854,9 +1869,21 @@ export default function Settings() {
               <div className="settings-group" hidden={tab !== "profiles"}>
                 <ProfileSettings onDirty={onDirty} />
               </div>
-              <div className="settings-group" hidden={tab !== "downloads"}>
-                <DownloadersCard saved={config.tools || {}} onSaved={reload} onDirty={onDirty} />
-                <SettingsMore title="More link settings" sum="where links open, which tool each site goes to, link labels, link-in-bio import">
+              <div className="settings-group" hidden={tab !== "tools"}>
+                {/* Each tool's login and pace is in its line: set once, read rarely. */}
+                <DownloadersCard saved={config.tools || {}} onSaved={reload} onDirty={onDirty} logins={{
+                  instaloader: {
+                    sites: "Instagram", login: loginSum(config.instaloader?.session),
+                    form: <InstaloaderCard key={JSON.stringify(config.instaloader)} saved={config.instaloader || {}} onSaved={reload} onDirty={onDirty} />,
+                  },
+                  ...Object.fromEntries(Object.keys(COOKIE_TOOLS).map(t => [t, {
+                    sites: COOKIE_TOOLS[t].short, login: loginSum(config[t]?.session),
+                    form: <CookiesCard key={`${t}:${JSON.stringify(config[t])}:${t === "yt-dlp" ? config.youtube_max_seconds : ""}`} tool={t}
+                                       saved={config[t] || {}} maxSeconds={config.youtube_max_seconds} onSaved={reload} {...note(t)} onDirty={onDirty} />,
+                  }])),
+                  ffmpeg: { sites: "video frames" },
+                }} />
+                <SettingsMore title="Link settings" sum="where links open, which tool each site goes to, link labels, link-in-bio import">
                   <OpenLinksCard saved={config.open_links ?? null} onSaved={reload} />
                   <RoutesCard key={JSON.stringify(config.routes)} saved={config.routes || {}} onSaved={reload} {...note("routes")} onDirty={onDirty} />
                   <LinkLabelsCard key={JSON.stringify(config.link_labels)} saved={config.link_labels || {}} onSaved={reload}
@@ -1868,16 +1895,6 @@ export default function Settings() {
                 <PresetsCard blocks={config.source_defaults || []} config={config} onSaved={reload} onDirty={onDirty} />
                 <SchedulesCard paused={config.schedules_paused === true} onSaved={reload} />
                 <DesktopCard on={config.desktop_notifications === true} onSaved={reload} />
-                {/* Each tool's login and pace, folded: set once, read rarely. */}
-                <SettingsMore tool title="Instagram" sum={`instaloader · ${loginSum(config.instaloader?.session)}`}>
-                  <InstaloaderCard key={JSON.stringify(config.instaloader)} saved={config.instaloader || {}} onSaved={reload} onDirty={onDirty} />
-                </SettingsMore>
-                {Object.keys(COOKIE_TOOLS).map(t => (
-                  <SettingsMore key={t} tool title={COOKIE_TOOLS[t].short} sum={`${t} · ${loginSum(config[t]?.session)}`}>
-                    <CookiesCard key={`${t}:${JSON.stringify(config[t])}:${t === "yt-dlp" ? config.youtube_max_seconds : ""}`} tool={t}
-                                 saved={config[t] || {}} maxSeconds={config.youtube_max_seconds} onSaved={reload} {...note(t)} onDirty={onDirty} />
-                  </SettingsMore>
-                ))}
                 <SettingsMore title="More sync settings" sum="profile-only platforms, metadata files">
                   <ProfileOnlyCard listed={config.profile_only_platforms || []} platforms={config.platforms || []} onSaved={reload} />
                   <MetadataCard current={Object.fromEntries(["instaloader", "gallery-dl", "yt-dlp"].map(t => [t, config[t]?.metadata]))}

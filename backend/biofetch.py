@@ -8,7 +8,7 @@ Everything else that reaches the network is a downloader started as a job,
 or the PyPI version check (downloaders.py). So this is kept small and
 bounded:
 
-- off unless ``bio_import`` is on in the config (Settings → Downloads);
+- off unless ``bio_import`` is on in the config (Settings → Tools);
 - ``https`` on port 443 to a host on SITES only, exactly (no subdomains),
   or to a person's own subdomain of a SUBDOMAIN_SITES site (one label,
   never the site itself nor a name it keeps for its own workings);

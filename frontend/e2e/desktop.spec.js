@@ -385,7 +385,7 @@ test("Person: link-in-bio import lists the accounts and Add uses the usual calls
 // The demo's fake tools fail them: mossy.trails is rate limited (an
 // account card), demo.hidden is a private TikTok synced with no cookies
 // (a row of its own: a few words after its badge, the sentence in its
-// title, and a link to Settings → Sync, #235).
+// title, and a link to Settings → Tools, #235).
 const H = { "X-FeedVault": "1" };
 
 async function failedSync(page, target) {
@@ -406,7 +406,7 @@ test("a failed sync's notification lands on its source, highlighted", async ({ p
   const cases = [
     { target: "mossy.trails", lit: ".creator-card.is-flash", name: "@mossy.trails" },
     { target: "https://tiktok.com/@demo.hidden", lit: ".source-row.is-flash", name: "demo.hidden",
-      message: "needs browser cookies", title: /^Private profile and no cookies in use: .*Settings → Sync/ },
+      message: "needs browser cookies", title: /^Private profile and no cookies in use: .*Settings → Tools/ },
   ];
   for (const c of cases) c.id = await failedSync(page, c.target);
 
@@ -424,7 +424,7 @@ test("a failed sync's notification lands on its source, highlighted", async ({ p
     if (c.message) {
       await expect(lit.locator(".source-message")).toHaveText(c.message);
       await expect(lit.locator(".source-status")).toHaveAttribute("title", c.title);
-      await expect(lit.locator(".source-status").getByRole("link", { name: "Settings → Sync" })).toHaveAttribute("href", "/settings#sync");
+      await expect(lit.locator(".source-status").getByRole("link", { name: "Settings → Tools" })).toHaveAttribute("href", "/settings#login-yt-dlp");
     }
     // Lit for a moment, then ?source= goes: the same entry can point at it again.
     await expect(page.locator(".is-flash")).toHaveCount(0, { timeout: 6_000 });
@@ -745,7 +745,7 @@ test("Browser profile: picked in Settings and on a source, a missing one stays s
     expect(a.x + a.width, what).toBeLessThanOrEqual(b.x + b.width + 0.5);
   };
   try {
-    await page.goto("/settings#sync");
+    await page.goto("/settings#tools");
     const card = await openFold(page, "Instagram");
     await card.getByRole("radio", { name: /Use my browser/ }).check();
     const browser = card.getByRole("combobox", { name: "Browser", exact: true });

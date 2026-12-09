@@ -397,7 +397,7 @@ DEFAULT_KEYS = OPTION_KEYS[2:]
 # A script's id (scripts.py): a file's name without its suffix, or a built-in's.
 SCRIPT_ID_RE = re.compile(r"(?:builtin:)?[a-z0-9_-]{1,64}")
 LOGIN_REFUSED = ("{kinds} need a logged-in session: choose one for this source, or set one in "
-                 "Settings → Sync")
+                 "Settings → Tools")
 # Every option as a source has it when neither it nor its platform's
 # defaults say otherwise.
 BUILTIN = {"download": "platform", "full_history": False, "session": None, "content": None, "media": "all", "since": None,

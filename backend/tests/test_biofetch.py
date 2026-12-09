@@ -797,7 +797,7 @@ def test_switched_off_nothing_is_fetched(env, client, monkeypatch):
     p = create(client, "Alice")["person"]
     monkeypatch.setattr(biofetch, "FETCHER", Untouchable())
     r = bio_import(client, p["id"], status=403)
-    assert r == {"ok": False, "error": "link-in-bio import is off: turn it on in Settings → Downloads"}
+    assert r == {"ok": False, "error": "link-in-bio import is off: turn it on in Settings → Tools"}
 
 
 def test_refusals_from_the_endpoint(bio, client, monkeypatch):

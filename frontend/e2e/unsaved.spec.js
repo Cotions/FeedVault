@@ -437,8 +437,8 @@ test("Settings: leaving asks before dropping unsaved edits; its tabs keep them",
   await expect(root).toHaveValue("/tmp/feedvault-e2e-not-a-real-root");
 
   // Another tab is the same page: no question, and both edits stay.
-  await page.locator(".settings-tabs").getByRole("link", { name: "Sync" }).click();
-  await expect(page).toHaveURL(/\/settings#sync$/);
+  await page.locator(".settings-tabs").getByRole("link", { name: "Tools" }).click();
+  await expect(page).toHaveURL(/\/settings#tools$/);
   await expect(dialog).toHaveCount(0);
   await openFold(page, "Instagram");
   const pause = page.getByRole("textbox", { name: "Pause in seconds", exact: true });
@@ -454,7 +454,7 @@ test("Settings: leaving asks before dropping unsaved edits; its tabs keep them",
   expect(after.instaloader).toEqual(before.instaloader);
 
   // Put back by hand: nothing left to ask about.
-  await page.goto("/settings#sync");
+  await page.goto("/settings#tools");
   await openFold(page, "Instagram");
   await pause.fill("61");
   await pause.fill(String(before.instaloader?.pause ?? 60));
@@ -472,7 +472,7 @@ test("Settings: a saved browser login is not an unsaved edit", async ({ page, re
   try {
     const set = await request.post("/api/config", { headers: H, data: { instaloader: { session: cookies }, "gallery-dl": { session: cookies } } });
     expect((await set.json()).ok).toBe(true);
-    await page.goto("/settings#sync");
+    await page.goto("/settings#tools");
     await openFold(page, "Instagram");
     await openFold(page, "X, Reddit");
     await expect(page.getByRole("combobox", { name: "Browser", exact: true })).toHaveCount(2);
