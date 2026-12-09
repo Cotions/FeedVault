@@ -934,7 +934,7 @@ test("Creators: a card's accounts stay on one line, grouped past three, the rest
       person(990001, `${tag} many`, many), person(990002, `${tag} three`, three)] });
   });
   await openPage(page, { name: "Creators", path: "/creators" });
-  await page.getByRole("textbox", { name: "Filter creators" }).fill(tag);
+  await page.getByRole("textbox", { name: "Search creators, accounts and links" }).fill(tag);
   const card = name => page.locator(".person-card", { hasText: `${tag} ${name}` }).locator(".person-chips");
   for (const width of [1440, 1280]) {
     await page.setViewportSize({ width, height: 900 });
@@ -979,7 +979,7 @@ test("Creators: in Portraits, a click anywhere on a card selects it, shift-click
     await openPage(page, { name: "Creators", path: "/creators" });
     await expect(page.getByRole("group", { name: "Show people as" }).getByRole("button", { name: "Portraits" }))
       .toHaveAttribute("aria-pressed", "true");
-    await page.getByRole("textbox", { name: "Filter creators" }).fill(tag);
+    await page.getByRole("textbox", { name: "Search creators, accounts and links" }).fill(tag);
     const cards = page.locator(".person-card.is-portrait", { hasText: tag });
     await expect(cards).toHaveCount(3);
     await page.getByRole("button", { name: "Select", exact: true }).click();
@@ -1109,7 +1109,7 @@ test("Person: gender, country and a label, and Creators filters by them", async 
     expect(await cards.count()).toBeGreaterThan(1);
 
     // The text box matches labels and countries too.
-    const box = page.getByRole("textbox", { name: "Filter creators" });
+    const box = page.getByRole("textbox", { name: "Search creators, accounts and links" });
     await box.fill(label);
     await expect(cards).toHaveCount(1);
     await box.fill(`france ${name}`);
@@ -1190,7 +1190,7 @@ test("Person: upload a picture, pick one from a post, remove it", async ({ page,
     // On their Creators card: a portrait in Portraits (the default), the
     // letter's round place in Compact; the view kept through a reload.
     const filtered = async () => {
-      await page.getByRole("textbox", { name: "Filter creators" }).fill(name);
+      await page.getByRole("textbox", { name: "Search creators, accounts and links" }).fill(name);
       await expect(page.locator(".person-card", { hasText: name })).toHaveCount(1);
     };
     await page.goto("/creators");

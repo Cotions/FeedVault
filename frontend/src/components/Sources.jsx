@@ -99,8 +99,9 @@ export function ToolBadge({ tool }) {
 }
 
 /* A source's schedule in one line ("daily · next sync in 3 h"), or
-   nothing when it has none. ``compact`` (a card): "in 3 h", "due",
-   "paused" or "skipped", the whole line in its title. */
+   nothing when it has none. ``compact``: "in 3 h", "due", "paused" or
+   "skipped". The whole line is in its title either way: a narrow row cuts
+   it short. */
 export function ScheduleLine({ source: s, compact = false }) {
   const text = scheduleText(s, ERRORS);
   if (!text) return null;
@@ -112,7 +113,7 @@ export function ScheduleLine({ source: s, compact = false }) {
         : "";
   return (
     <span className={`source-schedule${sch.skipped || sch.stopped || sch.failures ? " warn" : ""}`}
-          title={compact ? `${text}\n${hint}` : hint}>
+          title={hint ? `${text}\n${hint}` : text}>
       <Icon name="clock" size={11} />{compact ? scheduleShort(s) : text}
     </span>
   );

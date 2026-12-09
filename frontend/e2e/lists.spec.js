@@ -313,7 +313,7 @@ test.describe("Creators, 1,500 more accounts", () => {
     await expect(page.locator(".page-head .page-count")).toContainText("accounts");
     expect(await cards.count()).toBeLessThan(MAX_ROWS);
 
-    const filter = page.getByLabel("Filter creators");
+    const filter = page.getByRole("textbox", { name: "Search creators, accounts and links" });
     await filter.fill("many.acc.1234");
     await expect(cards).toHaveCount(1);
     await expect(cards).toContainText("@many.acc.1234");

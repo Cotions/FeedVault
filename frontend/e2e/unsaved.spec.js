@@ -380,7 +380,7 @@ test("Creators: a half-typed new source is asked about before it goes (#132)", a
     await dialog.getByRole("button", { name: "Keep editing" }).click();
     await expect(page).toHaveURL(/\/creators$/);
     await expect(source).toHaveValue(`https://x.com/e2e_creators_${stamp}`);
-    const filter = page.getByRole("textbox", { name: "Filter creators" });
+    const filter = page.getByRole("textbox", { name: "Search creators, accounts and links" });
     await filter.fill(`nothing ${stamp}`);
     await expect(source).toBeHidden();
     await filter.fill("");

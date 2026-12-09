@@ -44,25 +44,14 @@ export function scopeText(scope, name) {
 export const LINKS_Q_MAX = 200;
 
 /* What a search finds, every word of it somewhere (lib/people.js matches):
-   a person by name or label, an account by any handle, name, id or folder
-   it was known by, a source by its target or address, a link by its
-   address, notes or what it is called (lib/links.js linkLabel: its title,
-   else its site's label), as /api/links matches it. */
-export const personMatches  = (p, q) => matches([p.name, ...(p.labels || [])].join(" ").toLowerCase(), q);
+   an account by any handle, name, id or folder it was known by, a source
+   by its target or address, a link by its address, notes or what it is
+   called (lib/links.js linkLabel: its title, else its site's label), as
+   /api/links matches it. Creators narrows its people and accounts as its
+   own filter did (lib/people.js personText, accountText). */
 export const accountMatches = (a, q) => matches(accountText(a), q);
 export const sourceMatches  = (s, q) => matches([s.target, s.url, s.tool].filter(Boolean).join(" ").toLowerCase(), q);
 export const linkMatches    = (l, q) => matches([l.url, linkLabel(l), l.notes].filter(Boolean).join(" ").toLowerCase(), q);
-
-/* The Creators page's search: { people, accounts } that match, in the
-   order the page lists them (people as given, accounts most posts first,
-   linked to someone or not). Links come from /api/links?q=. */
-export function searchCreators(people, accounts, q) {
-  if (!q.trim()) return { people: [], accounts: [] };
-  return {
-    people: (people || []).filter(p => personMatches(p, q)),
-    accounts: (accounts || []).filter(a => accountMatches(a, q)),
-  };
-}
 
 /* Provided by App: { setName(name|null), reset() }. reset() puts the box
    back to the page's `?q=` (a search a page refused: the Links page's

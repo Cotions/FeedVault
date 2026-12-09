@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  FEED_SCOPE, accountMatches, linkMatches, personMatches, scopeText, searchCreators, searchScope, sourceMatches,
+  FEED_SCOPE, accountMatches, linkMatches, scopeText, searchScope, sourceMatches,
 } from "../src/lib/search.js";
 
 test("the Feed, Creators, Links and a person's page search themselves; any other page sends it to the Feed", () => {
@@ -25,14 +25,6 @@ test("the box's words: the Feed's for a page that sends it there, a person's nam
   assert.equal(scopeText(searchScope("/creators"), "Ada"), searchScope("/creators"));
 });
 
-test("a person matches by name or label, every word somewhere", () => {
-  const p = { name: "Ada Lovelace", labels: ["maths", "Engines"], accounts: [{ handle: "ada_l" }] };
-  assert.ok(personMatches(p, "ada"));
-  assert.ok(personMatches(p, "lovelace engines"));
-  assert.ok(!personMatches(p, "ada poetry"));
-  assert.ok(!personMatches(p, "ada_l"), "a handle is the Accounts section's");
-});
-
 test("an account matches by any handle, name or id; a source by target or address; a link by address, title or notes", () => {
   assert.ok(accountMatches({ handle: "new.name", handles: [{ handle: "old.name" }], id: "123" }, "old"));
   assert.ok(accountMatches({ handle: "x", name: "Display Name", id: "123" }, "display"));
@@ -45,18 +37,4 @@ test("an account matches by any handle, name or id; a source by target or addres
   // No title: the label it shows (lib/links.js linkLabel); a title hides it.
   assert.ok(linkMatches({ url: "https://ko-fi.com/ada", title: "", label: "Ko-fi tips", notes: "" }, "tips"));
   assert.ok(!linkMatches({ url: "https://ko-fi.com/ada", title: "Support", label: "Ko-fi tips", notes: "" }, "tips"));
-});
-
-test("Creators: people and accounts, linked or not, in the order given; nothing for an empty search", () => {
-  const people = [{ id: 1, name: "Moss Garden", labels: [] }, { id: 2, name: "Fern", labels: ["moss"] }, { id: 3, name: "Rock", labels: [] }];
-  const accounts = [
-    { platform: "instagram", id: "1", handle: "mossy", person: { id: 3, name: "Rock" } },
-    { platform: "twitter", id: "2", handle: "lichen" },
-    { platform: "tiktok", id: "3", handle: "moss.tok" },
-  ];
-  const found = searchCreators(people, accounts, " Moss ");
-  assert.deepEqual(found.people.map(p => p.id), [1, 2]);
-  assert.deepEqual(found.accounts.map(a => a.id), ["1", "3"]);
-  assert.deepEqual(searchCreators(people, accounts, "  "), { people: [], accounts: [] });
-  assert.deepEqual(searchCreators(null, null, "moss"), { people: [], accounts: [] });
 });
