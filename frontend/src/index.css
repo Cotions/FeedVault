@@ -2039,6 +2039,8 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
   .unmatched-table th:nth-child(1) { width: 42%; }
   .unmatched-table th:nth-child(3) { width: 100px; }
   .unmatched-table th:nth-child(4) { width: 160px; }
+  .unmatched-table th:nth-child(5) { width: 56px; }
+  .unmatched-table td.cell-actions { text-align: right; }
 }
 /* A phone: each row of a .card-table is a small card, its main cell (the
    creator, path or job) on the first line and the others as label / value
@@ -3057,11 +3059,22 @@ a.big-file-author:hover { color: var(--accent-hover); text-decoration: underline
 .dup-state.is-differs   { color: #ffd59a; background: rgba(255, 213, 154, 0.08); border: 1px solid rgba(255, 213, 154, 0.3); }
 .dup-state.is-pending   { color: var(--muted); border: 1px solid var(--border); }
 .dup-state.is-repost    { color: #c9b8ff; background: rgba(150, 120, 255, 0.1); border: 1px solid rgba(170, 150, 255, 0.35); }
+/* Up to four cards a row, each at least 170px: the cards grow with the
+   page rather than sit in its left half. */
 .dup-members {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 210px));
+  grid-template-columns: repeat(auto-fill, minmax(max(170px, calc((100% - 36px) / 4)), 1fr));
   gap: 12px;
 }
+.dup-tick-all { width: 18px; height: 18px; margin: 0 2px 0 0; flex-shrink: 0; accent-color: var(--danger-fill); cursor: pointer; }
+/* What the group's resolve does, right under its cards. */
+.dup-group-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.dup-group-foot > .dup-plan { margin: 0; }
+.dup-lede { display: flex; align-items: center; gap: 6px; }
+.lede-help { display: inline-flex; color: var(--muted); cursor: help; border-radius: 50%; }
+.lede-help:hover { color: var(--text); }
+.lede-help:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
+.dup-kept { color: var(--glow); }
 .dup-member { cursor: pointer; }
 /* Marked for the trash: red, a whole post more so than a lone picture. */
 .dup-member.is-picture { border-color: rgba(229, 72, 77, 0.6); }
@@ -3080,7 +3093,7 @@ a.big-file-author:hover { color: var(--accent-hover); text-decoration: underline
 }
 .dup-badge-keep { color: #a5f0bf; border-color: rgba(74, 222, 128, 0.4); }
 .dup-badge-trash { color: #ffb3b5; background: rgba(30, 8, 10, 0.88); border-color: rgba(229, 72, 77, 0.55); }
-.dup-plan { margin: -4px 0 10px; font-size: var(--fs-sm); color: var(--text-dim); display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.dup-plan { margin: 0; font-size: var(--fs-sm); color: var(--text-dim); display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .dup-plan.is-lossy, .dup-warn { color: #ffd59a; }
 .dup-state.is-trash { color: #ffb3b5; background: rgba(229, 72, 77, 0.1); border: 1px solid rgba(229, 72, 77, 0.4); }
 /* Picture or whole post, for a member marked for the trash. */
@@ -3099,6 +3112,8 @@ a.big-file-author:hover { color: var(--accent-hover); text-decoration: underline
 .dup-member-foot { display: flex; flex-direction: column; gap: 2px; padding: 7px 10px 8px; min-width: 0; }
 .dup-folder { font-family: var(--mono); font-size: var(--fs-2xs); font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dup-member-sub { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 3px; margin: -3px; }
+/* Who, when, how many files, what else: wraps to a second line, never cut. */
+.dup-member-sub.is-meta { white-space: normal; overflow-wrap: anywhere; }
 /* A long handle is cut inside its own link, whose ring then fits the line. */
 .dup-member-sub > .text-link { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
 .dup-diff { font-family: var(--mono); font-size: var(--fs-2xs); color: #ffd59a; }
@@ -3261,20 +3276,17 @@ a.btn-primary { color: var(--on-accent); }
   background: var(--bg-soft); border: 1px solid var(--border-soft); border-radius: 10px;
 }
 .tag-row:hover { border-color: var(--border); }
-.tag-row-main { flex: 1 1 160px; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 10px 12px; color: var(--text-dim); }
-.tag-row-main:hover { color: var(--text); }
-.tag-row-main .icon { color: var(--accent-hover); flex-shrink: 0; }
-.tag-row-name { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tag-row-actions { display: flex; gap: 2px; flex-shrink: 0; }
-/* The 160px basis above makes the actions wrap under the name on a phone
-   rather than squeezing the name to its first letter. */
+/* A row: the tag's own chip (its colour), the count at the right next to
+   the row's ⋯. */
+.tag-row-main { flex: 1 1 160px; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 4px 8px 10px; color: var(--text-dim); }
+.tag-row-main > .tag-chips { flex: 0 1 auto; flex-wrap: nowrap; }
+.tag-row-main > .tag-chips .tag-chip { max-width: 100%; }
+.tag-row-main:hover .tag-chip:not(.has-color) { color: var(--glow); }
+.tag-row-main > .creator-count { margin-left: auto; flex-shrink: 0; }
+.tag-row-menu { flex-shrink: 0; }
 .tag-row { flex-wrap: wrap; }
 .tag-row.is-unused { opacity: 0.55; }
-.tag-row.is-unused:hover { opacity: 1; }
-.tag-row-main .icon.has-color { color: var(--tag); }
-.tag-color-btn { display: inline-flex; align-items: center; gap: 6px; }
-.tag-swatch { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
-.tag-swatch.is-none { border: 1px dashed var(--text-faint, var(--text-dim)); }
+.tag-row.is-unused:is(:hover, :focus-within) { opacity: 1; }
 .tag-palette { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 12px 10px; }
 .tag-swatch-btn { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
 .tag-swatch-btn.is-on { border-color: var(--text); }
@@ -3331,13 +3343,17 @@ a.btn-primary { color: var(--on-accent); }
 .collection-card[draggable="true"] { cursor: grab; }
 .collection-card.is-dragging { opacity: 0.4; }
 .collection-card.is-over { border-color: var(--glow); box-shadow: var(--ring); transform: scale(1.02); }
-.collection-card-link { display: flex; flex-direction: column; color: inherit; }
+.collection-card-link { flex: 1; display: flex; flex-direction: column; color: inherit; }
 .collection-card .collection-tile-bar { border-top: 1px solid var(--border-soft); }
 .collection-cover {
-  aspect-ratio: 1; display: flex; align-items: center; justify-content: center;
+  /* Hidden overflow: a portrait cover stays in its square, not taller. */
+  aspect-ratio: 1; overflow: hidden; display: flex; align-items: center; justify-content: center;
   background: var(--surface-2); color: var(--muted);
 }
 .collection-cover img { width: 100%; height: 100%; object-fit: cover; }
+/* No cover yet: a lower tile, so a grid of new collections is not all
+   blank squares. Beside a cover in its row it grows to match. */
+.collection-cover.is-empty { aspect-ratio: auto; flex: 1; min-height: 120px; }
 .collection-card-info { display: flex; align-items: center; gap: 8px; padding: 10px 12px; }
 .collection-card-name { flex: 1; min-width: 0; font-weight: 700; font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -3394,6 +3410,7 @@ a.btn-primary { color: var(--on-accent); }
 }
 .job-spin { color: var(--blue); }
 .job-title { font-size: var(--fs-md); font-weight: 600; color: var(--text); }
+.job-account .platform-icon { display: inline-block; vertical-align: -2px; margin-right: 3px; }
 .job-params { font-size: var(--fs-sm); font-weight: 500; color: var(--text-dim); }
 .job-argv {
   flex: 1; min-width: 120px;
@@ -3471,6 +3488,12 @@ details.dl-row[open] .settings-more-chev { transform: none; }
 .script-refused { margin: 0; }
 .script-meta { font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .script-path { font-size: var(--fs-sm); overflow-wrap: anywhere; user-select: all; }
+/* Scripts' intro: one line, the folder in a chip with its Copy (#267). */
+.script-dir-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.script-dir-line .script-path { padding: 2px 8px; border: 1px solid var(--border-soft); border-radius: 6px; background: var(--bg-soft); }
+.script-id { display: block; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+/* A template's command, whole: wraps instead of being cut (#267). */
+.script-row .job-argv { white-space: pre-wrap; overflow-wrap: anywhere; text-overflow: clip; }
 .script-content {
   margin: 0; max-height: 360px; overflow: auto;
   padding: 10px 12px;
@@ -4641,7 +4664,6 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
      buttons go to a row of their own instead. */
   .page-head-text { flex: 1 1 160px; flex-direction: column; align-items: flex-start; gap: 0; padding-top: 0; margin-bottom: 0; }
   .page-head-actions { flex-wrap: nowrap; flex-shrink: 0; gap: 6px; }
-  .page-head-actions:has(.collection-new) { flex: 1 1 100%; }
   .page-head-actions :is(.btn-secondary, .btn-danger-soft) { padding-inline: 10px; }
   /* The Feed's Mark all seen and All posts: the icon alone (the name stays
      for screen readers, and in the title), so the title keeps its row. */
@@ -4649,13 +4671,6 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
   .page-head-actions :is(.feed-mark-seen, .feed-all-posts) { width: 44px; padding-inline: 0; justify-content: center; }
 }
 
-/* A Tags row's own actions wait for the pointer (or focus) on a desktop:
-   the names and counts read first. Always shown on touch. (A link's card
-   keeps its buttons in sight.) */
-@media (hover: hover) {
-  .tag-row .tag-row-actions { opacity: 0; transition: opacity 0.12s; }
-  .tag-row:is(:hover, :focus-within) .tag-row-actions { opacity: 1; }
-}
 /* Review: a toast on the title's line, under the header, never over the
    media's lower part, the caption or the buttons. */
 body:has(.review) .toasts {

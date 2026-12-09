@@ -64,16 +64,16 @@ export function jobDuration(job, now = Date.now() / 1000) {
   return `${Math.floor(s / 3600)} h${Math.floor((s % 3600) / 60) ? ` ${Math.floor((s % 3600) / 60)} min` : ""}`;
 }
 
-// The history's Exit cell: { text, title }. A cancelled job was stopped by
+// An ended job's exit code, for its state chip's title (the history has no
+// Exit column, #267): null when it has none. A cancelled job was stopped by
 // FeedVault (SIGTERM, then SIGKILL): its code is the signal (-15), not the
-// tool's answer, so it reads "—" with the raw code in the title (#139).
-// A code below 0 is a signal on any job, which the title says.
-export function jobExit(job) {
+// tool's answer, which the title says (#139). A code below 0 is a signal
+// on any job.
+export function jobExitTitle(job) {
   const code = job.exit_code;
-  if (code == null) return { text: "—", title: undefined };
+  if (code == null) return null;
   const raw = code < 0 ? `ended by signal ${-code} (exit code ${code})` : `exit code ${code}`;
-  if (job.state === "cancelled") return { text: "—", title: `Cancelled: ${raw}` };
-  return { text: String(code), title: code < 0 ? raw : undefined };
+  return job.state === "cancelled" ? `Cancelled: ${raw}` : raw[0].toUpperCase() + raw.slice(1);
 }
 
 // The style of an ended job's toast: "ok", "err", or "info" for one the

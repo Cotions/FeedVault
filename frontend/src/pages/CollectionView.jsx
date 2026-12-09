@@ -12,10 +12,12 @@ import Icon from "../components/Icon";
 import ConfirmDialog from "../components/ConfirmDialog";
 import DiscardDialog from "../components/DiscardDialog";
 import PageHeader from "../components/PageHeader";
+import ActionMenu from "../components/ActionMenu";
 
 const PAGE = 60;
 
-/* One collection, in its order. Drag a tile onto another to move it there
+/* One collection, in its order. Rename and Delete sit in the head's ⋯ menu
+   (the sidebar and the browser's Back lead back to Collections). Drag a tile onto another to move it there
    (or use its arrows); the new order of the loaded posts is saved at once. */
 export default function CollectionView() {
   const { id } = useParams();
@@ -34,7 +36,7 @@ export default function CollectionView() {
   // remove below), else to the card, never onto <body> (#139).
   const cardRef = useRef(null);
   const { onFocus, onBlur } = useKeepFocus(cardRef);
-  // The rename form shut (saved, cancelled, Esc): focus on it goes back to Rename.
+  // The rename form shut (saved, cancelled, Esc): focus on it goes back to the ⋯ button.
   const renameRef = useRef(null);
   const wasRenaming = useRef(false);
   useEffect(() => {
@@ -148,11 +150,10 @@ export default function CollectionView() {
 
   // Before the collection loads, or when it cannot: the same head, with a
   // stand-in title, so nothing jumps when it comes.
-  const back = <Link to="/collections" className="btn-secondary btn-back"><Icon name="back" size={15} />Collections</Link>;
   if (error && (!current || !collection)) {
     return (
       <>
-        <PageHeader title="Collection" back={back} />
+        <PageHeader title="Collection" />
         <div className="card"><div className="empty">
           {error.status === 404 ? "No such collection." : `Could not load the collection: ${error.message}`}{" "}
           <Link to="/collections" className="text-link">All collections</Link>
@@ -163,7 +164,7 @@ export default function CollectionView() {
   if (!current || !collection) {
     return (
       <>
-        <PageHeader title="Collection" back={back} />
+        <PageHeader title="Collection" />
         <div className="card"><div className="empty">Loading…</div></div>
       </>
     );
@@ -183,15 +184,18 @@ export default function CollectionView() {
           </form>
         )}
         sub={total.toLocaleString()}
-        back={back}
-        actions={<>
-          {renaming == null && (
-            <button type="button" ref={renameRef} className="btn-ghost" onClick={() => setRenaming(collection.name)}>Rename</button>
-          )}
-          <button type="button" className="btn-danger-soft" onClick={() => setConfirmDel(true)}>
-            <Icon name="trash" size={14} />Delete collection
-          </button>
-        </>}
+        actions={(
+          <ActionMenu
+            label={`More for ${collection.name}`}
+            buttonRef={renameRef}
+            items={[
+              renaming == null && { label: "Rename", icon: "pencil", onSelect: () => setRenaming(collection.name) },
+              "separator",
+              { label: "Delete collection", icon: "trash", danger: true, onSelect: () => setConfirmDel(true),
+                title: "The posts in it stay" },
+            ]}
+          />
+        )}
       />
       <div className="card" ref={cardRef} tabIndex={-1} role="region" aria-label="Posts in this collection"
            onFocus={onFocus} onBlur={onBlur}>

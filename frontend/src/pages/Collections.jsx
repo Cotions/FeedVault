@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { getCollections, createCollection, reorderCollections } from "../lib/api";
 import { useApi } from "../lib/useApi";
@@ -8,33 +8,35 @@ import { cleanName } from "../lib/tags";
 import { useFollowFocus } from "../lib/layout";
 import Icon from "../components/Icon";
 import PageHeader from "../components/PageHeader";
+import ConfirmDialog from "../components/ConfirmDialog";
 
-/* Every collection as a cover tile with its post count, and a field to start
-   a new one. Drag a tile onto another (or use its arrows) to move it there.
+/* Every collection as a cover tile with its post count (a lower tile with
+   no cover yet), and New collection, a small dialog like New person. Drag a tile onto another (or use its arrows) to move it there.
    Posts are added from the Feed (select mode), a post page or Review (C). */
 export default function Collections() {
   const { refreshKey } = useScan();
   const { data, error, loading, reload } = useApi(getCollections, refreshKey);
   const toast = useToast();
-  const [name, setName] = useState("");
+  const [adding, setAdding] = useState(null);           // { name, error }: the New collection dialog
+  const nameRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState(null);               // { from, over }
   const [order, setOrder] = useState(null);             // { of, list }: the list as moved, until data reloads
   const list = (order && order.of === data ? order.list : data) || [];
   const { listRef, follow } = useFollowFocus();
 
-  async function create(e) {
-    e.preventDefault();
-    const clean = cleanName(name);
-    if (!clean) return;
+  async function create() {
+    const clean = cleanName(adding?.name || "");
+    if (!clean || busy) return;
     setBusy(true);
     try {
       const r = await createCollection(clean);
-      if (!r?.ok) { toast(r?.error || "Could not create the collection.", "err"); return; }
-      setName("");
+      if (!r?.ok) { setAdding(a => a && { ...a, error: r?.error || "Could not create the collection." }); return; }
+      setAdding(null);
+      toast(`Created “${r.collection.name}”.`);
       reload();
     } catch (err) {
-      toast(err.message, "err");
+      setAdding(a => a && { ...a, error: err.message });
     } finally {
       setBusy(false);
     }
@@ -72,13 +74,9 @@ export default function Collections() {
         title="Collections"
         sub={data ? list.length.toLocaleString() : "…"}
         actions={(
-          <form className="collection-new" onSubmit={create}>
-            <input type="text" maxLength={64} placeholder="New collection…" aria-label="New collection name"
-                   value={name} onChange={e => setName(e.target.value)} />
-            <button type="submit" className="btn-secondary" disabled={busy || !name.trim()}>
-              <Icon name="plus" size={14} />Create
-            </button>
-          </form>
+          <button type="button" className="btn-secondary" onClick={() => setAdding({ name: "", error: null })}>
+            <Icon name="plus" size={14} />New collection
+          </button>
         )}
       />
       <div className="card">
@@ -88,7 +86,7 @@ export default function Collections() {
           <div className="empty">Loading…</div>
         ) : list.length === 0 ? (
           <div className="empty">
-            No collections yet. Name one above, or pick posts in the Feed's select mode and choose “Collection…”.
+            No collections yet. Start one with New collection, or pick posts in the Feed's select mode and choose “Collection…”.
           </div>
         ) : (
           <>
@@ -107,11 +105,13 @@ export default function Collections() {
                   onDragEnd={() => setDrag(null)}
                 >
                   <Link to={`/collections/${c.id}`} className="collection-card-link" draggable={false}>
-                    <span className="collection-cover">
-                      {c.cover && c.cover.poster !== false
-                        ? <img src={c.cover.url} alt="" loading="lazy" decoding="async" draggable={false} />
-                        : <Icon name="bookmark" size={28} />}
-                    </span>
+                    {c.cover && c.cover.poster !== false ? (
+                      <span className="collection-cover">
+                        <img src={c.cover.url} alt="" loading="lazy" decoding="async" draggable={false} />
+                      </span>
+                    ) : (
+                      <span className="collection-cover is-empty"><Icon name="bookmark" size={22} /></span>
+                    )}
                     <span className="collection-card-info">
                       <span className="collection-card-name" title={c.name}>{c.name}</span>
                       <span className="creator-count">{c.count}</span>
@@ -134,6 +134,31 @@ export default function Collections() {
           </>
         )}
       </div>
+      <ConfirmDialog
+        open={!!adding}
+        title="New collection"
+        confirmLabel="Create"
+        busy={busy}
+        error={adding?.error}
+        onConfirm={create}
+        onCancel={() => setAdding(null)}
+        initialFocus={nameRef}
+        confirmDisabled={!adding?.name.trim()}
+      >
+        <label className="dialog-field">
+          <span>Name</span>
+          <input
+            ref={nameRef}
+            type="text"
+            className="page-filter"
+            maxLength={64}
+            value={adding?.name || ""}
+            onChange={e => setAdding(a => ({ ...a, name: e.target.value, error: null }))}
+            onKeyDown={e => { if (e.key === "Enter" && adding?.name.trim() && !busy) create(); }}
+          />
+        </label>
+        <p className="dim">Add posts from the Feed (Select, then “Collection…”), a post page, or with C in Review.</p>
+      </ConfirmDialog>
     </>
   );
 }

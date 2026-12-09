@@ -585,7 +585,8 @@ test.describe("focus stays off <body>", () => {
       await expect(row).toHaveCount(0, { timeout: 20_000 });
       expect((await api(request, "GET", `/api/jobs/${jobId}`)).state).toBe("cancelled");
       await expect.poll(() => onBody(page), "focus after the cancelled job's row went").toBe(false);
-      await expect(page.getByRole("region", { name: "Running and queued jobs" })).toBeFocused();
+      // Nothing runs any more: the list's card went, focus is on the history.
+      await expect(page.getByRole("region", { name: "Job history" })).toBeFocused();
     } finally {
       fs.writeFileSync(fake, kept);
       if (jobId != null) {
