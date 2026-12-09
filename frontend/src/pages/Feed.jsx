@@ -9,14 +9,15 @@ import { useScan } from "../lib/scan";
 import { useJobs } from "../lib/jobs";
 import { useToast } from "../lib/toast";
 import { useUndoDelete } from "../lib/useUndoDelete";
-import { KINDS, platformLabel, fmtBytes, fmtInt, plural } from "../lib/fmt";
+import { KINDS, platformLabel, fmtBytes, fmtInt, plural, postPath } from "../lib/fmt";
 import { sameTag, searchTags, tagsMatch, withTags } from "../lib/tags";
-import { personPath } from "../lib/people";
+import { personPath, personText, accountText, matches } from "../lib/people";
 import PostCard from "../components/PostCard";
 import Icon from "../components/Icon";
 import ConfirmDialog from "../components/ConfirmDialog";
 import DeleteErrors from "../components/DeleteErrors";
 import SelectionBar from "../components/SelectionBar";
+import { setBrowse } from "../lib/browse";
 import BulkTagDialog from "../components/BulkTagDialog";
 import CollectionDialog from "../components/CollectionDialog";
 import CreatorPicker from "../components/CreatorPicker";
@@ -169,7 +170,11 @@ export default function Feed() {
   function noteOpened(e) {
     if (sel.active) return;
     const card = e.target.closest?.(":is(a.post-cover, a.post-textbody, a.post-excerpt)")?.closest(".post-card");
-    if (card) OPENED.set(location.key, card.dataset.postId);
+    if (!card) return;
+    OPENED.set(location.key, card.dataset.postId);
+    // The post page steps along the loaded posts; Back lands on the last one shown.
+    const key = location.key;
+    setBrowse(posts, postPath, id => OPENED.set(key, String(id)));
   }
   const selectedBytes = selectedPosts.reduce((n, p) => n + (p.bytes || 0), 0);
   // Text-only posts have none: their dialog says no "(0 media, 0 B)".
@@ -322,6 +327,15 @@ export default function Feed() {
     else if (c.person) setParam({ person: String(c.person.id), author: "", platform: "" });
     else setParam({ platform: c.account.platform, author: c.account.id, person: "" });
   }
+  // A search names people or accounts too: offer their pages above the posts
+  // (#263). Accounts a person already holds show under that person.
+  const searchHits = useMemo(() => {
+    if (!q || q.startsWith("tag:") || person || author) return null;
+    const people = (peopleApi.data || []).filter(p => matches(personText(p), q));
+    const held = new Set((peopleApi.data || []).flatMap(p => (p.accounts || []).map(a => `${a.platform}:${a.id}`)));
+    const accounts = authors.filter(a => !held.has(`${a.platform}:${a.id}`) && matches(accountText(a), q));
+    return people.length || accounts.length ? { people: people.slice(0, 8), accounts: accounts.slice(0, 8) } : null;
+  }, [q, person, author, peopleApi.data, authors]);
   const selectedAuthor = author
     ? authors.find(a => (a.id === author || a.aliases?.includes(author)) && (!platform || a.platform === platform)) : null;
   const selectedPerson = person ? (peopleApi.data || []).find(p => String(p.id) === person) : null;
@@ -592,6 +606,22 @@ export default function Feed() {
           )
         ) : (
           <>
+            {searchHits && (
+              <nav className="search-hits" aria-label="People and accounts matching the search">
+                {searchHits.people.length > 0 && <span className="search-hits-label">People</span>}
+                {searchHits.people.map(p => (
+                  <Link key={`p${p.id}`} to={personPath(p.id)} className="search-hit">{p.name}</Link>
+                ))}
+                {searchHits.accounts.length > 0 && <span className="search-hits-label">Accounts</span>}
+                {searchHits.accounts.map(a => (
+                  <button key={`a${a.platform}:${a.id}`} type="button" className="search-hit"
+                    title={`Only ${a.handle || a.id}'s posts`}
+                    onClick={() => setParam({ platform: a.platform, author: a.id, person: "", q: "" })}>
+                    {a.handle || a.name || a.id} <span className="dim">· {platformLabel(a.platform)}</span>
+                  </button>
+                ))}
+              </nav>
+            )}
             <div className={`masonry${current ? "" : " is-stale"}`} aria-busy={!current} onClick={noteOpened}>
               {posts.map((p, i) => (
                 <PostCard
@@ -614,9 +644,6 @@ export default function Feed() {
             )}
             {sel.active && (
               <SelectionBar selection={sel} loaded={posts.length}>
-                {selectedCount > 0 && (
-                  <span className="select-size mono" title="Media files of the selected posts">{fmtBytes(selectedBytes)}</span>
-                )}
                 <button type="button" className="btn-secondary" onClick={() => setTagging(true)} disabled={!selectedCount}>
                   <Icon name="tag" size={14} />Tag…
                 </button>
@@ -627,7 +654,7 @@ export default function Feed() {
                   <Icon name="check" size={14} />{keeping ? "Keeping…" : "Keep"}
                 </button>
                 <button type="button" className="btn-danger" onClick={() => { setDlgError(null); setConfirmDel(true); }} disabled={!selectedCount}>
-                  <Icon name="trash" size={14} />Delete…
+                  <Icon name="trash" size={14} />Trash…
                 </button>
               </SelectionBar>
             )}
@@ -650,8 +677,8 @@ export default function Feed() {
           danger
           busy={deleting}
           error={dlgError}
-          title={`Delete ${selectedCount} post${selectedCount === 1 ? "" : "s"}?`}
-          confirmLabel={`Delete ${selectedCount} post${selectedCount === 1 ? "" : "s"}`}
+          title={`Trash ${selectedCount} post${selectedCount === 1 ? "" : "s"}?`}
+          confirmLabel={`Trash ${selectedCount} post${selectedCount === 1 ? "" : "s"}`}
           onConfirm={runDelete}
           onCancel={() => setConfirmDel(false)}
         >

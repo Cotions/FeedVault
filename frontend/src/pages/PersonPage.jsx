@@ -6,7 +6,8 @@ import { useApi } from "../lib/useApi";
 import { useScan } from "../lib/scan";
 import { useJobs } from "../lib/jobs";
 import { useToast } from "../lib/toast";
-import { fmtAgo, fmtBytes, fmtInt, plural } from "../lib/fmt";
+import { fmtAgo, fmtBytes, fmtInt, plural, postPath } from "../lib/fmt";
+import { setBrowse } from "../lib/browse";
 import { cleanGender, sameLabels } from "../lib/people";
 import Icon from "../components/Icon";
 import ConfirmDialog from "../components/ConfirmDialog";
@@ -57,7 +58,7 @@ function PersonPosts({ person: p, refreshKey, fresh, busy, onMarkSeen }) {
         )}
       </div>
       {error ? <div className="empty">Could not load their posts: {error.message}</div> : (
-        <div className="person-posts-grid" aria-busy={!posts}>
+        <div className="person-posts-grid" aria-busy={!posts} onClick={() => posts && setBrowse(posts, postPath)}>
           {posts ? posts.map((post, i) => <PostCard key={post.id} post={post} index={i} />)
             : Array.from({ length: Math.min(p.count, STRIP) }, (_, i) => <div key={i} className="person-post-skeleton" />)}
         </div>

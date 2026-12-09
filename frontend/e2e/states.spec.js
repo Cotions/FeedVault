@@ -416,7 +416,7 @@ test.describe("jumps land below the header", () => {
 // does Tab along the bar (#119: the button sits in the room scroll-padding
 // keeps for the bar, and each close scrolled the Feed down by that room).
 test.describe("closing a selection bar dialog leaves the Feed where it was", () => {
-  for (const name of ["Tag…", "Collection…", "Delete…"]) {
+  for (const name of ["Tag…", "Collection…", "Trash…"]) {
     test(name, async ({ page }) => {
       await atSize(page, SIZES[1]);
       await open(page, "Feed");

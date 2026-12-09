@@ -17,6 +17,7 @@ import TagChips from "../components/TagChips";
 import TagInput from "../components/TagInput";
 import CollectionDialog from "../components/CollectionDialog";
 import PageHeader from "../components/PageHeader";
+import { browseAt, browseMoved } from "../lib/browse";
 
 // A delete's size, as the post's `disk` gives it beforehand and the delete
 // reports after: every file, metadata included, so both say the same.
@@ -96,6 +97,38 @@ export default function PostPage() {
   // from inside the app; a direct link has no history, so go to the feed.
   const back = () => (location.key !== "default" ? navigate(-1) : navigate("/"));
 
+  // Opened from a list (the Feed, a creator's feed, a person's posts): step
+  // along it. A replace, so Back still returns to the list in one step.
+  const browse = browseAt(location.pathname);
+  const step = useCallback(to => {
+    if (!to) return;
+    browseMoved(to);
+    navigate(to, { replace: true, state: location.state });
+  }, [navigate, location.state]);
+  const prevPath = browse?.prev, nextPath = browse?.next;
+  const mediaCount = post?.media?.length ?? 0;
+  useEffect(() => {
+    function onKey(e) {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
+      const t = e.target;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable) return;
+      if (document.querySelector("dialog[open], [role=alertdialog], [role=dialog]")) return;
+      const key = e.key;
+      // J / K always; the arrows only when the carousel does not use them.
+      const arrows = mediaCount < 2;
+      if (key === "j" || key === "J" || (arrows && key === "ArrowRight")) {
+        if (nextPath) { e.preventDefault(); step(nextPath); }
+      } else if (key === "k" || key === "K" || (arrows && key === "ArrowLeft")) {
+        if (prevPath) { e.preventDefault(); step(prevPath); }
+      } else if (key === "Escape") {
+        e.preventDefault();
+        back();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   // A stale post from the previous route must not render under the new URL.
   const matches = post && post.platform === platform && post.post_id === postId;
 
@@ -152,11 +185,24 @@ export default function PostPage() {
     <PageHeader
       className="post-page-head"
       title="Post"
-      back={(
-        <button type="button" className="btn-secondary btn-back" onClick={back}>
+      back={(<>
+        <button type="button" className="btn-secondary btn-back" onClick={back} title="Back to the list (Esc)">
           <Icon name="back" size={15} />Back
         </button>
-      )}
+        {browse && (
+          <div className="post-step" role="group" aria-label="Posts of the list">
+            <button type="button" className="btn-secondary post-step-btn" onClick={() => step(prevPath)} disabled={!prevPath}
+                    aria-label="Previous post" title={mediaCount < 2 ? "Previous post (K or ←)" : "Previous post (K)"}>
+              <Icon name="chevLeft" size={15} />
+            </button>
+            <span className="post-step-count mono">{browse.index + 1} / {browse.count}</span>
+            <button type="button" className="btn-secondary post-step-btn" onClick={() => step(nextPath)} disabled={!nextPath}
+                    aria-label="Next post" title={mediaCount < 2 ? "Next post (J or →)" : "Next post (J)"}>
+              <Icon name="chevRight" size={15} />
+            </button>
+          </div>
+        )}
+      </>)}
       actions={shown && (
         // Neutral: the red is for the confirm it opens.
         <button type="button" className="btn-secondary" onClick={() => ask({ type: "post" })}>

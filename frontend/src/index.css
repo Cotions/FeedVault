@@ -4738,3 +4738,14 @@ body:has(.modal-overlay, .review-help) .toasts { z-index: 90; }
   .theme-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .settings-more:not([open]) > .settings-more-body { display: none; }
+/* Post page: previous / next post of the list it was opened from (#263). */
+.post-step { display: inline-flex; align-items: center; gap: 4px; }
+.post-step-btn { padding: 0; width: 36px; min-height: 36px; justify-content: center; }
+.post-step-count { font-size: var(--fs-sm); color: var(--muted); min-width: 4.5em; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* Feed search: people and accounts the query names (#263). */
+.search-hits { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; }
+.search-hits-label { font-size: var(--fs-sm); color: var(--muted); margin-right: 2px; }
+.search-hits-label:not(:first-child) { margin-left: 8px; }
+.search-hit { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-size: var(--fs-sm); text-decoration: none; cursor: pointer; }
+.search-hit:hover { border-color: var(--accent); }
