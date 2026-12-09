@@ -3796,7 +3796,7 @@ a.chip.platform-chip:hover { color: var(--accent-hover); border-color: rgba(var(
 .about-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
 .about-facts { color: var(--text-dim); overflow-wrap: anywhere; }
 .about-summary .creator-sub { white-space: normal; }
-.about-summary > .about-edit { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: var(--fs-sm); }
+.about-summary > .about-edit { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 4px 10px; font-size: var(--fs-sm); }   /* a 24px target whatever the font */
 /* A person card's country, before the name, and labels on one line, cut
    to fit (the line's title names them all). */
 .person-flag { margin-right: 6px; }
