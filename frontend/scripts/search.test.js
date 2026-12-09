@@ -1,29 +1,25 @@
 // Checks for lib/search.js: which pages the header's search box searches,
-// and what the Creators and person pages' searches find. Run with `npm test`.
+// and what the Creators page's search finds. Run with `npm test`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   FEED_SCOPE, accountMatches, linkMatches, scopeText, searchScope, sourceMatches,
 } from "../src/lib/search.js";
 
-test("the Feed, Creators, Links and a person's page search themselves; any other page sends it to the Feed", () => {
+test("the Feed, Creators and Links search themselves; any other page, a person's too, sends it to the Feed", () => {
   assert.equal(searchScope("/"), FEED_SCOPE);
   assert.equal(searchScope("/creators").placeholder, "Search creators, accounts, links…");
   assert.equal(searchScope("/links").label, "Search links");
-  assert.equal(searchScope("/people/12").person, true);
-  for (const path of ["/tags", "/review", "/settings", "/people/12/more", "/creators/x", "/p/instagram/abc"]) {
+  for (const path of ["/people/12", "/tags", "/review", "/settings", "/people/12/more", "/creators/x", "/p/instagram/abc"]) {
     assert.equal(searchScope(path), null, path);
   }
 });
 
-test("the box's words: all posts for a page that sends it to the Feed, a person's name once known", () => {
+test("the box's words: all posts for a page that sends it to the Feed, a person's page included", () => {
   assert.equal(scopeText(null).placeholder, "Search all posts…");
   assert.equal(scopeText(null).short, "Search posts");
-  const person = searchScope("/people/3");
-  assert.equal(scopeText(person, null).placeholder, "Search their profiles, links…");
-  assert.equal(scopeText(person, "Ada").placeholder, "Search Ada's profiles, links…");
-  assert.equal(scopeText(person, "Ada").label, "Search Ada's profiles and links");
-  assert.equal(scopeText(searchScope("/creators"), "Ada"), searchScope("/creators"));
+  assert.equal(scopeText(searchScope("/people/3")).placeholder, "Search all posts…");
+  assert.equal(scopeText(searchScope("/creators")), searchScope("/creators"));
 });
 
 test("an account matches by any handle, name or id; a source by target or address; a link by address, title or notes", () => {

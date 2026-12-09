@@ -71,7 +71,13 @@ export function fmtAgo(ts, now = Date.now()) {
   if (s < 60)    return `${s}s ago`;
   if (s < 3600)  return `${Math.floor(s / 60)}m ago`;
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  return `${Math.floor(s / 86400)}d ago`;
+  const days = Math.floor(s / 86400);
+  if (days < 30) return `${days}d ago`;
+  // Past a month, days are hard to read ("1003d"): months, then years.
+  const months = Math.max(1, Math.floor(days / 30.44));
+  if (days < 365) return months === 1 ? "1 month ago" : `${months} months ago`;
+  const years = Math.max(1, Math.floor(days / 365.25));
+  return years === 1 ? "1 year ago" : `${years} years ago`;
 }
 
 // How long until ``ts`` (Unix seconds): "in 40 s", "in 2 min". Used for a
