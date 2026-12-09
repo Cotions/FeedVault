@@ -12,21 +12,26 @@ import { offsite } from "./harness.js";
 // for a tab of a test's own), and when the last of them, and of its /api
 // ones, started or ended: for idle() and quiet(). As networkidle does, a
 // new document drops the old one's requests, and a stream (EventSource,
-// WebSocket) does not count.
+// WebSocket) does not count. Nor does a font: Chromium sometimes never
+// reports the end of a font's load (no response, no finish, no failure,
+// though the server answered it), which left idle() waiting 10 s for it
+// (#172). settle() waits on document.fonts.ready instead, the page's own
+// word on its fonts.
 const inFlight = new WeakMap();
 const isApi = r => new URL(r.url()).pathname.startsWith("/api/");
 function trackRequests(page) {
   if (inFlight.has(page)) return;
-  const t = { open: new Set(), last: { all: Date.now(), api: Date.now() } };
+  const t = { open: new Set(), answered: new WeakMap(), last: { all: Date.now(), api: Date.now() } };
   inFlight.set(page, t);
   const touch = r => { t.last.all = Date.now(); if (isApi(r)) t.last.api = t.last.all; };
   page.on("request", r => {
-    if (["eventsource", "websocket"].includes(r.resourceType())) return;
+    if (["eventsource", "websocket", "font"].includes(r.resourceType())) return;
     if (r.isNavigationRequest() && r.frame() === page.mainFrame()) t.open.clear();
     t.open.delete(r.redirectedFrom());
     t.open.add(r);
     touch(r);
   });
+  page.on("response", r => t.answered.set(r.request(), r.status()));
   for (const ev of ["requestfinished", "requestfailed"]) page.on(ev, r => { if (t.open.delete(r)) touch(r); });
 }
 
@@ -37,7 +42,11 @@ const busy = (t, kind) => [...t.open].filter(r => kind === "all" || isApi(r)).le
 async function noRequestFor(page, kind, ms, end, what) {
   const t = inFlight.get(page);
   while (busy(t, kind) || Date.now() - t.last[kind] < ms) {
-    if (Date.now() > end) throw new Error(`${what}: still busy after 10s (${busy(t, kind)} in flight)`);
+    if (Date.now() > end) {
+      // Which ones: a timeout that only counts them cannot be told from a slow runner (#172).
+      const open = [...t.open].filter(r => kind === "all" || isApi(r)).map(r => `${r.method()} ${r.url()} (${r.resourceType()}, ${t.answered.has(r) ? `answered ${t.answered.get(r)}` : "no answer"})`);
+      throw new Error(`${what}: still busy after 10s (${open.length} in flight${open.length ? `: ${open.join(", ")}` : ""})`);
+    }
     await page.waitForTimeout(25);
   }
 }
