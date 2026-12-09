@@ -2,7 +2,7 @@
 // column and which toast style it gets (#139). Run with `npm test`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { endTone, jobExit, scriptJobToReopen, slimJobs } from "../src/lib/jobs.js";
+import { endTone, jobExitTitle, scriptJobToReopen, slimJobs } from "../src/lib/jobs.js";
 
 test("Scripts opens again the log of the newest script run still going (#149)", () => {
   assert.equal(scriptJobToReopen(null), null);
@@ -35,22 +35,19 @@ test("Settings follows the newest count and the newest run of the metadata clean
   assert.deepEqual(slimJobs(jobs.slice(3, 4)), { preview: jobs[3], apply: null });
 });
 
-test("a cancelled job's signal is not shown as its exit code", () => {
-  assert.deepEqual(jobExit({ state: "cancelled", exit_code: -15 }),
-    { text: "—", title: "Cancelled: ended by signal 15 (exit code -15)" });
-  assert.deepEqual(jobExit({ state: "cancelled", exit_code: -9 }),
-    { text: "—", title: "Cancelled: ended by signal 9 (exit code -9)" });
-  assert.deepEqual(jobExit({ state: "cancelled", exit_code: null }), { text: "—", title: undefined });
+test("a cancelled job's state chip says its signal, not an exit code", () => {
+  assert.equal(jobExitTitle({ state: "cancelled", exit_code: -15 }), "Cancelled: ended by signal 15 (exit code -15)");
+  assert.equal(jobExitTitle({ state: "cancelled", exit_code: -9 }), "Cancelled: ended by signal 9 (exit code -9)");
+  assert.equal(jobExitTitle({ state: "cancelled", exit_code: null }), null);
   // Cancelled while queued: it never ran, no code.
-  assert.deepEqual(jobExit({ state: "cancelled" }), { text: "—", title: undefined });
+  assert.equal(jobExitTitle({ state: "cancelled" }), null);
 });
 
-test("other jobs show their code; a signal says so in the title", () => {
-  assert.deepEqual(jobExit({ state: "done", exit_code: 0 }), { text: "0", title: undefined });
-  assert.deepEqual(jobExit({ state: "failed", exit_code: 1 }), { text: "1", title: undefined });
-  assert.deepEqual(jobExit({ state: "failed", exit_code: -11 }),
-    { text: "-11", title: "ended by signal 11 (exit code -11)" });
-  assert.deepEqual(jobExit({ state: "interrupted", exit_code: null }), { text: "—", title: undefined });
+test("other jobs' state chips give their code; a signal says so", () => {
+  assert.equal(jobExitTitle({ state: "done", exit_code: 0 }), "Exit code 0");
+  assert.equal(jobExitTitle({ state: "failed", exit_code: 1 }), "Exit code 1");
+  assert.equal(jobExitTitle({ state: "failed", exit_code: -11 }), "Ended by signal 11 (exit code -11)");
+  assert.equal(jobExitTitle({ state: "interrupted", exit_code: null }), null);
 });
 
 test("a job the user stopped gets the neutral toast, not the success one", () => {

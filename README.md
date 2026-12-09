@@ -424,9 +424,15 @@ because its tool is missing, needs a login, or is out of date links there.
 
 A person (or an account) can have **sources**: a profile link and the folder
 its posts go to. Paste the link (Instagram, X, TikTok, YouTube, Reddit,
-Bluesky, pixiv) and FeedVault picks the tool from **Settings → Tools → Link
-routing**: instaloader for Instagram, gallery-dl for X, Reddit, Bluesky and
-pixiv, yt-dlp for YouTube and TikTok. **Sync** runs that tool as a job and
+Bluesky, pixiv, Tumblr, Pinterest, DeviantArt, ArtStation, Imgur, Flickr,
+VSCO, Weibo, Mastodon, Telegraph, Snapchat, Twitch, Kick, Bilibili, Douyin,
+Vimeo, Dailymotion and more) and FeedVault picks the tool from **Settings →
+Tools → Link routing**: instaloader for Instagram, gallery-dl for X,
+Reddit, Bluesky, pixiv and the image sites, yt-dlp for YouTube, TikTok and
+the video sites. From Twitch and Kick a channel's clips are kept; from the
+sites of long videos (YouTube, Twitch, Kick, Bilibili, Vimeo, Dailymotion)
+only videos up to the short-video limit (3 minutes by default). Threads
+is not supported: neither tool reads it. **Sync** runs that tool as a job and
 indexes the folder, so new posts show up in the Feed without a terminal.
 gallery-dl and yt-dlp keep their download archives in FeedVault's data
 directory: a sync stops at what they already have, a first sync skips what
@@ -502,7 +508,7 @@ handles, and each source's tool, folder and last output. **Add profile**,
 under the list, takes a profile link or an Instagram name; **More ways to
 add** holds the rest: an account FeedVault has already indexed, the "Also
 them?" suggestions and the link-in-bio import. **Feed** is the page's one
-button: Review, Re-review, Storage, Stats and Trash for that person are in
+button: Review, Re-review, Overview and Trash for that person are in
 the ⋯ menu at the top, with Rename, Mute, Don't sync and Delete person.
 
 A person's page has an **About** box: a gender (Female, Male, Transgender,

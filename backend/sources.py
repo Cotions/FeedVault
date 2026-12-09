@@ -40,6 +40,7 @@ import db
 import health
 import nosync
 import people
+from parsers import gallery_dl
 
 TOOLS = ("instaloader", "gallery-dl", "yt-dlp")
 # The tool of a profile-only source no downloader takes: no folder, no sync.
@@ -51,15 +52,31 @@ ROUTES = {
     "instagram.com": "instaloader",
     "x.com": "gallery-dl", "twitter.com": "gallery-dl", "reddit.com": "gallery-dl",
     "bsky.app": "gallery-dl", "pixiv.net": "gallery-dl",
+    "tumblr.com": "gallery-dl", "pinterest.com": "gallery-dl", "deviantart.com": "gallery-dl",
+    "artstation.com": "gallery-dl", "imgur.com": "gallery-dl", "flickr.com": "gallery-dl",
+    "vsco.co": "gallery-dl", "weibo.com": "gallery-dl", "weibo.cn": "gallery-dl",
+    "telegra.ph": "gallery-dl", "snapchat.com": "gallery-dl",
+    # gallery-dl's own mastodon instances; another one can be added in Settings.
+    "mastodon.social": "gallery-dl", "mastodon.art": "gallery-dl", "pawoo.net": "gallery-dl",
+    "baraag.net": "gallery-dl",
+    "kemono.cr": "gallery-dl", "kemono.su": "gallery-dl", "coomer.st": "gallery-dl", "coomer.su": "gallery-dl",
+    "erome.com": "gallery-dl", "redgifs.com": "gallery-dl",
     "youtube.com": "yt-dlp",
     "tiktok.com": "yt-dlp",                    # or gallery-dl, in Settings
+    # Long-video sites: only their short videos and clips are kept (sync.py, parsers.yt_dlp).
+    "twitch.tv": "yt-dlp", "kick.com": "yt-dlp",
+    "bilibili.com": "yt-dlp",                  # gallery-dl for a profile's articles (/dynamic)
+    "vimeo.com": "yt-dlp", "dailymotion.com": "yt-dlp", "douyin.com": "yt-dlp",
 }
 ROUTES_MAX = 100
 # The platform a host's posts are indexed under (the tools' own names for it);
 # any other host: the first part of its name ("patreon.com": "patreon").
 HOST_PLATFORMS = {"instagram.com": "instagram", "x.com": "twitter", "twitter.com": "twitter",
                   "reddit.com": "reddit", "bsky.app": "bluesky", "pixiv.net": "pixiv",
-                  "youtube.com": "youtube", "tiktok.com": "tiktok"}
+                  "youtube.com": "youtube", "tiktok.com": "tiktok",
+                  "telegra.ph": "telegraph", "weibo.cn": "weibo", "kemono.su": "kemono", "kemono.party": "kemono",
+                  "coomer.su": "coomer", "coomer.party": "coomer",
+                  **{h: "mastodon" for h in gallery_dl.MASTODON_HOSTS}}
 BROWSERS = ("firefox", "chrome", "chromium", "brave", "edge")
 # In a session error, after the browsers: the optional browser profile.
 PROFILE_HINT = ', "profile": "<a browser profile\'s name, optional>"'
@@ -106,9 +123,12 @@ URL_MAX = 500
 # Pages that are what their query string says (?v=…, ?list=…, ?q=…): the
 # query is dropped, so they are refused rather than saved as a broken link.
 _QUERY_PAGES = {"watch", "playlist", "results", "search", "hashtag", "explore"}
-_PAGE_WORDS = {"user", "users", "u", "profile", "channel", "c", "en", "ja", "media", "videos", "shorts",
+_PAGE_WORDS = {"user", "users", "u", "n", "profile", "channel", "c", "en", "ja", "media", "videos", "shorts",
                "streams", "tweets", "with_replies", "likes", "submitted", "posts", "artworks", "illustrations",
-               "featured", "playlists", "member", "creator", "artist"}
+               "featured", "playlists", "member", "creator", "artist", "photos", "add", "blog", "view"}
+# Profile links whose name is not their first part: a kemono or coomer
+# creator (/<service>/user/<id>, the id), a bilibili space (/<id>).
+_PROFILE_PATHS = (re.compile(r"/[^/]+/user/([^/]+)(?:/.*)?"),)
 
 
 def clean_routes(value):
@@ -152,7 +172,8 @@ def parse_url(text, table, any_host=False):
     """(normalized link, table host, tool) for a pasted profile link, else
     (None, error). The link becomes ``https://<host><path>``: lowercase
     host without ``www.``, ``m.`` or ``mobile.``, no login part, port, query or fragment, no
-    trailing slash. Its host must be in the routing table; with
+    trailing slash (a tumblr blog's own host, name.tumblr.com, becomes
+    tumblr.com/name). Its host must be in the routing table; with
     ``any_host`` (a profile-only source) any site's is taken, one not in the
     table as (its site, NONE)."""
     if not isinstance(text, str):
@@ -187,6 +208,9 @@ def parse_url(text, table, any_host=False):
     if found is None:
         return None, f"{host} is not in the routing table (Settings → Link routing)"
     path = re.sub(r"/{2,}", "/", u.path).rstrip("/")
+    sub = host[:-len(found[0]) - 1] if host.endswith("." + found[0]) else ""
+    if not path and found[0] in _SUBDOMAIN_PROFILES and sub and "." not in sub:
+        host, path = found[0], "/" + sub         # name.tumblr.com: tumblr.com/name
     if not path:
         return None, "paste a link to a profile, not to the site's home page"
     if path.rsplit("/", 1)[-1].lower() in _QUERY_PAGES:
@@ -194,6 +218,10 @@ def parse_url(text, table, any_host=False):
     if not _PATH_RE.fullmatch(path) or any(p in (".", "..") for p in path.split("/")):
         return None, "the link has characters a profile link does not"
     return (f"https://{host}{path}", found[0], found[1]), None
+
+
+# Sites where a profile can be its own subdomain (name.tumblr.com).
+_SUBDOMAIN_PROFILES = {"tumblr.com"}
 
 
 def platform_of(table_host):
@@ -215,7 +243,12 @@ def site_of(host):
 def profile_handle(url):
     """The profile's name in a link: its first part that is not a page kind
     (``/user/``, ``/media``), without ``@``; else None."""
-    for part in urlsplit(url).path.split("/"):
+    path = urlsplit(url).path
+    for pattern in _PROFILE_PATHS:
+        m = pattern.fullmatch(path)
+        if m:
+            return m.group(1)
+    for part in path.split("/"):
         part = part.lstrip("@")
         if part and part.lower() not in _PAGE_WORDS:
             return part
@@ -358,6 +391,9 @@ CONTENT = {
     ("gallery-dl", "twitter"): ("timeline", "media", "tweets", "with_replies"),
     ("gallery-dl", "bluesky"): ("media", "posts", "replies", "video"),
     ("gallery-dl", "tiktok"): ("posts", "reposts", "stories"),
+    ("gallery-dl", "deviantart"): ("gallery", "scraps", "journal", "status"),
+    ("gallery-dl", "weibo"): ("feed", "album", "videos", "article"),
+    ("gallery-dl", "vsco"): ("gallery", "collection"),
 }
 DEFAULT_CONTENT = {key: (kinds[0],) for key, kinds in CONTENT.items()}
 # A profile's own page on each platform gallery-dl has content choices for
@@ -367,6 +403,9 @@ _PROFILE_PAGES = {
     "twitter": re.compile(r"/[A-Za-z0-9_]+"),
     "bluesky": re.compile(r"/profile/[^/]+"),
     "tiktok": re.compile(r"/@[^/]+"),
+    "deviantart": re.compile(r"/[A-Za-z0-9_-]+"),
+    "weibo": re.compile(r"/(?:u/|n/)?[^/]+"),
+    "vsco": re.compile(r"/[A-Za-z0-9_.-]+"),
 }
 # Instagram shows these to logged-in viewers only.
 LOGIN_CONTENT = {"stories", "highlights", "tagged"}

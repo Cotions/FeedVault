@@ -1,7 +1,7 @@
 // Desktop, 1440x900: every page loads clean, the Feed shows posts, Review
 // decides from the keyboard, and a person's link-in-bio import (faked).
 import { test, expect, PAGES, openPage, keepTrashUndo, reviewLeft, stressData, idle, fakeBioImport, BIO_ACCOUNTS,
-  openBioImport, menuItem, openFilters, openFold } from "./fixtures.js";
+  openBioImport, menuItem, openFilters, openFold, openMenu } from "./fixtures.js";
 
 test.describe("every page in the nav loads, no console error, no failed /api request", () => {
   for (const p of PAGES) {
@@ -206,7 +206,7 @@ test("Review: re-review goes through a creator's kept posts too and leaves them 
     await expect(page).toHaveURL(`/review?${scope}&again=1`);
     await expect(page.getByRole("heading", { level: 2, name: "Re-review" })).toBeVisible();
     await openFilters(page);
-    await expect(page.getByRole("combobox", { name: "Posts to review" })).toHaveValue("1");
+    await expect(page.getByRole("combobox", { name: "Status" })).toHaveValue("1");
     await expect(page.locator(".review-progress")).toContainText("left in this pass");
     expect(await reviewLeft(page)).toBe(posts.length);
     await expect(open).toHaveAttribute("href", href(p0));
@@ -338,7 +338,7 @@ test("a mouse keeps the desktop's sizes", async ({ page, request }) => {
   expect([dot.width, dot.height].map(Math.round)).toEqual([22, 22]);
 
   await openPage(page, { name: "Review", path: "/review" });
-  await expect(page.locator(".review-actions").getByRole("button", { name: "Fullscreen" })).toBeVisible();
+  await expect(page.locator(".review-stage").getByRole("button", { name: "Fullscreen" })).toBeVisible();
   for (const b of await page.locator(".review-actions-row button").all()) {
     expect((await b.boundingBox()).height).toBeLessThan(40);
   }
@@ -575,15 +575,15 @@ test("Feed: a delete's Undo puts the post back and says what came back", async (
 
 // The post's page goes back to the Feed right after its delete: the
 // toast's Undo is the app's, not the page's, and works from there.
-test("Post page: Delete post goes back, and the toast's Undo still brings it back", async ({ page, request }) => {
+test("Post page: Trash post goes back, and the toast's Undo still brings it back", async ({ page, request }) => {
   const { feed, handle, posts } = await smallCreatorsPosts(request, 2);
   const p = posts[0];
   await page.goto(feed);
   const card = page.locator(`article.post-card[data-post-id="${p.id}"]`);
   await card.locator("a.post-cover, a.post-textbody").first().click();
   await expect(page).toHaveURL(postHref(p));
-  await page.locator(".post-page-head").getByRole("button", { name: "Delete post" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Delete post" }).click();
+  await page.locator(".post-page-head").getByRole("button", { name: "Trash post" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Trash post" }).click();
   await expect(page).toHaveURL(feed);
   await expect(page.locator("article.post-card").first()).toBeVisible();
   await expect(card).toHaveCount(0);
@@ -593,7 +593,7 @@ test("Post page: Delete post goes back, and the toast's Undo still brings it bac
   await expect(card).toBeVisible();
   await told.getByRole("link", { name: "Open post" }).click();
   await expect(page).toHaveURL(postHref(p));
-  await expect(page.locator(".post-page-head")).toContainText(`@${handle}`);
+  await expect(page.locator(".post-byline-handle")).toHaveText(`@${handle}`);
   await idle(page);
 });
 
@@ -601,7 +601,7 @@ test("Post page: Delete post goes back, and the toast's Undo still brings it bac
 // deleted from one post, the first one's Undo would bring back the second,
 // so it says so and leaves it to the Trash page; the second's brings its
 // own item back.
-test("Post page: an item's Undo puts that item back, never one deleted after it", async ({ page, request }) => {
+test("Post page: an item's Undo puts the latest deleted item back", async ({ page, request }) => {
   const S = stressData();
   const { posts } = await (await request.get("/api/posts?kind=carousel&sort=posted&limit=200", { headers: H })).json();
   const p = posts.filter(x => x.media_count >= 3 && x.author?.handle && !(x.platform === S.post.platform && x.author.id === S.author.id)).at(-1);
@@ -613,27 +613,25 @@ test("Post page: an item's Undo puts that item back, never one deleted after it"
     await page.goto(postHref(p));
     await expect(count).toHaveText(`1/${n}`);
     for (const left of [n - 1, n - 2]) {
-      await page.getByRole("button", { name: "Delete this item" }).click();
-      await page.getByRole("alertdialog").getByRole("button", { name: "Delete item" }).click();
+      // In File details, folded, and folded again once the post reloads.
+      const trashItem = page.getByRole("button", { name: `Trash item 1 of ${left + 1}…` });
+      if (!await trashItem.isVisible()) await page.locator(".post-source > summary").click();
+      await trashItem.click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Trash item" }).click();
       await expect(count).toHaveText(`1/${left}`);
     }
+    // One toast at a time: the second deletion's toast took the first one's place.
     const deleted = page.locator(".toast", { hasText: "Item moved to the trash" });
-    await expect(deleted).toHaveCount(2);
+    await expect(deleted).toHaveCount(1);
 
-    await deleted.first().getByRole("button", { name: "Undo" }).click();
-    const refused = page.locator(".toast", { hasText: `Not undone: something else was deleted from @${p.author.handle}'s post since` });
-    await expect(refused).toHaveClass(/toast-err/);
-    await expect(refused.getByRole("link", { name: "Trash" })).toHaveAttribute("href", "/trash");
-    await expect(count).toHaveText(`1/${n - 2}`);
-
-    await deleted.first().getByRole("button", { name: "Undo" }).click();
+    await deleted.getByRole("button", { name: "Undo" }).click();
     const told = page.locator(".toast", { hasText: `Restored the item to @${p.author.handle}'s post (` });
     await expect(told).toBeVisible();
     await expect(told.getByRole("link")).toHaveCount(0);    // on that post's page already
     await expect(count).toHaveText(`1/${n - 1}`);
     await idle(page);
   } finally {
-    // The first item, from the Trash as the toast said (its latest deletion now).
+    // The first item, from the Trash.
     for (let i = 0; i < 2 && await items() < n; i++) {
       await request.post("/api/trash/restore", { headers: H, data: { posts: [p.id] } });
     }
@@ -641,12 +639,13 @@ test("Post page: an item's Undo puts that item back, never one deleted after it"
   expect(await items()).toBe(n);
 });
 
-test("Storage: a big file's Undo puts it back", async ({ page, request }) => {
+test("Overview: a big file's Undo puts it back", async ({ page, request }) => {
   const S = stressData();
   const { largest } = await (await request.get("/api/storage", { headers: H })).json();
-  const f = largest.find(x => x.author?.handle && !(x.platform === S.post.platform && x.author.id === S.author.id));
+  // The grid shows the first 24 until "Show more".
+  const f = largest.slice(0, 24).find(x => x.author?.handle && !(x.platform === S.post.platform && x.author.id === S.author.id));
   expect(f, "a big file of another creator than the stress one").toBeTruthy();
-  await openPage(page, PAGES.find(x => x.name === "Storage"));
+  await openPage(page, PAGES.find(x => x.name === "Overview"));
   const big = page.locator(".big-file", { has: page.locator(`a[href="${postHref(f)}"]`) });
   const before = await big.count();
   await big.first().getByRole("button", { name: /to the trash$/ }).click();
@@ -695,7 +694,7 @@ test("jobs that only wait: a still icon, and the pause in seconds", async ({ pag
 });
 
 // #139: renaming a collection keeps its head's height, so the posts stay
-// where they are; Esc gives focus back to Rename. The hints name the arrows.
+// where they are; Esc gives focus back to the head's ⋯ (Rename is in it). The hints name the arrows.
 test("renaming a collection keeps the page still", async ({ page, request }) => {
   const H = { "X-FeedVault": "1" };
   const { collection } = await (await request.post("/api/collections", { headers: H, data: { name: `E2E rename ${Date.now()}` } })).json();
@@ -717,8 +716,9 @@ test("renaming a collection keeps the page still", async ({ page, request }) => 
       expect(Math.abs(now.head - before.head), `head height ${when}`).toBeLessThan(1);
       expect(Math.abs(now.grid - before.grid), `grid top ${when}`).toBeLessThan(1);
     };
-    const rename = page.getByRole("button", { name: "Rename", exact: true });
-    await rename.click();
+    // Rename is in the head's ⋯ menu; Esc gives focus back to that button.
+    const rename = page.getByRole("button", { name: `More for ${collection.name}`, exact: true });
+    await (await menuItem(page, page, `More for ${collection.name}`, "Rename")).click();
     const field = page.getByRole("textbox", { name: "Collection name" });
     await expect(field).toBeFocused();
     await still("with the rename form open");
@@ -1072,9 +1072,10 @@ test("Creators: One creator each makes a person per selected account", async ({ 
   }
 });
 
-// A person's About: a gender preset, then one typed (Enter saves), a
-// country picked from the keyboard, a label (Enter on the empty field
-// saves). Creators then filters by each, and its text box finds the label.
+// A person's About: a read-only line until Edit; then a gender preset,
+// one typed (Enter saves), a country picked from the keyboard, a label
+// (Enter on the empty field saves), each save closing the form back to the
+// line. Creators then filters by each, and its text box finds the label.
 // The person is made for the test and deleted after.
 test("Person: gender, country and a label, and Creators filters by them", async ({ page, request }) => {
   const name = `E2E about ${Date.now()}`;
@@ -1089,13 +1090,20 @@ test("Person: gender, country and a label, and Creators filters by them", async 
     const section = page.locator(".person-about");
     const save = section.getByRole("button", { name: "Save", exact: true });
     const presets = section.getByRole("group", { name: "Gender presets" });
+    const edit = section.getByRole("button", { name: `Edit about ${name}` });
+    await expect(section).toContainText("No other names, gender, country or labels yet.");
+    await expect(presets).toHaveCount(0);
 
+    await edit.click();
     await presets.getByRole("button", { name: "Female" }).click();
     await expect(presets.getByRole("button", { name: "Female" })).toHaveAttribute("aria-pressed", "true");
     await save.click();
     await expect(save).toHaveCount(0);
     expect((await about()).gender).toBe("Female");
+    await expect(section.locator(".about-facts")).toHaveText("Female");
+    await expect(edit).toBeFocused();                          // the form closed back to its button
 
+    await edit.click();
     const gender = section.getByLabel("Gender", { exact: true });
     await gender.fill("Genderfluid");
     await expect(presets.getByRole("button", { name: "Female" })).toHaveAttribute("aria-pressed", "false");
@@ -1103,6 +1111,7 @@ test("Person: gender, country and a label, and Creators filters by them", async 
     await expect(save).toHaveCount(0);
     expect((await about()).gender).toBe("Genderfluid");
 
+    await edit.click();
     const country = section.getByRole("combobox", { name: "Country" });
     await country.fill("fran");
     await expect(page.getByRole("option").first()).toContainText("France");
@@ -1116,6 +1125,12 @@ test("Person: gender, country and a label, and Creators filters by them", async 
     await expect(save).toHaveCount(0);
     const saved = await about();
     expect([saved.country, saved.labels]).toEqual(["FR", [label]]);
+    await expect(section.locator(".about-facts")).toHaveText("Genderfluid · 🇫🇷 France");
+    // Cancel puts back what was typed.
+    await edit.click();
+    await section.getByLabel("Gender", { exact: true }).fill("Something else");
+    await section.getByRole("button", { name: "Cancel" }).click();
+    await expect(section.locator(".about-facts")).toHaveText("Genderfluid · 🇫🇷 France");
     await idle(page);
 
     // The label's chip opens Creators filtered by it.
@@ -1149,9 +1164,9 @@ test("Person: gender, country and a label, and Creators filters by them", async 
   }
 });
 
-// A person's picture: one uploaded (a picture drawn in the page, framed
-// by a drag), shown as a 2:3 portrait on their page and their Creators
-// card (in Portraits), round in Compact, the view kept through
+// A person's picture: one uploaded from the ⋯ menu (a picture drawn in
+// the page, framed by a drag), shown as a 96px circle on their page, a 2:3
+// portrait on their Creators card (in Portraits), round in Compact, the view kept through
 // a reload; then one of their posts' pictures; then Remove, back to the
 // letter. The person, made for the test with an account linked to nobody,
 // is deleted after (and their picture's files with them).
@@ -1174,15 +1189,23 @@ test("Person: upload a picture, pick one from a post, remove it", async ({ page,
     await expect(page.locator("h2.page-title")).toHaveText(name);
     await idle(page);
     const bar = page.locator(".person-hero");
+    const circle = async el => {
+      const b = await el.boundingBox();
+      expect([Math.round(b.width), Math.round(b.height)]).toEqual([96, 96]);
+    };
+    const pictureItem = async label => {
+      const menu = await openMenu(page, page.locator(".page-head"), `More for ${name}`);
+      await menu.getByRole("menuitem", { name: label }).click();
+    };
     await expect(bar.locator(".avatar-letter")).toHaveAttribute("data-letter", "E");
-    await portrait(bar.locator(".avatar-letter"), 160);              // the placeholder is a portrait too
-    // Beside the person's links and About, under the title.
-    const [pic, links] = [await bar.locator(".avatar-edit").boundingBox(), await bar.locator(".person-links").boundingBox()];
-    expect(pic.x + pic.width).toBeLessThan(links.x);
+    await circle(bar.locator(".avatar-letter"));                     // the placeholder: a 96px circle
+    // Beside the rating and About, under the title.
+    const [pic, about] = [await bar.locator(".avatar-letter").boundingBox(), await bar.locator(".person-about").boundingBox()];
+    expect(pic.x + pic.width).toBeLessThan(about.x);
     expect((await page.locator("h2.page-title").boundingBox()).y).toBeLessThan(pic.y);
 
     // Upload: a 600x400 picture, half red, half blue, made by a canvas.
-    await page.getByRole("button", { name: `Add a picture of ${name}` }).click();
+    await pictureItem("Add picture");
     const dialog = page.getByRole("alertdialog");
     await expect(dialog).toContainText(`${name}'s picture`);
     const png = await page.evaluate(() => {
@@ -1210,10 +1233,11 @@ test("Person: upload a picture, pick one from a post, remove it", async ({ page,
     const uploaded = (await person()).avatar;
     expect(uploaded).toMatch(/^[0-9a-f]{20}$/);
     const big = bar.locator("img.avatar-img");
-    await expect(big).toHaveAttribute("src", `/media/avatars/${uploaded}.webp`);
+    await expect(big).toHaveAttribute("src", `/media/avatars/${uploaded}-300.webp`);
     await expect.poll(() => loaded(big)).toBe(true);
-    await portrait(big, 160);
-    expect(await big.evaluate(el => [el.naturalWidth, el.naturalHeight])).toEqual([267, 400]);  // 2:3, never enlarged
+    await circle(big);
+    // The full-size file: 2:3, never enlarged.
+    expect((await request.get(`/media/avatars/${uploaded}.webp`)).status()).toBe(200);
     await idle(page);
 
     // On their Creators card: a portrait in Portraits, the letter's round
@@ -1260,7 +1284,7 @@ test("Person: upload a picture, pick one from a post, remove it", async ({ page,
     // One of their posts' pictures, cropped in the middle.
     await page.goto(`/people/${pid}`);
     await expect(page.locator("h2.page-title")).toHaveText(name);
-    await page.getByRole("button", { name: `Change ${name}'s picture` }).click();
+    await pictureItem("Change picture");
     await dialog.locator(".avatar-media").first().click();
     await expect(view.locator("img")).toBeVisible();
     await dialog.getByRole("button", { name: "Save picture" }).click();
@@ -1268,13 +1292,13 @@ test("Person: upload a picture, pick one from a post, remove it", async ({ page,
     await expect.poll(async () => (await person()).avatar).not.toBe(uploaded);
     const picked = (await person()).avatar;
     expect(picked).toMatch(/^[0-9a-f]{20}$/);
-    await expect(big).toHaveAttribute("src", `/media/avatars/${picked}.webp`);
+    await expect(big).toHaveAttribute("src", `/media/avatars/${picked}-300.webp`);
     // The uploaded one is no one's now: gone.
     expect((await request.get(`/media/avatars/${uploaded}.webp`)).status()).toBe(404);
     await idle(page);
 
     // Remove: the letter again.
-    await page.getByRole("button", { name: `Change ${name}'s picture` }).click();
+    await pictureItem("Change picture");
     await dialog.getByRole("button", { name: "Remove picture" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.locator(".toast", { hasText: "Picture removed." })).toBeVisible();

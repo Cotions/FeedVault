@@ -3,7 +3,7 @@ import { Routes, Route, Link, NavLink, useLocation, useNavigate, useParams } fro
 import { getScan, startScan, getJobs, getNotifications, getProfiles, quitApp, onConnectionChange } from "./lib/api";
 import { ScanContext } from "./lib/scan";
 import { JobsContext, ENDED, SAVE_KINDS, endTone, shownParams } from "./lib/jobs";
-import { ToastContext } from "./lib/toast";
+import { ClearToastContext, ToastContext } from "./lib/toast";
 import { ProfilesContext } from "./lib/profiles";
 import { fmtAgo, fmtInt, plural } from "./lib/fmt";
 import { SETUP_ERRORS, SYNC_KINDS, batchKey } from "./lib/sources";
@@ -126,9 +126,12 @@ export default function App() {
   const toast = useCallback((text, kind = "ok", link) => {
     const id = ++toastId.current;
     const ms = link?.onClick ? TOAST_MS.action : link ? TOAST_MS.link : kind === "err" ? TOAST_MS.err : TOAST_MS.ok;
-    setToasts(list => [...list.slice(-3), { id, text, kind, link, ms }]);
+    // One at a time: the newest replaces the one showing (stacked, they
+    // covered the page and the older ones went stale).
+    setToasts([{ id, text, kind, link, ms }]);
   }, []);
   const dismissToast = useCallback(id => setToasts(list => list.filter(t => t.id !== id)), []);
+  const clearToast = useCallback(() => setToasts(list => (list.length ? [] : list)), []);
 
   // The search box searches the page it is on when that page searches itself
   // (lib/search.js: the Feed, Creators, a person, Links), in that page's `q`
@@ -142,7 +145,6 @@ export default function App() {
   const [query,      setQuery]      = useState(urlQ);
   const [seenUrlQ,   setSeenUrlQ]   = useState(urlQ);
   const [lastPushed, setLastPushed] = useState(urlQ);
-  const [searchName, setSearchName] = useState(null);    // the person whose page it searches
   // The URL changed under us (Back, a hashtag link, another page): adopt it,
   // unless it is just our own push landing.
   if (urlQ !== seenUrlQ) {
@@ -168,10 +170,9 @@ export default function App() {
   const urlQRef = useRef(urlQ);
   useEffect(() => { urlQRef.current = urlQ; }, [urlQ]);
   const searchCtx = useMemo(() => ({
-    setName: setSearchName,
     reset: () => { setQuery(urlQRef.current); setLastPushed(urlQRef.current); },
   }), [setQuery, setLastPushed]);
-  const searchText = scopeText(scope, searchName);
+  const searchText = scopeText(scope);
   // A narrow box shows the scope in two words, not a clipped sentence.
   const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW_SEARCH).matches);
   useEffect(() => {
@@ -521,6 +522,7 @@ export default function App() {
     <ScanContext.Provider value={scanCtx}>
     <JobsContext.Provider value={jobsCtx}>
     <ToastContext.Provider value={toast}>
+    <ClearToastContext.Provider value={clearToast}>
     <ProfilesContext.Provider value={profilesCtx}>
     <SearchContext.Provider value={searchCtx}>
     <QuickAddContext.Provider value={openQuickAdd}>
@@ -643,14 +645,13 @@ export default function App() {
           <div className={`side-group side-more${moreShown ? " is-open" : ""}`} role="group" aria-labelledby="side-more-btn">
             <button type="button" id="side-more-btn" className="side-more-btn" aria-expanded={moreShown}
                     aria-controls="side-more-list" onClick={() => setMoreOpen(!moreShown)}
-                    title={moreShown ? "Hide the occasional pages" : "Stats, storage, duplicates, jobs, scripts"}>
+                    title={moreShown ? "Hide the occasional pages" : "Overview, duplicates, jobs, scripts"}>
               More
               {!moreShown && jobsActive > 0 && <span className="side-more-dot" aria-label={`${jobsActive} job${jobsActive === 1 ? "" : "s"} active`} />}
               <Icon name="chevDown" size={13} className="side-more-chev" />
             </button>
             <div className="side-more-list" id="side-more-list" hidden={!moreShown}>
-              <NavLink to="/stats" className="side-link"><Icon name="chart" />Stats</NavLink>
-              <NavLink to="/storage" className="side-link"><Icon name="disk" />Storage</NavLink>
+              <NavLink to="/storage" className="side-link"><Icon name="chart" />Overview</NavLink>
               <NavLink to="/duplicates" className="side-link"><Icon name="copy" />Duplicates</NavLink>
               <NavLink to="/unmatched" className="side-link"><Icon name="unmatched" />Unmatched</NavLink>
               <NavLink
@@ -771,6 +772,7 @@ export default function App() {
     </QuickAddContext.Provider>
     </SearchContext.Provider>
     </ProfilesContext.Provider>
+    </ClearToastContext.Provider>
     </ToastContext.Provider>
     </JobsContext.Provider>
     </ScanContext.Provider>

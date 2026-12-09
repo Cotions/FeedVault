@@ -18,8 +18,9 @@ const NEEDS = {
   none: "nothing",
 };
 
-/* Copy a text to the clipboard. Writes nothing anywhere else. */
-function CopyButton({ text, what }) {
+/* Copy a text to the clipboard. Writes nothing anywhere else. ``iconOnly``:
+   the icon alone, its name in the label and title (the folder's chip). */
+function CopyButton({ text, what, iconOnly = false }) {
   const toast = useToast();
   async function copy() {
     try {
@@ -28,6 +29,13 @@ function CopyButton({ text, what }) {
     } catch {
       toast(`Could not copy; select the ${what} instead.`, "err");
     }
+  }
+  if (iconOnly) {
+    return (
+      <button type="button" className="icon-btn-sm" onClick={copy} title={`Copy the ${what}`} aria-label={`Copy the ${what}`}>
+        <Icon name="copy" size={13} />
+      </button>
+    );
   }
   return (
     <button type="button" className="btn-ghost" onClick={copy} title={`Copy the ${what}`}>
@@ -52,7 +60,8 @@ function TemplateFile({ path, content, shell }) {
   );
 }
 
-/* A script's text, read-only, read again each time it is opened. */
+/* A script's text, read-only, read again each time it is opened; its id
+   over it (shown here only, #267). */
 function ScriptContent({ id }) {
   const [state, setState] = useState({ content: null, error: null });
   useEffect(() => {
@@ -63,7 +72,12 @@ function ScriptContent({ id }) {
   }, [id]);
   if (state.error) return <div className="msg err" role="alert">{state.error}</div>;
   if (state.content == null) return <div className="dim">Loading…</div>;
-  return <pre className="script-content" aria-label="Content, read-only">{state.content}</pre>;
+  return (
+    <>
+      <code className="dim script-id">{id}</code>
+      <pre className="script-content" aria-label="Content, read-only">{state.content}</pre>
+    </>
+  );
 }
 
 // What a Target field asks for: what its tool takes, else what it becomes
@@ -143,12 +157,11 @@ function ScriptRow({ script: s, dir, onStarted, lit = false }) {
     <li id={scriptAnchor(s.id)} className={`dl-row script-row${s.refused ? " is-refused" : ""}${lit ? " is-flash" : ""}`}>
       <div className="dl-head">
         <span className="tool-name">{s.name || s.file}</span>
-        <code className="dim">{s.id}</code>
-        {s.kind && <span className="chip">{s.kind}</span>}
+        {/* A template is always a command, in its own section: no chip says so (#267). */}
+        {s.kind && !s.builtin && <span className="chip">{s.kind}</span>}
         {/* As typed: a program's path is case-sensitive (#139). */}
         {s.tool && <span className="chip tool-chip script-tool" title={`Runs ${s.tool}`}>{s.tool}</span>}
         {s.needs && <span className="chip" title={`Needs ${NEEDS[s.needs]}`}>needs {s.needs}</span>}
-        {s.builtin && <span className="chip">built-in</span>}
         {s.refused && <span className="chip job-state-failed">refused</span>}
         <div className="page-head-spacer" />
         {viewable && (
@@ -264,12 +277,13 @@ export default function Scripts() {
         actions={<button type="button" className="btn-secondary" onClick={reload}><Icon name="refresh" size={13} />Read again</button>}
       />
       <div className="card" ref={filesRef} tabIndex={-1} role="region" aria-label="Your scripts">
-        <p className="page-lede">
-          Your own download commands (<code>.json</code>) and shell scripts (<code>.sh</code>), as files in
-          {" "}<code className="script-path">{data?.dir || "…"}</code>. Create and edit them in a text editor:
-          FeedVault only lists, shows and runs them, and never writes one. A source can sync with one instead of
-          its tool&rsquo;s command (Command, in its preset). Anyone who can reach FeedVault&rsquo;s port can run them: keep it
-          on 127.0.0.1.
+        <p className="page-lede script-dir-line"
+           title={"Download commands (.json) and shell scripts (.sh), created and edited in a text editor: "
+             + "FeedVault only lists, shows and runs them, and never writes one. A source can sync with one instead of "
+             + "its tool's command (Command, in its preset). Anyone who can reach FeedVault's port can run them: keep it on 127.0.0.1."}>
+          <span>Your own scripts live in</span>
+          <code className="script-path">{data?.dir || "…"}</code>
+          {data?.dir && <CopyButton text={data.dir} what="folder path" iconOnly />}
         </p>
         {error && <div className="msg err" role="alert">{error.message}</div>}
         {data?.dir_refused && <div className="msg err" role="alert">The folder is refused: {data.dir_refused}. None of its files is run.</div>}

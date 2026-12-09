@@ -693,6 +693,7 @@ test("quick-add: a name that is nobody's creates the person, whose page opens; a
 
     // Also known as: saved with the About fields, and the pickers find them by it.
     const alias = `Alias ${stamp}`;
+    await page.locator(".person-about").getByRole("button", { name: /^Edit about / }).click();
     const field = page.getByPlaceholder("Add another name…");
     await field.fill(alias);
     await field.press("Enter");

@@ -12,6 +12,7 @@ import ConfirmDialog from "../components/ConfirmDialog";
 import DeleteErrors from "../components/DeleteErrors";
 import SelectionBar from "../components/SelectionBar";
 import PageHeader from "../components/PageHeader";
+import ActionMenu from "../components/ActionMenu";
 import Video from "../components/Video";
 
 const PAGE = 50;
@@ -20,14 +21,19 @@ const STATUS_POLL_MS = 2000;
 const THRESHOLD_MAX = 10;  // the backend's; see docs/API.md "Duplicates"
 const SLIDER_DELAY_MS = 300;
 
+// ``lede``: the one line under the tabs; ``more``: the rest, in its "?" tooltip.
 const KINDS = [
   { value: "copies",  label: "Same post, two folders",
-    lede: "The same post downloaded again into another folder (a typo'd profile folder, a second download). Only the first copy is in the feed; the others are listed on Unmatched as \"duplicate of\"." },
+    lede: "Same post saved in two folders. Tick what to trash.",
+    more: "The same post downloaded again into another folder (a typo'd profile folder, a second download). Only the first copy is in the feed; the others are listed on Unmatched as \"duplicate of\". Files are compared by content, read in the background after each scan." },
   { value: "content", label: "Same file, different posts",
-    lede: "Different posts (a repost, the same picture in two carousels) holding byte-for-byte the same file." },
+    lede: "Different posts holding the same file. Tick what to trash.",
+    more: "Different posts (a repost, the same picture in two carousels) holding byte-for-byte the same file. Files are compared by content, read in the background after each scan." },
   { value: "similar", label: "Looks the same",
-    lede: "Different posts with a picture that looks the same though the files differ: a resized or recompressed repost, a re-upload. Nothing here is certain, so each group is resolved by hand, never in bulk." },
+    lede: "Different posts with a picture that looks the same. Tick what to trash; click a picture to compare.",
+    more: "Pictures that look the same though the files differ: a resized or recompressed repost, a re-upload. Nothing here is certain, so each group is resolved by hand, never in bulk. Pictures are fingerprinted in the background after each scan." },
 ];
+const MORE_ALL = "A whole post goes with every item of it; a picture alone leaves the rest of its post. Everything moves to the trash, where you can restore it.";
 
 const PHASES = { partial: "Hashing files", full: "Hashing whole files", dhash: "Fingerprinting pictures", probe: "Measuring videos" };
 
@@ -130,7 +136,10 @@ function Member({ m, group, md, picture, onTrash, onMode, onView, disabled }) {
   // Different posts: who posted it and when tells the original from a repost.
   const posts = group.kind !== "copies";
   const match = posts ? matchOf(m) : null;
-  const when = posts ? `posted ${fmtShortDate(m.posted_at)}` : `saved ${fmtShortDate(m.saved_at)}`;
+  const dateOf = x => fmtShortDate(posts ? x.posted_at : x.saved_at);
+  const when = `${posts ? "posted" : "saved"} ${dateOf(m)}`;
+  // The same date on every member tells them apart in nothing: left out.
+  const sameWhen = group.members.every(x => dateOf(x) === dateOf(m));
   const files = plural(m.files, "file");
   const pictureWord = group.kind === "similar" ? "picture" : items.length === 1 ? "item" : `${items.length} items`;
   return (
@@ -156,28 +165,29 @@ function Member({ m, group, md, picture, onTrash, onMode, onView, disabled }) {
         />
         <span className="trash-badges">
           {mode === "keep" ? (
-            <span className="trash-badge dup-badge-keep">keep</span>
+            <span className="trash-badge dup-badge-keep" title={suggested ? `The suggested ${unit} to keep` : undefined}>
+              {suggested ? "Keep (suggested)" : "Keep"}
+            </span>
           ) : mode === "picture" ? (
             <span className="trash-badge dup-badge-trash" title={`Only this ${group.kind === "similar" ? "picture" : "item"} goes: the rest of the post stays`}>
-              trash {pictureWord}
+              Trash {pictureWord}
             </span>
           ) : (
             <span className="trash-badge dup-badge-trash" title={`The whole ${unit} goes, every item of it`}>
-              trash {unit} · {files}
+              Trash · {files}
             </span>
           )}
-          {suggested && <span className="trash-badge dup-badge-suggested" title="The suggested copy to keep">suggested</span>}
-          {m.kept && <span className="trash-badge dup-badge-kept" title="Marked kept in Review">kept</span>}
-          {m.type === "copy" && <span className="trash-badge" title="Not in the feed: an extra copy of the post">copy</span>}
         </span>
         <span className="big-file-size mono">{fmtBytes(m.bytes)}</span>
       </span>
       <span className="dup-member-foot">
         <span className="dup-folder" title={m.meta_path}>{distinctTail(m.folder, group.members.map(x => x.folder))}/</span>
-        <span className="dup-member-sub" title={[m.post && who, when, files].filter(Boolean).join(" · ")}>
+        <span className="dup-member-sub is-meta">
           {m.post && who && <><Link to={postPath(m.post)} className="text-link" onClick={e => e.stopPropagation()}>{who}</Link> · </>}
-          <span title={posts ? `Posted ${fmtFullDate(m.posted_at)} · saved ${fmtFullDate(m.saved_at)}` : `Saved ${fmtFullDate(m.saved_at)}`}>{when}</span>
-          {" · "}{files}
+          {!sameWhen && <><span title={posts ? `Posted ${fmtFullDate(m.posted_at)} · saved ${fmtFullDate(m.saved_at)}` : `Saved ${fmtFullDate(m.saved_at)}`}>{when}</span> · </>}
+          <span title={sameWhen ? (posts ? `Posted ${fmtFullDate(m.posted_at)} · saved ${fmtFullDate(m.saved_at)}` : `Saved ${fmtFullDate(m.saved_at)}`) : undefined}>{files}</span>
+          {m.type === "copy" && <> · <span title="An extra copy of the post: only the first copy is in the feed">not in the feed</span></>}
+          {m.kept && <> · <span className="dup-kept" title="Marked kept in Review">kept in Review</span></>}
         </span>
         {match && (
           <span className="dup-member-sub mono" title="The picture that matched: its resolution and file size">
@@ -243,6 +253,13 @@ function Group({ g, index, busy, selectMode, selectable: canSelect, selected, on
     onToggle(ev.shiftKey);
   }
 
+  // The head's one tick-all box: on when every member goes whole, mixed
+  // when some are ticked. A click on it ticks every member, or, when all
+  // are, unticks them.
+  const anyTicked = whole > 0 || parts > 0;
+  const tickAllRef = useRef(null);
+  useEffect(() => { if (tickAllRef.current) tickAllRef.current.indeterminate = anyTicked && !allGo; });
+
   return (
     <section
       className={`dup-group${selectable ? " is-selecting" : ""}${selected ? " is-selected" : ""}${selectMode && !canSelect ? " is-muted" : ""}`}
@@ -250,6 +267,18 @@ function Group({ g, index, busy, selectMode, selectable: canSelect, selected, on
       aria-label={`Duplicate group ${index + 1}`}
     >
       <div className="dup-group-head">
+        {!selectMode && (
+          <input
+            ref={tickAllRef}
+            type="checkbox"
+            className="dup-tick-all"
+            checked={allGo}
+            onChange={() => setAll(allGo ? "keep" : "post")}
+            disabled={busy}
+            aria-label="Tick every member"
+            title={allGo ? "Every member is marked for the trash: untick to keep them all" : "Mark every member for the trash, whole"}
+          />
+        )}
         {selectable && (
           <button type="button" className="select-check dup-check" role="checkbox" aria-checked={selected}
             aria-label={`Select group ${index + 1}`} onClick={toggle}>
@@ -277,44 +306,15 @@ function Group({ g, index, busy, selectMode, selectable: canSelect, selected, on
         </span>
         <div className="page-head-spacer" />
         {!selectMode && (
-          <>
-            {!allGo && (
-              <button type="button" className="btn-ghost" onClick={() => setAll("post")} disabled={busy}
-                title="Mark every member for the trash, whole">
-                Tick all
-              </button>
-            )}
-            {(whole > 0 || parts > 0) && (
-              <button type="button" className="btn-ghost" onClick={() => setAll("keep")} disabled={busy}
-                title="Keep every member: nothing marked for the trash">
-                Untick all
-              </button>
-            )}
-            <button type="button" className="btn-ghost" onClick={() => onDismiss(g)} disabled={busy}
-              title="Not a duplicate: hide this group (restore it from Dismissed below)">
-              Not a duplicate
-            </button>
-            <button
-              type="button"
-              className="btn-danger-soft"
-              onClick={() => onResolve(g, choice, { words, bytes: frees, lost, whole, parts, allGo })}
-              disabled={busy || g.pending || !words}
-              title={why}
-            >
-              <Icon name="trash" size={14} />Trash selected · {fmtBytes(frees)}
-            </button>
-          </>
+          <ActionMenu
+            label={`More for group ${index + 1}`}
+            items={[
+              { label: "Not a duplicate", icon: "close", disabled: busy, onSelect: () => onDismiss(g),
+                title: "Hide this group (restore it from Dismissed below)" },
+            ]}
+          />
         )}
       </div>
-      {!selectMode && (
-        <p className={`dup-plan${lost || allGo ? " is-lossy" : ""}`}>
-          {!words ? "Nothing marked for the trash: tick a member to trash it."
-            : allGo ? <><Icon name="warn" size={13} />Every member is marked for the trash: the whole group goes · {words} · {fmtBytes(frees)}</>
-            : <>Trashes {words} · {fmtBytes(frees)} · {lost
-              ? <><Icon name="warn" size={13} />loses {plural(lost, "item")} found nowhere else</>
-              : "loses nothing found nowhere else"}</>}
-        </p>
-      )}
       <div className="dup-members" onClick={selectable ? toggle : undefined}>
         {g.members.map((m, i) => (
           <Member key={m.id} m={m} group={g} md={md[m.id]} picture={pictureItems(g, m, plan).length}
@@ -322,6 +322,26 @@ function Group({ g, index, busy, selectMode, selectable: canSelect, selected, on
             onView={g.kind === "similar" && !selectMode ? () => setViewing(i) : undefined} />
         ))}
       </div>
+      {!selectMode && (
+        <div className="dup-group-foot">
+          <button
+            type="button"
+            className="btn-danger-soft"
+            onClick={() => onResolve(g, choice, { words, bytes: frees, lost, whole, parts, allGo })}
+            disabled={busy || g.pending || !words}
+            title={why}
+          >
+            <Icon name="trash" size={14} />Trash selected · {fmtBytes(frees)}
+          </button>
+          <p className={`dup-plan${lost || allGo ? " is-lossy" : ""}`}>
+            {!words ? "Nothing marked for the trash: tick a member to trash it."
+              : allGo ? <><Icon name="warn" size={13} />Every member is marked for the trash: the whole group goes · {words} · {fmtBytes(frees)}</>
+              : <>Trashes {words} · {fmtBytes(frees)} · {lost
+                ? <><Icon name="warn" size={13} />loses {plural(lost, "item")} found nowhere else</>
+                : "loses nothing found nowhere else"}</>}
+          </p>
+        </div>
+      )}
       {viewing != null && g.members[viewing] && (
         <Compare
           g={g}
@@ -776,12 +796,12 @@ export default function Duplicates() {
           {loaded !== view && <span className="dup-status">updating…</span>}
         </div>
       )}
-      <p className="page-lede">
-        {k.lede} Tick what to trash in each group: a whole post goes with every item of it, a picture alone leaves the rest of its post. It all moves to the trash, so you can restore it from{" "}
-        <Link to="/trash" className="text-link">Trash</Link>.{" "}
-        {similar
-          ? "Pictures are fingerprinted in the background after each scan; click one to compare them full size."
-          : "Files are compared by content, read in the background after each scan."}
+      <p className="page-lede dup-lede">
+        {k.lede}{" "}
+        <span className="lede-help" tabIndex={0} role="img" aria-label={`More about this: ${k.more} ${MORE_ALL}`}
+              title={`${k.more}\n\n${MORE_ALL}`}>
+          <Icon name="info" size={14} />
+        </span>
       </p>
       {error && <div className="msg err" role="alert">Could not load duplicates: {error.message}{" "}
         <button type="button" className="btn-link" onClick={reload}>Retry</button></div>}

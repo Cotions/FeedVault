@@ -23,8 +23,12 @@ def test_delete_post_moves_every_file_to_trash(env, client):
     scan(env)
     before = sorted(os.listdir(env["media"] / "alice"))
     assert len(before) == 4                                          # jpg, mp4, txt, json
+    disk = client.get("/api/posts/instagram/P1", headers=H).get_json()["disk"]
+    size = sum(os.path.getsize(env["media"] / "alice" / f) for f in before)
+    assert disk == {"files": 4, "bytes": size}                       # what the delete will report
     r = client.post("/api/delete", json={"posts": ["instagram:P1"]}, headers=H).get_json()
     assert r["ok"] and r["posts"] == ["instagram:P1"] and r["files"] == 4 and r["errors"] == []
+    assert r["bytes"] == size
     assert os.listdir(env["media"] / "alice") == []
     assert sorted(os.listdir(trash_root(env) / "alice")) == before   # same layout in the trash
     assert client.get("/api/posts/instagram/P1", headers=H).status_code == 404

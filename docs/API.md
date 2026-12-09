@@ -192,10 +192,14 @@ A **full post** (`GET /api/posts/<platform>/<post_id>`) adds:
   "album": "Summer trip",
   "hashtags": ["travel", "paris"],
   "collections": [{ "id": 3, "name": "Moodboard" }],
-  "source": { "tool": "instaloader", "version": "4.15.1", "meta_path": "/abs/path/2024-06-01_12-00-00_UTC.json" }
+  "source": { "tool": "instaloader", "version": "4.15.1", "meta_path": "/abs/path/2024-06-01_12-00-00_UTC.json" },
+  "disk": { "files": 4, "bytes": 5458210 }
 }
 ```
 
+- `disk`: what deleting the post would move to the trash right now: its media,
+  posters, metadata and side files that exist on disk (`files`, `bytes`), the
+  same count the delete's `files` and `bytes` report
 - `album`: highlight title (or other collection name); for gallery-dl posts a
   note such as `"Retweeted by @someone"` or `"Quoted by @someone"`; `null` otherwise
 - `collections`: the user's collections this post is in (see
@@ -2219,7 +2223,9 @@ repairs a source left without its account by an older version.
   its address on the site (the link itself for a link).
 - `platform`: what its posts are indexed under: `instagram`, or from the
   link's host (`twitter` for x.com and twitter.com, `tiktok`, `youtube`,
-  `reddit`, `bluesky`, `pixiv`; another host, the first part of its name).
+  `reddit`, `bluesky`, `pixiv`, `telegraph` for telegra.ph, `mastodon` for
+  gallery-dl's own mastodon instances; another host, the first part of its
+  name: `tumblr`, `twitch`, `bilibili`, …).
 - `folder`: absolute, inside a media root (it need not exist before the
   first sync; the sync creates it).
 - `account`: the indexed account the source belongs to (an alias is
@@ -2511,8 +2517,22 @@ entries). The defaults:
 |---|---|
 | `instagram.com` | `instaloader` |
 | `x.com`, `twitter.com`, `reddit.com`, `bsky.app`, `pixiv.net` | `gallery-dl` |
+| `tumblr.com`, `pinterest.com`, `deviantart.com`, `artstation.com`, `imgur.com`, `flickr.com`, `vsco.co`, `weibo.com`, `weibo.cn`, `telegra.ph`, `snapchat.com`, `mastodon.social`, `mastodon.art`, `pawoo.net`, `baraag.net`, and a few more gallery-dl sites (`sources.ROUTES`) | `gallery-dl` |
 | `youtube.com` | `yt-dlp` |
 | `tiktok.com` | `yt-dlp` (or `gallery-dl`) |
+| `twitch.tv`, `kick.com`, `bilibili.com`, `vimeo.com`, `dailymotion.com`, `douyin.com` | `yt-dlp` |
+
+- Another mastodon instance: add its host with `gallery-dl`. A profile
+  link there (`/@name`) is given to gallery-dl as `mastodon:<link>`, which
+  gallery-dl reads on any instance; its posts are indexed under the host's
+  first part (gallery-dl's own instances above: `mastodon`).
+- Twitch and Kick: a channel's own link fetches its clips (Twitch: all of
+  them, `/clips?filter=clips&range=all`), not its live stream. Twitch,
+  Kick, Bilibili, Vimeo and Dailymotion videos longer than
+  `youtube_max_seconds` are neither downloaded nor indexed, as YouTube's.
+- bilibili.com goes to yt-dlp for a space's videos; routed to gallery-dl,
+  a space's articles and dynamics (`space.bilibili.com/<id>/dynamic`).
+- Douyin: yt-dlp reads single videos only, not a profile's list.
 
 - A host is a lowercase domain name (`www.` is dropped); a tool one of
   `instaloader`, `gallery-dl`, `yt-dlp`, and `instaloader` only for
@@ -2530,7 +2550,8 @@ entries). The defaults:
   `/search?q=`, …): the query is dropped, so such a link is refused.
 - Normalized to `https://<host><path>`: lowercase host without `www.`,
   `m.` or `mobile.`, no query string or fragment, no repeated or trailing
-  slash. That is the stored target, the same however the link was pasted;
+  slash; a tumblr blog's own host (`name.tumblr.com`) becomes
+  `https://tumblr.com/name`. That is the stored target, the same however the link was pasted;
   the sync checks it again (still normalized, host still in the table) and
   gives it to the tool after `--`.
 

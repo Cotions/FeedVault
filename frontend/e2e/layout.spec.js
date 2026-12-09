@@ -112,10 +112,10 @@ test.describe("pages", () => {
 
 const DIALOGS = [
   {
-    name: "Post › Delete post (confirm)",
+    name: "Post › Trash post (confirm)",
     open: async page => {
       await openUrl(page, `/p/${S.post.platform}/${S.post.post_id}`, pg => pg.locator(".post-page-head"));
-      await page.getByRole("button", { name: "Delete post" }).click();
+      await page.getByRole("button", { name: "Trash post" }).click();
     },
     scope: ".modal-overlay",
   },
@@ -388,8 +388,8 @@ test("every page's title is in the same place", async ({ page }, testInfo) => {
 // The person page and the Links page line up, with the stress person (no
 // source, two links with a long title, address, notes and name), at
 // 1280x800, 1440x900 and 1920x1080:
-//  - The muted marker (the person reported muted) is on the line of
-//    Feed, at the right edge of the sections, where Mute was.
+//  - The muted marker (the person reported muted) is on the line of the
+//    rating, at the right edge of the sections.
 //  - Every section after the first is set apart by a rule, below the one
 //    before it.
 //  - The link-in-bio import, opened (under "More ways to add"), is a box
@@ -411,7 +411,7 @@ test("the person page and the Links page line up", async ({ page }, testInfo) =>
     const muted = body.muted || {};
     await route.fulfill({ response: res, json: { ...body, muted: { ...muted, people: [...(muted.people || []), S.person] } } });
   });
-  await openUrl(page, `/people/${S.person}`, pg => pg.locator(".person-new .state-chip"));
+  await openUrl(page, `/people/${S.person}`, pg => pg.locator(".person-state .state-chip"));
   await openBioImport(page);
   await openAddLink(page);
   await stillPage(page);
@@ -421,10 +421,9 @@ test("the person page and the Links page line up", async ({ page }, testInfo) =>
     const at = `person page at ${s.label}`;
     const m = await page.evaluate(() => {
       const box = e => e.getBoundingClientRect();
-      const nav = box(document.querySelector(".person-links a"));
-      const mute = box(document.querySelector(".person-new .state-chip"));
+      const nav = box(document.querySelector(".about-rating-line"));
+      const mute = box(document.querySelector(".person-state .state-chip"));
       const sections = [...document.querySelectorAll(".person-section")];
-      // About comes first, beside the portrait at the top of the card.
       const accounts = sections.find(x => x.querySelector(".card-title")?.textContent.startsWith("Profiles"));
       const style = e => getComputedStyle(e);
       const bio = document.querySelector(".bio-import"), add = document.querySelector(".person-link-add");
@@ -439,7 +438,7 @@ test("the person page and the Links page line up", async ({ page }, testInfo) =>
         titleRight: title.right, buttonRight: button.right,
       };
     });
-    if (!near(m.nav, m.mute, 2)) problems.push(`${at}: the muted marker is centred at y=${m.mute}, the Feed button at y=${m.nav}`);
+    if (!near(m.nav, m.mute, 2)) problems.push(`${at}: the muted marker is centred at y=${m.mute}, the rating at y=${m.nav}`);
     if (!near(m.muteRight, m.sectionRight)) problems.push(`${at}: the muted marker ends at x=${m.muteRight}, the sections at x=${m.sectionRight}`);
     m.rules.forEach((r, i) => {
       if (r.border < 1) problems.push(`${at}: section ${i + 2} has no rule above it`);
@@ -487,7 +486,7 @@ const SIDEBAR_SIZES = [SIZES[1], { label: "1366x768", width: 1366, height: 768 }
 const SIDEBAR_GROUPS = {
   Browse: ["Feed", "Review", "Creators", "Collections", "Tags", "Links"],
   Library: ["Trash", "Notifications", "Settings"],
-  More: ["Stats", "Storage", "Duplicates", "Unmatched", "Jobs", "Scripts"],
+  More: ["Overview", "Duplicates", "Unmatched", "Jobs", "Scripts"],
 };
 
 test("the sidebar fits without scrolling", async ({ page }, testInfo) => {

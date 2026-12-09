@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { getStorage, getConfig, getPeople, deleteItems } from "../lib/api";
+import { getStorage, getStats, getConfig, getPeople, deleteItems } from "../lib/api";
 import { useApi } from "../lib/useApi";
 import { useScan } from "../lib/scan";
 import { useToast } from "../lib/toast";
@@ -80,7 +80,12 @@ function CreatorTable({ rows, total, query }) {
                 </button>
               </th>
             ))}
-            <th scope="col" role="columnheader">Kept · unreviewed</th>
+            <th scope="col" role="columnheader" className="storage-split-head">
+              <span className="split-legend" title="Of each creator's size: what you kept, and what is not reviewed yet">
+                <span className="split-key"><span className="split-swatch split-kept" aria-hidden="true" />Kept</span>
+                <span className="split-key"><span className="split-swatch split-unrev" aria-hidden="true" />Unreviewed</span>
+              </span>
+            </th>
             <th scope="col" role="columnheader" aria-label="Actions" />
           </tr>
         </thead>
@@ -113,30 +118,28 @@ function CreatorTable({ rows, total, query }) {
                 </span>
                 <span className="mono storage-pct">{pct(a.bytes, total)}</span>
               </td>
-              <td role="cell" className="storage-split" data-label="Kept · unreviewed" title={`Kept ${fmtBytes(a.kept_bytes)} · unreviewed ${fmtBytes(a.unreviewed_bytes)}`}>
-                <span className="split-track" aria-hidden="true">
+              <td role="cell" className="storage-split" data-label="Kept · unreviewed">
+                <span
+                  className="split-track"
+                  role="img"
+                  aria-label={`Kept ${fmtBytes(a.kept_bytes)}, unreviewed ${fmtBytes(a.unreviewed_bytes)}`}
+                  title={`Kept ${fmtBytes(a.kept_bytes)} · unreviewed ${fmtBytes(a.unreviewed_bytes)}`}
+                >
                   <span className="split-kept" style={{ width: `${a.bytes ? (a.kept_bytes / a.bytes) * 100 : 0}%` }} />
                   <span className="split-unrev" style={{ width: `${a.bytes ? (a.unreviewed_bytes / a.bytes) * 100 : 0}%` }} />
                 </span>
-                <span className="split-labels mono">
-                  <span className="split-kept-label">{fmtBytes(a.kept_bytes)}</span>
-                  <span className="split-unrev-label">{fmtBytes(a.unreviewed_bytes)}</span>
-                </span>
               </td>
               <td role="cell" className="cell-actions" data-label="Open">
-                <div className="storage-actions">
-                  <Link to={authorFeedPath(a.platform, a)} className="icon-btn" title={`Feed: @${a.handle}'s posts`} aria-label={`Feed of @${a.handle}`}>
-                    <Icon name="feed" size={15} />
-                  </Link>
+                {a.unreviewed_bytes > 0 && (
                   <Link
                     to={`/review?${new URLSearchParams({ platform: a.platform, author: a.id })}`}
-                    className="icon-btn"
+                    className="text-link storage-review"
                     title={`Review @${a.handle}'s unreviewed posts`}
                     aria-label={`Review @${a.handle}`}
                   >
-                    <Icon name="review" size={15} />
+                    Review
                   </Link>
-                </div>
+                )}
               </td>
             </tr>
             );
@@ -179,6 +182,12 @@ function BigFile({ item, index, onTrash }) {
   );
 }
 
+// The Largest files grid shows this many, and "Show more" this many more.
+const BIG_STEP = 24;
+
+/* The overview of the vault (/storage; /stats lands here too): the totals,
+   posts per platform and kind, what each creator takes on disk, and the
+   largest files. */
 export default function Storage() {
   const { refreshKey, running, start } = useScan();
   const toast = useToast();
@@ -187,6 +196,8 @@ export default function Storage() {
   const person = params.get("person") || "";
   const load = useCallback(() => getStorage(person || undefined), [person]);
   const { data: s, error, reload } = useApi(load, refreshKey);
+  const loadStats = useCallback(() => getStats(person || undefined), [person]);
+  const stats = useApi(loadStats, refreshKey);
   const config = useApi(getConfig, refreshKey);
   const people = useApi(getPeople, refreshKey);
 
@@ -197,6 +208,7 @@ export default function Storage() {
   // Hidden at once on success; the reload that follows brings the new totals.
   const [gone, setGone] = useState(() => new Set());
   const [query, setQuery] = useState("");              // the creator table's search
+  const [bigShown, setBigShown] = useState(BIG_STEP);  // how many largest files show
 
   async function runTrash() {
     const item = pending;
@@ -218,6 +230,7 @@ export default function Storage() {
           undoOf([of], whole ? "post" : "item"));
       }
       reload();
+      stats.reload();
     } catch (e) {
       setDlgError(e.message);
     } finally {
@@ -225,16 +238,19 @@ export default function Storage() {
     }
   }
 
-  const head = <PersonScopeHead title="Storage" person={person} people={people.data} setParams={setParams} />;
+  const head = <PersonScopeHead title="Overview" person={person} people={people.data} setParams={setParams} />;
 
-  if (!s) {
+  // Both answers before the page draws, so the bars do not push the table
+  // down when /api/stats comes second. Without /api/stats (an error) its
+  // numbers read "–" and its bars are left out.
+  if (!s || (!stats.data && !stats.error)) {
     return (
       <div className="stats-page">
         {head}
         <div className="card">
           {error ? (
             <div className="empty">
-              Could not load storage: {error.message}{" "}
+              Could not load the overview: {error.message}{" "}
               <button type="button" className="btn-link" onClick={reload}>Retry</button>
             </div>
           ) : <div className="empty">Loading…</div>}
@@ -282,19 +298,63 @@ export default function Storage() {
   }
 
   const largest = s.largest.filter(m => !gone.has(m.media_id));
+  const st = stats.data;
+  // Links into the Feed and Review keep the person.
+  const scoped = (path, more = {}) => {
+    const q = new URLSearchParams({ ...(person ? { person } : {}), ...more }).toString();
+    return q ? `${path}?${q}` : path;
+  };
+  const n = v => (st ? fmtInt(v) : "–");
   const hero = [
-    { num: fmtBytes(s.totals.bytes), label: "on disk" },
-    { num: fmtInt(s.totals.media),   label: "media files" },
     { num: fmtInt(s.totals.posts),   label: "posts" },
+    { num: fmtInt(s.totals.media),   label: "media files" },
+    { num: n(st?.authors),           label: "creators", to: "/creators" },
+    { num: fmtBytes(s.totals.bytes), label: "on disk" },
+    { num: n(st?.kept),              label: "kept", to: scoped("/", { review: "kept" }) },
+    { num: n(st?.unreviewed),        label: "to review", to: scoped("/review") },
+    { num: n(st?.unmatched),         label: "unmatched files", warn: st?.unmatched > 0, to: "/unmatched", title: "Files with no post in the index" },
     { num: fmtBytes(s.trash.bytes),  label: `in the trash · ${plural(s.trash.files, "file")}`, warn: s.trash.bytes > 0, to: "/trash", title: "See what is in the trash" },
   ];
+  const sortDesc = obj => Object.entries(obj || {}).sort((a, b) => b[1] - a[1]);
+  const missingNote = st?.missing > 0 && (
+    <p className="storage-note">
+      <Icon name="warn" size={13} />
+      <span>
+        {plural(st.missing, "media file")} in the index {st.missing === 1 ? "is" : "are"} no longer on disk.{" "}
+        <button type="button" className="btn-link" onClick={start} disabled={running}>
+          {running ? "Scanning…" : "Rescan"}
+        </button>{" "}
+        to drop {st.missing === 1 ? "it" : "them"}.
+      </span>
+    </p>
+  );
 
   return (
     <div className="stats-page storage-page">
       {head}
       {error && <div className="msg err" role="alert">Could not refresh: {error.message}</div>}
       <StatsHero cells={hero} />
+      {missingNote}
       {trashNote}
+
+      {st && (
+        <div className="stats-split">
+          <Bars
+            title="Posts per platform"
+            entries={sortDesc(st.by_platform)}
+            label={platformLabel}
+            linkFor={p => scoped("/", { platform: p })}
+            delay={400}
+          />
+          <Bars
+            title="Posts per kind"
+            entries={sortDesc(st.by_kind)}
+            label={k => k}
+            linkFor={k => scoped("/", { kind: k })}
+            delay={500}
+          />
+        </div>
+      )}
 
       <div className="card">
         <div className="storage-creators-head">
@@ -315,34 +375,23 @@ export default function Storage() {
           : <CreatorTable rows={s.by_author} total={s.totals.bytes} query={query} />}
       </div>
 
-      <div className="stats-split storage-bars">
-        <Bars
-          title="Size per kind"
-          entries={s.by_kind.map(k => [k.kind, k.bytes])}
-          label={k => k}
-          format={fmtBytes}
-          linkFor={k => `/?${new URLSearchParams({ kind: k, ...(person ? { person } : {}) })}`}
-          delay={400}
-        />
-        <Bars
-          title="Size per year posted"
-          entries={s.by_year.map(y => [y.year ?? "no date", y.bytes])}
-          label={y => String(y)}
-          format={fmtBytes}
-          delay={500}
-        />
-      </div>
-
       <div className="card">
-        <div className="card-title">Largest files · top {s.largest.length}</div>
+        <div className="card-title">Largest files</div>
         <DeleteErrors errors={delErrors} onDismiss={() => setDelErrors(null)} />
         {largest.length === 0 ? (
           <div className="empty">No media files.</div>
         ) : (
           <div className="big-files">
-            {largest.map((m, i) => (
-              <BigFile key={m.media_id} item={m} index={i} onTrash={item => { setDlgError(null); setPending(item); }} />
+            {largest.slice(0, bigShown).map((m, i) => (
+              <BigFile key={m.media_id} item={m} index={i % BIG_STEP} onTrash={item => { setDlgError(null); setPending(item); }} />
             ))}
+          </div>
+        )}
+        {largest.length > bigShown && (
+          <div className="feed-more">
+            <button type="button" className="btn-secondary" onClick={() => setBigShown(c => c + BIG_STEP)}>
+              Show more ({fmtInt(largest.length - bigShown)} left)
+            </button>
           </div>
         )}
       </div>

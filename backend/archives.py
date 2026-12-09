@@ -36,6 +36,7 @@ import threading
 
 import config
 import db
+from parsers import yt_dlp
 
 TOOLS = ("gallery-dl", "yt-dlp")
 FILES = {"gallery-dl": "archive.sqlite3", "yt-dlp": "archive.txt"}
@@ -284,9 +285,10 @@ def _json_entries(paths, formats=None, unknown=None):
 
 def yt_dlp_entry(post_id):
     """yt-dlp's line for a post id ("tiktok:123": "tiktok 123"): the
-    platform is the extractor's key, lowercase, and the id its own."""
+    platform is the extractor's key, lowercase, and the id its own (but
+    where one site has several extractors: parsers.yt_dlp.archive_line)."""
     platform, _, pid = post_id.partition(":")
-    return f"{platform} {pid}" if platform and pid and pid.splitlines() == [pid] else None
+    return yt_dlp.archive_line(platform, pid) if platform and pid and pid.splitlines() == [pid] else None
 
 
 def post_entries(post):

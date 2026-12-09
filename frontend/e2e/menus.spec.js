@@ -264,8 +264,8 @@ test("Muted and Not synced markers, on the cards and the person page, nothing in
     }
     await page.getByRole("group", { name: "Show people as" }).getByRole("button", { name: "Portraits" }).click();
     await page.goto(`/people/${person.id}`);
-    await expect(page.locator(".person-new .nosync-chip")).toBeVisible();
-    await expect(page.locator(".person-new .state-chip")).toHaveText("Muted");
+    await expect(page.locator(".person-state .nosync-chip")).toBeVisible();
+    await expect(page.locator(".person-state .state-chip")).toHaveText("Muted");
     await idle(page);
   } finally {
     await request.post("/api/new/mute", { headers: H, data: { account: ref, muted: false } });
@@ -290,8 +290,8 @@ test("a person's ⋯ menu: Rename gives focus back to it, Delete person still as
     const more = page.getByRole("button", { name: `More for ${name}`, exact: true });
     const menu = await openMenu(page, page, `More for ${name}`);
     // The person's pages first (their shortcuts left the hero for here), then what changes them.
-    await expect(menu.getByRole("menuitem")).toHaveText(["Review", "Re-review", "Storage", "Stats", "Trash",
-      "Rename", "Mute", "Don't sync", "Delete person"]);
+    await expect(menu.getByRole("menuitem")).toHaveText(["Review", "Re-review", "Overview", "Trash",
+      "Rename", "Add picture", "Mute", "Don't sync", "Delete person"]);
     await expect(menu.getByRole("menuitem", { name: "Delete person" })).toHaveClass(/is-danger/);
     const at = await placement(menu);
     expect(at.inside && at.onTop, `in the window, on top: ${JSON.stringify(at.box)}`).toBe(true);
@@ -305,10 +305,10 @@ test("a person's ⋯ menu: Rename gives focus back to it, Delete person still as
     await expect(field).toHaveCount(0);
     await expect(more).toBeFocused();
     // By the keyboard: Enter opens the menu on its first item, the arrows
-    // go down to Rename (past the five shortcuts), Enter picks it.
+    // go down to Rename (past the four shortcuts), Enter picks it.
     await page.keyboard.press("Enter");
     await expect(page.getByRole("menuitem", { name: "Review", exact: true })).toBeFocused();
-    for (let i = 0; i < 5; i += 1) await page.keyboard.press("ArrowDown");
+    for (let i = 0; i < 4; i += 1) await page.keyboard.press("ArrowDown");
     await expect(page.getByRole("menuitem", { name: "Rename" })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(field).toBeFocused();
