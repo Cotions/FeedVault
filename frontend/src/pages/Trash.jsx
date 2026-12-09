@@ -492,7 +492,7 @@ function TrashContents({ tabs }) {
           <DeleteErrors errors={errors?.list} summary={errors?.summary} onDismiss={() => setErrors(null)} />
           <div className="empty">
             The trash is empty. Posts you delete from the <Link to="/" className="text-link">Feed</Link>,{" "}
-            <Link to="/review" className="text-link">Review</Link> or <Link to="/storage" className="text-link">Storage</Link> wait
+            <Link to="/review" className="text-link">Review</Link> or <Link to="/storage" className="text-link">Overview</Link> wait
             here until you delete them for good.
           </div>
         </div>
@@ -803,7 +803,7 @@ function TrashHistory({ tabs }) {
         ) : events.length === 0 ? (
           <div className="empty">
             Nothing deleted in the last 90 days. What you delete from the <Link to="/" className="text-link">Feed</Link>,{" "}
-            <Link to="/review" className="text-link">Review</Link> or <Link to="/storage" className="text-link">Storage</Link> shows
+            <Link to="/review" className="text-link">Review</Link> or <Link to="/storage" className="text-link">Overview</Link> shows
             up here, with whether it was restored.
           </div>
         ) : (

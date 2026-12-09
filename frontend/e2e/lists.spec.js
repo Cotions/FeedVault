@@ -117,7 +117,7 @@ test.describe("Unmatched, 500 files in runs of different lengths", () => {
   });
 });
 
-test.describe("Storage, 2,000 creators", () => {
+test.describe("Overview, 2,000 creators", () => {
   const N = 2000;
   test.beforeEach(async ({ page }) => {
     await page.route(url => url.pathname === "/api/storage", async route => {
@@ -133,7 +133,7 @@ test.describe("Storage, 2,000 creators", () => {
   });
 
   test("renders a window of rows; sorting and the search cover them all", async ({ page }) => {
-    await openPage(page, { name: "Storage", path: "/storage" });
+    await openPage(page, { name: "Overview", path: "/storage" });
     const rows = page.locator(".storage-table tbody tr:not(.win-gap)");
     await expect(page.locator(".card-title", { hasText: "Per creator" })).toHaveText(/Per creator · 2,0\d\d$/);
     expect(await rows.count()).toBeLessThan(MAX_ROWS);

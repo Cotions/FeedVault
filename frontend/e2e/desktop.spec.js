@@ -641,12 +641,13 @@ test("Post page: an item's Undo puts that item back, never one deleted after it"
   expect(await items()).toBe(n);
 });
 
-test("Storage: a big file's Undo puts it back", async ({ page, request }) => {
+test("Overview: a big file's Undo puts it back", async ({ page, request }) => {
   const S = stressData();
   const { largest } = await (await request.get("/api/storage", { headers: H })).json();
-  const f = largest.find(x => x.author?.handle && !(x.platform === S.post.platform && x.author.id === S.author.id));
+  // The grid shows the first 24 until "Show more".
+  const f = largest.slice(0, 24).find(x => x.author?.handle && !(x.platform === S.post.platform && x.author.id === S.author.id));
   expect(f, "a big file of another creator than the stress one").toBeTruthy();
-  await openPage(page, PAGES.find(x => x.name === "Storage"));
+  await openPage(page, PAGES.find(x => x.name === "Overview"));
   const big = page.locator(".big-file", { has: page.locator(`a[href="${postHref(f)}"]`) });
   const before = await big.count();
   await big.first().getByRole("button", { name: /to the trash$/ }).click();
