@@ -37,12 +37,34 @@ _HASHTAG_RE = re.compile(r"(?<!\w)#(\w+)", re.UNICODE)
 
 
 def _dig(d, path):
-    """``d[a][b]...`` for a key or a tuple of keys, None when anything is missing."""
+    """``d[a][b]...`` for a key or a tuple of keys, None when anything is missing.
+    A key not there as written is looked up regardless of case, so the
+    ``username`` of the generic keys also finds an extractor's ``userName``."""
     for k in (path if isinstance(path, tuple) else (path,)):
-        if not isinstance(d, dict) or k not in d:
+        if not isinstance(d, dict):
             return None
+        if k not in d:
+            k = next((x for x in d if isinstance(x, str) and x.lower() == k.lower()), None)
+            if k is None:
+                return None
         d = d[k]
     return d
+
+
+def _tags(d, spec):
+    """The tags along ``spec`` (a function of the JSON, or keys to try in
+    order): a list of names or of {"name": ...} dicts, or one string of
+    space-separated names, as boorus write them."""
+    if callable(spec):
+        tags = spec(d)
+    else:
+        tags = next((v for v in (_dig(d, p) for p in _paths(spec)) if v not in (None, "", [])), None)
+    if isinstance(tags, str):
+        tags = tags.split()
+    if not isinstance(tags, list):
+        return []
+    tags = [t.get("name") or t.get("tag") or t.get("title") if isinstance(t, dict) else t for t in tags]
+    return [t for t in tags if isinstance(t, str) and t]
 
 
 def _first(d, paths):
@@ -176,15 +198,35 @@ GENERIC = {
     # Bluesky: author {did, handle, displayName}.
     "author_id": [("author", "id"), ("user", "id"), ("owner", "id"), "author_id", "user_id", ("author", "did")],
     "author_handle": [("author", "name"), ("author", "username"), ("user", "name"), ("user", "username"),
-                      ("owner", "username"), "username", ("author", "handle"), "author", "user", "uploader"],
+                      ("owner", "username"), "username", ("author", "handle"), "author", "user", "uploader",
+                      "blog_name", ("blog", "name"), ("pinner", "username")],
     "author_name": [("author", "nick"), ("author", "display_name"), ("user", "nick"),
                     ("user", "display_name"), ("owner", "full_name"), "nick", "display_name",
                     ("author", "displayName")],
     "text": ["content", "description", "desc", "caption", "text", "title"],
     "date": ["date", "created_at", "timestamp"],
-    "hashtags": "hashtags",
+    "hashtags": ["hashtags", "tags"],
     "kinds": {"stories": "story", "story": "story", "highlights": "story"},
     "profile": ["author", "user", "owner"],
+}
+
+# A post's public link from its id and author handle, for the categories
+# whose links need nothing else: posts with no SITES "url" of their own, and
+# posts rebuilt from file names (parse_filenames, where the handle is the
+# folder's name).
+POST_URLS = {
+    "twitter": lambda pid, handle: f"https://x.com/{handle or 'i'}/status/{pid}",
+    "tiktok": lambda pid, handle: f"https://www.tiktok.com/@{handle}/video/{pid}" if handle else None,
+    "bluesky": lambda pid, handle: f"https://bsky.app/profile/{handle}/post/{pid}" if handle else None,
+    "reddit": lambda pid, handle: f"https://www.reddit.com/comments/{pid}",
+    "pixiv": lambda pid, handle: f"https://www.pixiv.net/artworks/{pid}",
+    "flickr": lambda pid, handle: f"https://www.flickr.com/photo.gne?id={pid}",
+    "tumblr": lambda pid, handle: f"https://www.tumblr.com/{handle}/{pid}" if handle else None,
+    "pinterest": lambda pid, handle: f"https://www.pinterest.com/pin/{pid}/",
+    "patreon": lambda pid, handle: f"https://www.patreon.com/posts/{pid}",
+    "danbooru": lambda pid, handle: f"https://danbooru.donmai.us/posts/{pid}",
+    "gelbooru": lambda pid, handle: f"https://gelbooru.com/index.php?page=post&s=view&id={pid}",
+    "redgifs": lambda pid, handle: f"https://www.redgifs.com/watch/{pid}",
 }
 
 # Bio text and links in an author dict, by the keys extractors use.
@@ -297,10 +339,7 @@ def _post_from(category, entries, dirpath):
     pid = _group_key(d, site)
     text = _first(d, _paths(site.get("text")))
     text = text if isinstance(text, str) else ""
-    tags = site.get("hashtags")
-    tags = tags(d) if callable(tags) else _dig(d, tags) if tags else None
-    tags = [t for t in tags if isinstance(t, str)] if isinstance(tags, list) else []
-    tags += _HASHTAG_RE.findall(text)
+    tags = _tags(d, site.get("hashtags")) + _HASHTAG_RE.findall(text)
 
     kind = (site.get("kinds") or {}).get(d.get("subcategory"))
     if kind is None:
@@ -328,6 +367,10 @@ def _post_from(category, entries, dirpath):
         site["fixup"](post, d)
     if site.get("url"):
         post.url = site["url"](post, d)
+    elif _str(d.get("post_url")) and d["post_url"].startswith("https://"):
+        post.url = d["post_url"]               # instagram's, for one
+    elif category in POST_URLS:
+        post.url = POST_URLS[category](post.post_id, post.author_handle)
     post.side_files = [os.path.join(dirpath, e[0]) for e in entries if e is not head] + side_files
     return post
 
@@ -438,12 +481,6 @@ _BARE_RE = re.compile(r"(?=(?:" + "|".join(f"{c} {i}" for c, i in _BARE_IDS.item
                       r" (?P<date>\d{8}-\d{6})\.(?P<ext>[A-Za-z0-9]+)")
 _SIDE_EXT = {"mp3", "m4a", "aac", "ogg", "opus", "wav", "vtt", "srt"}
 FILENAMES = TOOL + " (filenames)"
-# The post's link, from what its names say.
-_BARE_URLS = {
-    "twitter": lambda pid, handle: f"https://x.com/{handle or 'i'}/status/{pid}",
-    "tiktok": lambda pid, handle: f"https://www.tiktok.com/@{handle}/video/{pid}" if handle else None,
-    "bluesky": lambda pid, handle: f"https://bsky.app/profile/{handle}/post/{pid}" if handle else None,
-}
 
 
 def _bare_date(text, path):
@@ -498,7 +535,7 @@ def parse_filenames(root, dirpath, names):
         result.claimed |= {n for ns in g["nums"].values() for n in ns}
         if not media:
             continue                           # music alone: nothing to show
-        url = _BARE_URLS.get(category)
+        url = POST_URLS.get(category)
         result.posts.append(ParsedPost(
             platform=category,
             post_id=pid,

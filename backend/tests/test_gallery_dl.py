@@ -139,6 +139,44 @@ def test_bluesky_author(tmp_path):
         "3abc", "did:plc:example", "someone.bsky.social", "Some One")
 
 
+def test_generic_keys_ignore_case(tmp_path):
+    png(str(tmp_path / "42_1.jpg"))
+    jdump(tmp_path / "42_1.jpg.json", _generic(user=None, userName="someone"))
+    assert parse(tmp_path).posts[0].author_handle == "someone"
+
+
+def test_generic_tags(tmp_path):
+    for case, tags in {"list": ["Cats", "dogs"], "dicts": [{"name": "Cats"}, {"name": "dogs"}],
+                       "string": "Cats dogs"}.items():
+        (tmp_path / case).mkdir()
+        png(str(tmp_path / case / "42_1.jpg"))
+        jdump(tmp_path / case / "42_1.jpg.json", _generic(tags=tags, content="hi #more"))
+        assert parse(tmp_path / case).posts[0].hashtags == ["cats", "dogs", "more"], case
+
+
+def test_generic_post_urls(tmp_path):
+    for category, extra, url in [
+            ("reddit", {}, "https://www.reddit.com/comments/42"),
+            ("pixiv", {}, "https://www.pixiv.net/artworks/42"),
+            ("tumblr", {"user": None, "blog_name": "someblog"}, "https://www.tumblr.com/someblog/42"),
+            ("pinterest", {}, "https://www.pinterest.com/pin/42/"),
+            ("examplesite", {"post_url": "https://example.com/p/42"}, "https://example.com/p/42"),
+            ("examplesite", {"post_url": "javascript:1"}, None)]:
+        folder = tmp_path / f"{category}{len(extra)}{url is None}"
+        folder.mkdir()
+        png(str(folder / "42_1.jpg"))
+        jdump(folder / "42_1.jpg.json", _generic(category=category, **extra))
+        assert parse(folder).posts[0].url == url, category
+
+
+def test_bare_names_get_post_urls(tmp_path):
+    folder = tmp_path / "pixiv" / "someone"
+    folder.mkdir(parents=True)
+    png(str(folder / "pixiv 12345678 01 20240601-120000.jpg"))
+    r = gallery_dl.parse_filenames(str(tmp_path), str(folder), os.listdir(folder))
+    assert r.posts[0].url == "https://www.pixiv.net/artworks/12345678"
+
+
 def test_unknown_category_without_date_goes_to_unmatched(tmp_path):
     png(str(tmp_path / "42_1.jpg"))
     jdump(tmp_path / "42_1.jpg.json", _generic(date=None))
