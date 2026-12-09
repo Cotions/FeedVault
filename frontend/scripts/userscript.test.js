@@ -308,9 +308,9 @@ const MORE_POSTS = [
    "https://www.deviantart.com/someone/art/987654321"],
   ["https://imgur.com/AbC1234", "imgur:AbC1234", "https://imgur.com/AbC1234"],
   ["https://imgur.com/a/AbC12", "imgur:AbC12", "https://imgur.com/a/AbC12"],
-  ["https://www.twitch.tv/somechannel/clip/FunnyClip-Ab_1", "twitchclips:FunnyClip-Ab_1",
+  ["https://www.twitch.tv/somechannel/clip/FunnyClip-Ab_1", "twitch:FunnyClip-Ab_1",
    "https://clips.twitch.tv/FunnyClip-Ab_1"],
-  ["https://clips.twitch.tv/FunnyClip-Ab_1", "twitchclips:FunnyClip-Ab_1", "https://clips.twitch.tv/FunnyClip-Ab_1"],
+  ["https://clips.twitch.tv/FunnyClip-Ab_1", "twitch:FunnyClip-Ab_1", "https://clips.twitch.tv/FunnyClip-Ab_1"],
   ["https://www.bilibili.com/video/BV1xx411c7mD/", "bilibili:BV1xx411c7mD", "https://www.bilibili.com/video/BV1xx411c7mD"],
   ["https://www.youtube.com/shorts/aBcD_e-F123", "youtube:aBcD_e-F123", "https://www.youtube.com/shorts/aBcD_e-F123"],
   ["https://www.redgifs.com/watch/happyexcitedcat", "redgifs:happyexcitedcat",
@@ -394,7 +394,7 @@ test("a Twitch clip is never asked about: Save, then View goes to the post FeedV
   const save = call(page, "POST", "/api/save");
   assert.deepEqual(JSON.parse(save.data), { url: "https://clips.twitch.tv/FunnyClip" });
   await answer(save, 200, { ok: true, have: false, existing: false,
-                            job: { id: 7, state: "done", result: { post: "twitchclips:1234567890" } } });
+                            job: { id: 7, state: "done", result: { post: "twitch:1234567890" } } });
   const view = itemOf(page, "View in FeedVault");
   assert.ok(view, JSON.stringify(labels(page)));
   assert.equal(view.getAttribute("href"), "http://localhost:3380/p/twitchclips/1234567890");

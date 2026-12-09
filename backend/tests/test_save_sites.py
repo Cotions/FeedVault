@@ -283,12 +283,12 @@ def test_a_twitch_clip_is_the_post_saved_and_never_asked_for_first(env, client, 
         "channel": "somechannel", "videos": [{"id": "1234567890", "ts": TS, "title": "a clip", "duration": 20}]})
     job = save_now(client, "https://www.twitch.tv/somechannel/clip/FunnyClip")
     assert job["state"] == "done", job
-    assert job["result"]["post"] == "twitchclips:1234567890"
+    assert job["result"]["post"] == "twitch:1234567890"
     assert job["result"]["folder"] == os.path.join(env["roots"][0], "twitch", "somechannel")
     r = save_link(client, "https://clips.twitch.tv/FunnyClip")
     assert r["have"] is False
     assert ended(r["job"]["id"])["state"] == "done"
-    assert post(client, "/api/saved", {"ids": ["twitchclips:1234567890"]})["saved"] == ["twitchclips:1234567890"]
+    assert post(client, "/api/saved", {"ids": ["twitch:1234567890"]})["saved"] == ["twitch:1234567890"]
 
 
 def test_another_post_in_the_folder_is_not_taken_for_it(env, client, fake):

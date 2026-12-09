@@ -244,7 +244,7 @@ const SITES = {
   },
   twitch: {
     hosts: ["www.twitch.tv"],
-    platform: "twitchclips",
+    platform: "twitch",
     tiles: null,
     tileRe: /^\/[A-Za-z0-9_]{1,25}\/clip\/([A-Za-z0-9][A-Za-z0-9_-]{0,99})(?:\/|$)/,
     postRe: /^\/[A-Za-z0-9_]{1,25}\/clip\/([A-Za-z0-9][A-Za-z0-9_-]{0,99})\/?$/,
@@ -259,7 +259,7 @@ const SITES = {
   },
   twitchclips: {
     hosts: ["clips.twitch.tv"],
-    platform: "twitchclips",
+    platform: "twitch",
     tiles: null,
     tileRe: /^\/(?!embed\/?$)([A-Za-z0-9][A-Za-z0-9_-]{0,99})(?:\/|$)/,
     postRe: /^\/(?!embed\/?$)([A-Za-z0-9][A-Za-z0-9_-]{0,99})\/?$/,

@@ -502,7 +502,7 @@ def owner_folder(conn, roots, platform, tool, author_id, handle, site=None):
     ``<first root>/_saved``. Always inside a media root. ``platform``: the
     one the post is indexed under; ``site``: the PLATFORMS key whose profile
     link that new source would have (the same unless the tool names it
-    otherwise: a Twitch clip is yt-dlp's "twitchclips")."""
+    otherwise)."""
     site = site or platform
     handle = handle if isinstance(handle, str) and handle else None
     keys = [people.canonical(conn, platform, a) for a in (author_id, handle and handle.lower()) if a]
