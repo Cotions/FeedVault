@@ -5,7 +5,7 @@ import { setTagColors } from "../lib/tagColors";
 import { useApi } from "../lib/useApi";
 import { useClearToast, useToast } from "../lib/toast";
 import { useJobs } from "../lib/jobs";
-import { KINDS, albumLabel, excerpt, fmtBytes, fmtFullDate, fmtIso, fmtShortDate, platformLabel, authorFeedPath } from "../lib/fmt";
+import { KINDS, albumLabel, excerpt, fmtFullDate, fmtIso, fmtShortDate, platformLabel, authorFeedPath } from "../lib/fmt";
 import { sameTag, tagsMatch, withTags } from "../lib/tags";
 import RichText from "../components/RichText";
 import TagChips from "../components/TagChips";
@@ -612,11 +612,22 @@ function ReviewSession({ scope, scopeControls, againTo }) {
               <span className="carousel-count">{safeItem + 1}/{media.length}</span>
             </>
           )}
-          {/* On the media, not in the bar: one control fewer under Keep. */}
-          {cur && (canFullscreen || videoFullscreen) && (
-            <button type="button" className="review-fullscreen" onClick={e => act(e, toggleFullscreen)} title="Fullscreen (F)" aria-label="Fullscreen">
-              <Icon name="expand" size={15} />
-            </button>
+          {/* On the media, not in the bar: one control fewer under Keep.
+              Mute only for a video: a picture has nothing to mute. */}
+          {cur && (canFullscreen || videoFullscreen || (m?.kind === "video" && !m.missing)) && (
+            <div className="review-stage-tools">
+              {(canFullscreen || videoFullscreen) && (
+                <button type="button" className="review-fullscreen" onClick={e => act(e, toggleFullscreen)} title="Fullscreen (F)" aria-label="Fullscreen">
+                  <Icon name="expand" size={15} />
+                </button>
+              )}
+              {m?.kind === "video" && !m.missing && (
+                <button type="button" className="review-fullscreen review-mute" onClick={e => act(e, () => setMuted(v => !v))}
+                        aria-pressed={muted} title={muted ? "Muted: press to unmute (M)" : "Mute (M)"} aria-label="Mute">
+                  <Icon name={muted ? "volumeOff" : "volume"} size={15} />
+                </button>
+              )}
+            </div>
           )}
           {busy && <span className="review-busy"><Icon name="refresh" size={14} className="spin" /></span>}
           <div hidden aria-hidden="true">
@@ -659,8 +670,8 @@ function ReviewSession({ scope, scopeControls, againTo }) {
               <Icon name="trash" size={14} />Trash <span className="review-wide">this </span>item<Kbd>X</Kbd>
             </button>
             <div className="review-actions-row review-nav">
-              <button type="button" className="btn-secondary review-icon-btn" onClick={e => act(e, () => dispatch({ type: "prev" }))} title="Previous post (↑ or J)" aria-label="Previous post">
-                <Icon name="arrowUp" size={14} />
+              <button type="button" className="btn-secondary" onClick={e => act(e, () => dispatch({ type: "prev" }))} title="Previous post (↑ or J)" aria-label="Previous post">
+                <Icon name="arrowUp" size={14} />Previous<Kbd>↑</Kbd>
               </button>
               <button type="button" className="btn-secondary" onClick={e => act(e, () => dispatch({ type: "next" }))} disabled={!cur} title="Skip to the next post (↓ or L)">
                 <Icon name="skip" size={14} />Skip<Kbd>↓</Kbd>
@@ -668,14 +679,8 @@ function ReviewSession({ scope, scopeControls, againTo }) {
               <button type="button" className="btn-secondary" onClick={e => act(e, undoLast)} disabled={!undo.length || busy} title="Undo the last decision (Z)">
                 <Icon name="undo" size={14} />Undo<Kbd>Z</Kbd>
               </button>
-              {/* Only for a video: a picture has nothing to mute. */}
-              {m?.kind === "video" && !m.missing && (
-                <button type="button" className="btn-secondary review-icon-btn" onClick={e => act(e, () => setMuted(v => !v))} aria-pressed={muted} title="Mute (M)" aria-label="Mute">
-                  <Icon name={muted ? "volumeOff" : "volume"} size={14} />
-                </button>
-              )}
-              <button type="button" className="btn-secondary review-icon-btn review-help-btn" ref={helpBtnRef} onClick={e => act(e, () => setHelp(true))} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
-                <Icon name="keyboard" size={14} />
+              <button type="button" className="btn-secondary review-help-btn" ref={helpBtnRef} onClick={e => act(e, () => setHelp(true))} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
+                <Icon name="keyboard" size={14} />Keys<Kbd>?</Kbd>
               </button>
             </div>
           </div>
@@ -688,7 +693,6 @@ function ReviewSession({ scope, scopeControls, againTo }) {
               </div>
               <div className="review-meta">
                 <time dateTime={fmtIso(cur.posted_at)} title={fmtFullDate(cur.posted_at)}>{fmtShortDate(cur.posted_at)}</time>
-                {m?.size != null && <span className="dim"> · {fmtBytes(m.size)}</span>}
                 <span className="dim"> · {cur.kind}</span>
                 {marked && (
                   <span className="chip review-back" title="Undone: this post is back where it was">
@@ -790,6 +794,22 @@ export default function Review() {
   // and a platform are two).
   const active = [author || person, !author && platform, kind, tag || untagged, collection, newOnly, again, order === "asc"].filter(Boolean).length;
   const [filtersOpen, setFiltersOpen] = useFiltersOpen();
+  // On a desktop the open filters are a popover beside the panel (#293):
+  // Esc, or a click outside them, folds them again.
+  useEffect(() => {
+    if (!filtersOpen) return;
+    function inside(t) { return !!t.closest?.(".review-filters, .picker-list, .picker-pop"); }
+    function onDown(e) { if (!inside(e.target) && !window.matchMedia(PHONE).matches) setFiltersOpen(false); }
+    function onKey(e) {
+      if (e.key !== "Escape" || e.target.tagName === "INPUT" || window.matchMedia(PHONE).matches) return;
+      e.preventDefault();
+      setFiltersOpen(false);
+      document.querySelector(".review-filters .filters-toggle")?.focus();
+    }
+    document.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); window.removeEventListener("keydown", onKey); };
+  }, [filtersOpen, setFiltersOpen]);
 
   const { data: authorsData } = useApi(getAuthors, 0);
   const { data: peopleData } = useApi(getPeople, 0);
@@ -839,7 +859,7 @@ export default function Review() {
             people={peopleData || []}
             accounts={authors}
             platform={person ? "" : platform}
-            allLabel="All creators"
+            allLabel="Any creator"
             value={person ? { person } : author ? { platform, id: author } : null}
             onChange={c => {
               if (!c) setParam({ author: "", person: "" });
@@ -858,7 +878,7 @@ export default function Review() {
               setParam(v === "__untagged" ? { untagged: "1", tag: "" } : { tag: v, untagged: "" });
             }}
           >
-            <option value="">Any tags</option>
+            <option value="">Any tag</option>
             <option value="__untagged">Untagged only</option>
             {tag && !(tagsData || []).some(t => t.name === tag) && <option value={tag}>{tag}</option>}
             {(tagsData || []).map(t => <option key={t.name} value={t.name}>{t.name} ({t.count})</option>)}
@@ -885,7 +905,7 @@ export default function Review() {
           </select>
         </label>
         <label className="review-field">
-          <span>Status</span>
+          <span>Review status</span>
           <select className="sort-select" value={again ? "1" : ""} onChange={e => setParam({ again: e.target.value })}>
             <option value="">Unreviewed only</option>
             <option value="1">Kept posts too</option>

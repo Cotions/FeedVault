@@ -206,7 +206,7 @@ test("Review: re-review goes through a creator's kept posts too and leaves them 
     await expect(page).toHaveURL(`/review?${scope}&again=1`);
     await expect(page.getByRole("heading", { level: 2, name: "Re-review" })).toBeVisible();
     await openFilters(page);
-    await expect(page.getByRole("combobox", { name: "Status" })).toHaveValue("1");
+    await expect(page.getByRole("combobox", { name: "Review status" })).toHaveValue("1");
     await expect(page.locator(".review-progress")).toContainText("left in this pass");
     expect(await reviewLeft(page)).toBe(posts.length);
     await expect(open).toHaveAttribute("href", href(p0));
@@ -597,27 +597,126 @@ test("Post page: Trash post goes back, and the toast's Undo still brings it back
   await idle(page);
 });
 
-// #263: a post opened from the Feed steps to its neighbours there (the
-// buttons, J and K) and Esc goes back to the list, its card in focus.
+// #293: Filters open in Review sit beside the panel, at 1280x720 too:
+// Keep, Trash post, the author and "Open post page" stay in sight and
+// uncovered. Esc folds them.
+test.describe("Review at 1280x720", () => {
+  test.use({ viewport: { width: 1280, height: 720 } });
+  test("Review: open Filters cover nothing of the panel", async ({ page }) => {
+    await openPage(page, { name: "Review", path: "/review" });
+    await openFilters(page);
+    const scope = page.locator(".review-scope");
+    await expect(scope).toBeVisible();
+    const pop = await scope.boundingBox();
+    expect(pop.y + pop.height).toBeLessThanOrEqual(720);
+    const side = await page.locator(".review-side").boundingBox();
+    expect(pop.x + pop.width).toBeLessThanOrEqual(side.x);
+    // Painted, not cut off by the panel: its middle is the popover.
+    expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest(".review-scope"),
+      [pop.x + pop.width / 2, pop.y + 20])).toBe(true);
+    for (const sel of [".btn-keep", ".review-actions .btn-danger", ".review-byline", ".review-open"]) {
+      await expect(page.locator(sel)).toBeInViewport();
+      const b = await page.locator(sel).boundingBox();
+      const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest(".review-side") != null,
+        [b.x + b.width / 2, b.y + b.height / 2]);
+      expect(hit, sel).toBe(true);
+    }
+    await scope.getByRole("combobox", { name: "Kind" }).focus();
+    await page.keyboard.press("Escape");
+    await expect(scope).toBeHidden();
+    await idle(page);
+  });
+});
+
+// #263, #293: a post opened from the Feed steps to its neighbours there
+// (the buttons, and Review's J and L), counts the Feed's whole total, and
+// Esc goes back to the list, its card in focus.
 test("Post page: steps through the Feed's posts, and Esc goes back", async ({ page }) => {
   const feed = "/";
   await page.goto(feed);
   const cards = page.locator("article.post-card");
   await expect(cards.nth(2)).toBeVisible();
+  const total = Number((await page.locator(".page-count").first().textContent()).replace(/\D/g, ""));
   const ids = await cards.evaluateAll(els => els.map(e => e.dataset.postId));
   await cards.nth(0).locator("a.post-cover, a.post-textbody").first().click();
   const head = page.locator(".post-page-head");
-  await expect(head.locator(".post-step-count")).toHaveText(`1 / ${ids.length}`);
+  const count = n => `${n} / ${total.toLocaleString("en-US")}`;
+  await expect(head.locator(".post-step-count")).toHaveText(count(1));
   await expect(head.getByRole("button", { name: "Previous post" })).toBeDisabled();
   await head.getByRole("button", { name: "Next post" }).click();
-  await expect(head.locator(".post-step-count")).toHaveText(`2 / ${ids.length}`);
+  await expect(head.locator(".post-step-count")).toHaveText(count(2));
+  await page.keyboard.press("l");
+  await expect(head.locator(".post-step-count")).toHaveText(count(3));
   await page.keyboard.press("j");
-  await expect(head.locator(".post-step-count")).toHaveText(`3 / ${ids.length}`);
-  await page.keyboard.press("k");
-  await expect(head.locator(".post-step-count")).toHaveText(`2 / ${ids.length}`);
+  await expect(head.locator(".post-step-count")).toHaveText(count(2));
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect(head.locator(".post-step-count")).toHaveText(count(3));
+  await page.keyboard.press("Shift+ArrowLeft");
+  await expect(head.locator(".post-step-count")).toHaveText(count(2));
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(feed);
   await expect(page.locator(`article.post-card[data-post-id="${ids[1]}"]`)).toBeVisible();
+  await idle(page);
+});
+
+// #293: the post page keeps, as Review does (K, or its button), and says
+// whether the post is kept. The post's decision is put back after.
+test("Post page: K keeps, the chip says so, and the button undoes it", async ({ page, request }) => {
+  const { posts } = await (await request.get("/api/posts?review=unreviewed&limit=1", { headers: H })).json();
+  const p = posts[0];
+  const decisionOf = async () => (await (await request.get(`/api/posts/${p.platform}/${encodeURIComponent(p.post_id)}`, { headers: H })).json()).decision ?? null;
+  try {
+    await page.goto(`/p/${p.platform}/${encodeURIComponent(p.post_id)}`);
+    const head = page.locator(".post-page-head");
+    const status = page.locator(".post-status");
+    await expect(status).toHaveText("Unreviewed");
+    await idle(page);
+    await page.keyboard.press("k");
+    await expect(status).toHaveText("Kept");
+    await expect(head.getByRole("button", { name: "Kept" })).toHaveAttribute("aria-pressed", "true");
+    expect(await decisionOf()).toBe("keep");
+    await head.getByRole("button", { name: "Kept" }).click();
+    await expect(status).toHaveText("Unreviewed");
+    expect(await decisionOf()).toBeNull();
+    // ? shows the keys, Esc closes it and stays on the post.
+    await page.keyboard.press("?");
+    const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+    await expect(help).toContainText("Keep");
+    await page.keyboard.press("Escape");
+    await expect(help).toHaveCount(0);
+    await expect(status).toBeVisible();
+    await idle(page);
+  } finally {
+    await request.post("/api/review", { headers: H, data: { posts: [p.id], decision: null } });
+  }
+});
+
+// #293: the Feed's grid from the keyboard: J / L and the arrows move focus
+// between the cards, Enter opens the one focused.
+test("Feed: J, L and the arrows move between cards, Enter opens one", async ({ page }) => {
+  await openPage(page, PAGES[0]);
+  const cards = page.locator("article.post-card");
+  const focused = () => page.evaluate(() => document.activeElement?.closest("article.post-card")?.dataset.postId ?? null);
+  const ids = await cards.evaluateAll(els => els.map(e => e.dataset.postId));
+  await page.keyboard.press("l");
+  expect(await focused()).toBe(ids[0]);
+  await page.keyboard.press("l");
+  expect(await focused()).toBe(ids[1]);
+  await page.keyboard.press("j");
+  expect(await focused()).toBe(ids[0]);
+  // Right: a card of the next column, not the next one in the list.
+  await page.keyboard.press("ArrowRight");
+  const right = await focused();
+  expect(right).not.toBe(ids[0]);
+  const box = id => page.locator(`article.post-card[data-post-id="${id}"]`).boundingBox();
+  expect((await box(right)).x).toBeGreaterThan((await box(ids[0])).x + 50);
+  await page.keyboard.press("ArrowLeft");
+  expect(await focused()).toBe(ids[0]);
+  await page.keyboard.press("ArrowDown");
+  expect(Math.round((await box(await focused())).x)).toBe(Math.round((await box(ids[0])).x));
+  const href = await page.evaluate(() => document.activeElement.getAttribute("href"));
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(href);
   await idle(page);
 });
 
