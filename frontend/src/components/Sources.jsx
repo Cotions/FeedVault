@@ -33,7 +33,8 @@ import PersonPicker from "./PersonPicker";
    title, and in a profile's details. ``compact`` (a card, a profile's row):
    the badge and when; ``hint``: the few words too. ``prompted``: its row
    asks "Now called X?" itself (RenamePrompt), so a rename is not said a
-   second time here (#235). */
+   second time here (#235). One status, said once (#294): with a badge,
+   the few words are its title, not a second phrase beside it. */
 export function SourceStatus({ source: s, job, compact = false, hint = !compact, prompted = !compact }) {
   if (job) {
     return (
@@ -52,14 +53,15 @@ export function SourceStatus({ source: s, job, compact = false, hint = !compact,
   const badge = asked ? null : healthBadge(s.health) || (failed ? { label: ERRORS[r.error] || "failed", tone: "failed" } : null);
   const stopped = r.state === "cancelled" || r.state === "interrupted";
   const note = !compact && !asked && r.state === "done" ? r.message : "";
-  const short = failed && hint ? failureHint(r) || r.message : "";
+  const why = failed ? failureHint(r) || r.message || "" : "";
+  const short = hint && !badge ? why : "";
   // The title holds everything the row may cut: the sentence, then the few words.
-  const title = [r.message, short !== r.message && short, r.line, s.last_sync_at && fmtFullDate(s.last_sync_at)].filter(Boolean).join("\n");
+  const title = [r.message, why !== r.message && why, r.line, s.last_sync_at && fmtFullDate(s.last_sync_at)].filter(Boolean).join("\n");
   // A private profile synced with no session: the sentence said where to set one.
   const noSession = failed && r.error === "private" && /no (?:cookies|login) in use/.test(r.message || "");
   return (
     <span className="source-status" title={title}>
-      {badge && <span className={`chip job-state-${badge.tone} source-badge`}>{badge.label}</span>}
+      {badge && <span className={`chip job-state-${badge.tone} source-badge`} title={why ? `${badge.label}: ${why}` : undefined}>{badge.label}</span>}
       {stopped && <span className="chip job-state-interrupted source-badge">{r.state}</span>}
       {note && <span className="source-note">{note}</span>}
       {short && <span className="source-message">{short}</span>}
@@ -101,11 +103,20 @@ export function ToolBadge({ tool }) {
 /* A source's schedule in one line ("daily · next sync in 3 h"), or
    nothing when it has none. ``compact``: "in 3 h", "due", "paused" or
    "skipped". The whole line is in its title either way: a narrow row cuts
-   it short. */
-export function ScheduleLine({ source: s, compact = false }) {
-  const text = scheduleText(s, ERRORS);
-  if (!text) return null;
+   it short. ``pausedApart``: the page says once that every schedule is
+   paused (#294), so the line keeps its interval only. */
+export function ScheduleLine({ source: s, compact = false, pausedApart = false }) {
   const sch = s.schedule;
+  const apart = pausedApart && sch?.paused && !sch.stopped && scheduleText(s, ERRORS);
+  const text = apart ? sch.every : scheduleText(s, ERRORS);
+  if (!text) return null;
+  if (apart) {
+    return (
+      <span className="source-schedule" title={`${sch.every} · paused with every schedule`}>
+        <Icon name="clock" size={11} />{sch.every}
+      </span>
+    );
+  }
   const hint = sch.stopped ? "Syncing again on its own would not help: Sync it once it is fixed, or change its schedule"
     : sch.paused ? "Settings → Sync → Pause all schedules is on"
     : sch.skipped ? "Tried again every minute while it is due"
@@ -356,8 +367,10 @@ export function SourcePreset({ source: s, job, act }) {
    to go off). One that is profile only (#218) is dimmed, with no Sync and
    no sync state: its select says so, and picking a preset downloads it
    again. A profile no downloader takes (tool "none") has the chip
-   instead, and its folder in its ⋯ menu. */
-export function SourceRow({ source: s, job, onSync, onRemove, onSaved, onLinked = onSaved, flash = false }) {
+   instead, and its folder in its ⋯ menu. Where its sync stands sits
+   under its name, with its health; only Sync and ⋯ on the right (#294).
+   ``pausedApart``: see ScheduleLine. */
+export function SourceRow({ source: s, job, onSync, onRemove, onSaved, onLinked = onSaved, flash = false, pausedApart = false }) {
   const act = useSourceActions({ source: s, job, onSync, onSaved, onLinked });
   const { name, off, only, none, quiet, items } = act;
   return (
@@ -369,22 +382,26 @@ export function SourceRow({ source: s, job, onSync, onRemove, onSaved, onLinked 
           {name}
           {s.person && !s.account && <span className="creator-sub"> · first sync not done yet</span>}
         </span>
+        {!quiet && (
+          <span className="source-state-line">
+            <SourceStatus source={s} job={job} />
+            {job && <Link to="/jobs" className="text-link">Log</Link>}
+          </span>
+        )}
         <span className="source-summary-line">
           {off && <NotSyncedChip />}
           {none && only && <ProfileOnlyChip source={s} />}
           {!off && !none && <SourcePreset source={s} job={job} act={act} />}
+          {!none && <ToolBadge tool={s.tool} />}
         </span>
         {s.needs_tool && (
           <span className="source-note dim">No downloader yet: pick its folder in ⋯ → Download options to download it.</span>
         )}
         {!quiet && <ScriptWarning source={s} />}
-        {!quiet && <ScheduleLine source={s} />}
+        {!quiet && <ScheduleLine source={s} pausedApart={pausedApart} />}
         {!quiet && <SourceHealth source={s} job={job} onSaved={onSaved} />}
         {s.folder && <code className="source-folder" title={s.folder}>{s.folder}</code>}
       </span>
-      {!none && <ToolBadge tool={s.tool} />}
-      {!quiet && <SourceStatus source={s} job={job} />}
-      {job && <Link to="/jobs" className="btn-ghost">Log</Link>}
       {!quiet && <SyncButton source={s} job={job} onSync={onSync} />}
       <ActionMenu label={`More for ${name}`} items={[
         items.open, items.options, items.custom, items.history, items.move, items.unlink,

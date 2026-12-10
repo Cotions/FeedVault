@@ -59,6 +59,30 @@ export const mergeSet = (people, accounts) =>
 // is still about the same set (else 0: it is asked again).
 export const mergeStopping = (merge, set) => (merge?.stoppingFor === set && merge.stopping) || 0;
 
+/* Display names compared as a person would (#294): case, accents and
+   spacing aside. "" for none, which matches nothing. */
+export const nameKey = t => (t || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+  .replace(/\s+/g, " ").trim();
+
+// The accounts of ``accounts`` other than ``a`` with the same display name.
+export function sameNamed(a, accounts) {
+  const k = nameKey(a.name);
+  return k ? accounts.filter(b => accountKey(b) !== accountKey(a) && nameKey(b.name) === k) : [];
+}
+
+/* The person an account linked to nobody is likely to be, by name: the
+   one whose name, or one of whose accounts' display name, is its own.
+   null when none, or when several would be (never a guess). Returns
+   (account) => person | null, built once for every card. */
+export function namedPersonFinder(people) {
+  const by = new Map();
+  for (const p of people) {
+    const keys = new Set([nameKey(p.name), ...(p.accounts || []).map(x => nameKey(x.name))]);
+    for (const k of keys) if (k) by.set(k, by.has(k) && by.get(k) !== p ? false : p);
+  }
+  return a => (a.person ? null : by.get(nameKey(a.name)) || null);
+}
+
 // A default name for a new person: the most used display name, else a handle.
 export function suggestName(accounts) {
   const names = {};
