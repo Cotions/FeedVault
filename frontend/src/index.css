@@ -1426,6 +1426,23 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
   background: rgba(6, 8, 12, 0.8);
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
+/* A video's length, bottom right of its cover (the corner nothing else
+   takes): light on dark whatever the theme, as the cover under it is. */
+.post-length-badge {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  font-family: var(--body); font-variant-numeric: tabular-nums;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1;
+  color: #f2f4f8;
+  background: rgba(6, 8, 12, 0.78);
+  border-radius: 6px;
+  padding: 4px 6px;
+  pointer-events: none;
+}
 .missing-badge {
   left: 8px;
   color: #ffb3b5;

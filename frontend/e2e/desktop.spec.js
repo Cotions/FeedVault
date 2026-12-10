@@ -1,7 +1,7 @@
 // Desktop, 1440x900: every page loads clean, the Feed shows posts, Review
 // decides from the keyboard, and a person's link-in-bio import (faked).
 import { test, expect, PAGES, openPage, keepTrashUndo, reviewLeft, stressData, idle, fakeBioImport, BIO_ACCOUNTS,
-  openBioImport, menuItem, openFilters, openFold, openMenu } from "./fixtures.js";
+  openBioImport, menuItem, openFilters, openFold, openMenu, fakeVideoLengths } from "./fixtures.js";
 
 test.describe("every page in the nav loads, no console error, no failed /api request", () => {
   for (const p of PAGES) {
@@ -16,6 +16,29 @@ test("the Feed shows posts", async ({ page }) => {
   await expect(page.locator(".page-count").first()).toHaveText(/^[1-9][\d,]* posts?$/);
   await expect(page.locator("article.post-card").first()).toBeVisible();
   expect(await page.locator("article.post-card").count()).toBeGreaterThan(1);
+});
+
+// A video's length (media_hash.duration, faked: no ffprobe here) in the
+// corner of its card's cover, inside it and clear of the other badges, and
+// on its post page.
+test("Feed: a video card shows its length, and so does its post", async ({ page }) => {
+  await fakeVideoLengths(page);
+  await page.goto("/?kind=video");
+  const card = page.locator("article.post-card").filter({ has: page.locator(".post-length-badge") }).first();
+  const badge = card.locator(".post-length-badge");
+  await expect(badge).toHaveText(/^(\d+:)?\d{1,2}:\d\d$/);
+  const [b, cover] = [await badge.boundingBox(), await card.locator(".post-cover").boundingBox()];
+  expect(b.x + b.width).toBeLessThanOrEqual(cover.x + cover.width);
+  expect(b.y + b.height).toBeLessThanOrEqual(cover.y + cover.height);
+  for (const other of await card.locator(".post-count-badge, .missing-badge, .post-play").all()) {
+    const o = await other.boundingBox();
+    const apart = b.x >= o.x + o.width || o.x >= b.x + b.width || b.y >= o.y + o.height || o.y >= b.y + b.height;
+    expect(apart, "the length badge overlaps another badge").toBe(true);
+  }
+  const length = await badge.textContent();
+  await card.locator(".post-cover").click();
+  await expect(page.locator(".post-length dd")).toHaveText(length);
+  await idle(page);
 });
 
 // #238: a creator's feed. The creator is the page's scope, not a filter:

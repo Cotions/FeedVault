@@ -1216,7 +1216,7 @@ def _cover(conn, post_id):
     A video with no poster file only gets a thumbnail if ffmpeg can make one;
     otherwise the cover is the video itself and ``poster`` is False.
     """
-    m = conn.execute("SELECT m.id, m.kind, m.poster_path, h.width, h.height FROM media m "
+    m = conn.execute("SELECT m.id, m.kind, m.poster_path, h.width, h.height, h.duration FROM media m "
                      "LEFT JOIN media_hash h ON h.path = m.path WHERE m.post_id = ? "
                      "ORDER BY m.idx LIMIT 1", (post_id,)).fetchone()
     return _cover_of(m)
@@ -1224,18 +1224,26 @@ def _cover(conn, post_id):
 
 def _cover_of(m):
     """_cover() of the first media row (id, kind, poster_path, width,
-    height), or None. ``width`` and ``height``: the media's pixel size as the
-    hashing worker read it (media_hash), None when not known yet, so the
-    grid can reserve the cover's box before the thumbnail loads."""
+    height, duration), or None. ``width`` and ``height``: the media's pixel
+    size as the hashing worker read it (media_hash), None when not known
+    yet, so the grid can reserve the cover's box before the thumbnail loads.
+    ``duration``: a video's length in seconds (_duration)."""
     if m is None:
         return None
     w, h = m["width"], m["height"]
     size = {"width": w, "height": h} if w and h and w > 0 and h > 0 else {"width": None, "height": None}
+    size["duration"] = _duration(m["kind"], m["duration"])
     if m["kind"] == "video":
         if m["poster_path"] or thumbs.have_ffmpeg():
             return {"kind": "video", "url": f"/media/{m['id']}/thumb", "poster": True, **size}
         return {"kind": "video", "url": f"/media/{m['id']}", "poster": False, **size}
     return {"kind": "image", "url": f"/media/{m['id']}/thumb", **size}
+
+
+def _duration(kind, seconds):
+    """A video's length in seconds (media_hash.duration), None for an image
+    or while not known (not probed yet: NULL; probed and unknown: 0)."""
+    return float(seconds) if kind == "video" and seconds and seconds > 0 else None
 
 
 _MEDIA_COUNT = ("SELECT COUNT(*), COALESCE(SUM(CASE WHEN missing = 0 THEN size END), 0) FROM media "
@@ -1295,12 +1303,12 @@ def summaries(conn, rows):
 
 def _firsts(conn, ids):
     """{post id: its first media row (post_id, id, kind, poster_path, width,
-    height)} of ``ids``, as _cover() picks it: by idx, ties in
+    height, duration)} of ``ids``, as _cover() picks it: by idx, ties in
     media_post_size's order. The size is media_hash's, joined in the same
     query (NULL when the file is not hashed yet)."""
     marks = ", ".join("?" for _ in ids)
     return {m["post_id"]: m for m in conn.execute(
-        "SELECT f.post_id, f.id, f.kind, f.poster_path, h.width, h.height FROM ("
+        "SELECT f.post_id, f.id, f.kind, f.poster_path, h.width, h.height, h.duration FROM ("
         "SELECT post_id, id, kind, poster_path, path, "
         "ROW_NUMBER() OVER (PARTITION BY post_id ORDER BY idx, missing, size, id) AS n "
         f"FROM media WHERE post_id IN ({marks})) f "
@@ -1335,8 +1343,11 @@ def full(conn, row):
             "poster_url": f"/media/{m['id']}/poster" if m["poster_path"] else None,
             "thumb_url": f"/media/{m['id']}/thumb",
             "size": m["size"], "missing": bool(m["missing"]),
+            "duration": _duration(m["kind"], m["duration"]),
         }
-        for m in conn.execute("SELECT * FROM media WHERE post_id = ? ORDER BY idx", (row["id"],))
+        for m in conn.execute("SELECT m.*, h.duration AS duration FROM media m "
+                              "LEFT JOIN media_hash h ON h.path = m.path "
+                              "WHERE m.post_id = ? ORDER BY m.idx", (row["id"],))
     ]
     out["location"] = row["location"]
     out["album"] = row["album"]

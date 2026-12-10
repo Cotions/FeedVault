@@ -1,14 +1,15 @@
 // Contrast in every preset theme (lib/theme.js PRESETS), at 1440x900: the
 // theme is in localStorage before the page loads, as a returning user's
-// would be. On the Feed, Review, a post page and Settings, WCAG AA from
+// would be. On the Feed (and its videos, their length badges), Review, a
+// post page and Settings, WCAG AA from
 // computed colours (fixtures.js, the contrast probe): text 4.5:1 (3:1 when
 // large), placeholders 4.5:1, the edge of fields and filled buttons 3:1,
 // and the focus ring 3:1 at the Feed's first Tab stops. Disabled controls
 // (WCAG exempts them) are only listed, in contrast-info.json, when under
 // 3:1. CONTRAST_ALLOW lets findings through, each with its reason. The
-// four pages of a theme load side by side, in tabs of their own.
+// views of a theme load side by side, in tabs of their own.
 import fs from "node:fs";
-import { test, expect, stressData, addProbes, frame, quiet } from "./fixtures.js";
+import { test, expect, stressData, addProbes, frame, quiet, fakeVideoLengths } from "./fixtures.js";
 import { PRESETS } from "../src/lib/theme.js";
 
 const S = stressData();
@@ -27,6 +28,8 @@ async function openUrl(page, url, ready) {
 // on the Feed only, at its first Tab stops (the search field, the nav).
 const VIEWS = [
   { name: "Feed", open: page => openUrl(page, "/", "article.post-card"), rings: true },
+  // Video covers, their length badges in (lengths faked: no ffprobe here).
+  { name: "Feed, videos", open: page => openUrl(page, "/?kind=video", ".post-length-badge") },
   { name: "Review", open: page => openUrl(page, "/review", ".review-open") },
   { name: "Post", open: page => openUrl(page, `/p/${S.post.platform}/${S.post.post_id}`, ".post-page-head") },
   { name: "Settings", open: page => openUrl(page, "/settings", ".settings-tab[aria-current=page]") },
@@ -35,6 +38,7 @@ const VIEWS = [
 for (const theme of PRESETS) {
   test(theme.name, async ({ page, context }, testInfo) => {
     await context.addInitScript(id => localStorage.setItem("fv:theme", id), theme.id);
+    await fakeVideoLengths(context);
     const found = [], info = [];
     // A tab per view (the test's own for the first, whose console the
     // fixture watches; the others' errors fail the test here).
