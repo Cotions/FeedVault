@@ -347,3 +347,15 @@ pub mod col {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// The bundled SQLite has the fix for CVE-2025-6965 (3.50.2).
+    #[test]
+    fn bundled_sqlite_is_patched() {
+        let c = rusqlite::Connection::open_in_memory().unwrap();
+        let v: String = c.query_row("SELECT sqlite_version()", [], |r| r.get(0)).unwrap();
+        let parts: Vec<u32> = v.split('.').map(|p| p.parse().unwrap()).collect();
+        assert!(parts >= vec![3, 50, 2], "bundled SQLite {v}");
+    }
+}
