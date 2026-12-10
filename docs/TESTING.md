@@ -44,7 +44,14 @@ from `client` (`backend/tests/conftest.py`).
 The native part must be built first (`cargo build --release` in `native/`;
 `./run.sh --test` does it): the duplicates tests call its dHash library, and
 `test_front.py` starts the real `feedvault-front` in front of the Flask app
-and checks every answer through it is the one Flask gives directly.
+and checks every answer through it is the one Flask gives directly, byte for
+byte: the media files, and the API routes the front answers itself
+(`native/src/bin/feedvault-front/api*.rs`: `/api/posts`, its summary, a
+post, `/api/stats`, `/api/authors`, `/api/new`) on a generated library,
+through every filter, sort and paging edge, with and without ffmpeg, and
+after each kind of write (nothing it caches outlives one).
+`scripts/bench_api.py` times those routes, and the ones it leaves to Flask,
+on a demo vault.
 `test_native_parity.py` holds the dHash lookup to the Python version it
 replaced (`dhash_reference.py`) on generated data. `cargo test --release`
 in `native/` runs the Rust side's own tests.
