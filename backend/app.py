@@ -5,6 +5,7 @@ Run from source with ./run.sh, or directly: python backend/app.py
 import atexit
 import gzip
 import io
+import mimetypes
 import os
 import stat
 import shutil
@@ -3501,8 +3502,38 @@ def spa(path):
     # (%2f is not resolved by the browser) is the dashboard, whatever is there.
     file = safe_join(static, path) if path else None
     if file and os.path.isfile(file):
+        if path.startswith("assets/"):
+            return _send_asset(static, path)
         return send_from_directory(static, path)
     return send_from_directory(static, "index.html")
+
+
+# The build's assets (dist/assets): each name carries a hash of its content
+# (Vite), so a URL's bytes never change and the browser keeps them for good
+# without asking again. index.html, which names them, stays no-cache. The
+# build also writes brotli and gzip copies of the scripts and style sheets
+# (vite.config.js's precompressed): one is sent as is to a browser that takes
+# it, at no cost here (the script is 800 KB as written, 200 KB in brotli).
+# The licence texts next to the fonts have no hash: revalidated as before.
+ASSET_ENCODINGS = (("br", ".br"), ("gzip", ".gz"))
+IMMUTABLE = "public, max-age=31536000, immutable"
+
+
+def _send_asset(static, path):
+    if path.endswith(".txt"):
+        return send_from_directory(static, path)
+    mimetype = mimetypes.guess_type(path)[0] or "application/octet-stream"
+    for coding, ext in ASSET_ENCODINGS:
+        if request.accept_encodings[coding] and os.path.isfile(safe_join(static, path + ext)):
+            resp = send_from_directory(static, path + ext, mimetype=mimetype,
+                                       download_name=os.path.basename(path), max_age=31536000)
+            resp.headers["Content-Encoding"] = coding
+            break
+    else:
+        resp = send_from_directory(static, path, max_age=31536000)
+    resp.headers["Cache-Control"] = IMMUTABLE
+    resp.vary.add("Accept-Encoding")
+    return resp
 
 
 # ---------------------------------------------------------------------------

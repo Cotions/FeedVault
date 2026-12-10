@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import fs from 'node:fs'
+import path from 'node:path'
+import zlib from 'node:zlib'
 import { createRequire } from 'node:module'
 
 // The backend (127.0.0.1, port FEEDVAULT_PORT, 3380 by default) serves the
@@ -82,9 +84,46 @@ export function selfHosted() {
   }
 }
 
+// Brotli and gzip copies of the build's scripts and style sheets
+// (dist/assets/<name>.br, .gz), made once here at the highest levels: the
+// backend sends the one a browser takes as is (app.py's _send_asset), so
+// the dashboard's 975 KB of script and CSS crosses the wire as 225 KB
+// with no compression work per request. A copy no smaller than its file
+// is not written.
+const PRECOMPRESS = /\.(?:js|css|svg|json|html)$/
+
+export function compressed(data) {
+  return {
+    '.br': zlib.brotliCompressSync(data, {
+      params: {
+        [zlib.constants.BROTLI_PARAM_QUALITY]: zlib.constants.BROTLI_MAX_QUALITY,
+        [zlib.constants.BROTLI_PARAM_SIZE_HINT]: data.length,
+      },
+    }),
+    '.gz': zlib.gzipSync(data, { level: 9 }),
+  }
+}
+
+export function precompressed() {
+  return {
+    name: 'feedvault-precompressed',
+    apply: 'build',
+    writeBundle(options, bundle) {
+      for (const name of Object.keys(bundle)) {
+        if (!name.startsWith('assets/') || !PRECOMPRESS.test(name)) continue
+        const file = path.join(options.dir, name)
+        const data = fs.readFileSync(file)
+        for (const [ext, out] of Object.entries(compressed(data))) {
+          if (out.length < data.length) fs.writeFileSync(file + ext, out)
+        }
+      }
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), selfHosted()],
+  plugins: [react(), selfHosted(), precompressed()],
   server: {
     // No CORS: Vite's default answers any localhost origin, so a page on
     // another localhost port could call the proxied /api (changeOrigin

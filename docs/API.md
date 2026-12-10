@@ -135,6 +135,19 @@ browser from reading or changing the library; they are not a login.
   user-written commands are the files in the scripts folder, which no route
   writes.
 
+## The dashboard's files
+
+- **Built assets, cached for good.** `/assets/<name>` (the scripts, style
+  sheet and fonts the build names with a hash of their content) is sent
+  with `Cache-Control: public, max-age=31536000, immutable`: a browser that
+  has one never asks for it again, and a new build has new names.
+  `index.html`, which names them, and the fonts' licence texts are
+  `no-cache` (revalidated).
+- **Precompressed.** The build writes brotli and gzip copies of each script
+  and style sheet (`<name>.br`, `<name>.gz`); one is sent as is, with
+  `Content-Encoding` and `Vary: Accept-Encoding`, to a client that accepts
+  it (brotli first). Nothing is compressed per request.
+
 ## JSON responses
 
 - **ETag, revalidated.** A `GET` (or `HEAD`) answered `200` with JSON
