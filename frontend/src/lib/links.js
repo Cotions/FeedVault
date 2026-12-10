@@ -12,7 +12,16 @@ export const KIND_LABEL = { social: "Social", other: "Other" };
 // What a link is called in a row and in the buttons' names: its title, else
 // its site's label (the server's `label`: Settings → Link labels, or the
 // name of a site FeedVault cannot sync), else its address without the scheme.
-export const linkLabel = l => l.title || l.label || bareUrl(l.url);
+export const linkLabel = l => l.title || siteLabel(l) || bareUrl(l.url);
+
+/* A link's label as shown (#295): a rule's (Settings → Link labels) as
+   given; the backend's own one, its site with a capital ("Patreon.com"),
+   as the site is written ("patreon.com"). */
+export function siteLabel(l) {
+  const label = l?.label;
+  if (!label || !l.site) return label || null;
+  return label.toLowerCase() === l.site.toLowerCase() ? l.site : label;
+}
 
 // A link's address without its scheme, as a row shows it.
 export const bareUrl = url => url.replace(/^https?:\/\//, "");
