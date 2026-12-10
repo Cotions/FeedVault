@@ -494,10 +494,11 @@ test("the person page and the Links page line up", async ({ page }, testInfo) =>
 });
 
 // The sidebar fits short desktop windows: at 1280x800, 1366x768 and
-// 1280x720, More open, every entry shows without scrolling it (#262), the last (Quit) whole and clear of the
+// 1280x720, More open, every entry shows without scrolling it (#262), the last whole and clear of the
 // sidebar's bottom edge by its focus ring, and each entry stays a 24px target.
 // Its links come in three named groups (Browse, Library, and More, folded
-// by default; the fixtures open it), Rescan and Quit after them.
+// by default; the fixtures open it), and end there: Rescan and Quit are in
+// the header (its Rescan button and its ⋯ menu).
 const SIDEBAR_SIZES = [SIZES[1], { label: "1366x768", width: 1366, height: 768 }, { label: "1280x720", width: 1280, height: 720 }];
 const SIDEBAR_GROUPS = {
   Browse: ["Feed", "Review", "Creators", "Collections", "Tags", "Links"],
@@ -516,9 +517,12 @@ test("the sidebar fits without scrolling", async ({ page }, testInfo) => {
     await expect(group).toHaveAccessibleName(name);
     await expect(group.locator(".side-link")).toHaveText(entries.map(e => new RegExp(`^${e}`)));
   }
-  // The foot: Rescan and Quit, outside the groups.
-  await expect(nav.locator(":scope > .side-scan")).toHaveText(/^(Rescan|Scanning…)$/);
-  await expect(nav.locator(":scope > .side-link-quit")).toHaveText("Quit");
+  // No foot: Rescan and Quit are in the header.
+  await expect(nav.getByRole("button", { name: /^(Rescan|Quit)/ })).toHaveCount(0);
+  await expect(page.locator("header .header-scan")).toHaveAttribute("title", /^(Rescan the media folders|Scanning)/);
+  await page.locator("header .header-more .action-menu-btn").click();
+  await expect(page.getByRole("menuitem", { name: "Quit FeedVault" })).toBeVisible();
+  await page.keyboard.press("Escape");
   const problems = [];
   for (const s of SIDEBAR_SIZES) {
     await page.setViewportSize({ width: s.width, height: s.height });
@@ -548,31 +552,30 @@ test("the sidebar fits without scrolling", async ({ page }, testInfo) => {
   expect(problems, problems.join("\n")).toEqual([]);
 });
 
-// The Feed's filter bar (Feed.jsx): Select is in the page's head, as on
-// Creators, not in the bar. With the filters a vault without collections
-// shows (New since last visit, Platform, Kind, Creator, Tags, Review,
-// Sort: /api/collections answered empty, so no Collection filter) the bar
-// is one row at 1440x900, Sort at its right end. With the stress vault's
-// collection too, or at 1280x800, it takes two rows at most, Sort still
-// ending on the right.
+// The Feed's filters (Feed.jsx): the Filters toggle and Sort are in the
+// page's head, on the title's row with Mark all seen and Select (one panel
+// head, as in Creators). With the filters a vault without collections
+// shows (New since last visit, Platform, Kind, Creator, Tags, Review:
+// /api/collections answered empty, so no Collection filter) the opened
+// filters are one row at 1440x900; with the stress vault's collection too,
+// or at 1280x800, two rows at most.
 async function feedBar(page) {
   return page.evaluate(() => {
-    const bar = document.querySelector(".feed-filters");
-    const b = bar.getBoundingClientRect();
+    const tools = document.querySelector(".page-head .feed-tools");
     const rowsOf = els => new Set(els.filter(e => e.getBoundingClientRect().width > 0)
       .map(e => Math.round(e.getBoundingClientRect().bottom))).size;
-    const head = [...bar.querySelectorAll(":scope > *")].filter(e => !e.matches(".feed-scope, .page-head-spacer"));
-    const items = [...bar.querySelectorAll(".feed-scope > *")];
-    const sort = bar.querySelector(".filter-sort").getBoundingClientRect();
+    const title = document.querySelector(".page-head .page-title").getBoundingClientRect();
+    const items = [...document.querySelectorAll("#feed-scope > *")];
+    const sort = tools.querySelector(".filter-sort").getBoundingClientRect();
     return {
-      headRows: rowsOf(head), rows: rowsOf(items),
-      sortRight: sort.right, barRight: b.right,
-      select: [...bar.querySelectorAll("button")].some(x => /^(Select|Done)$/.test(x.textContent.trim())),
+      headRows: rowsOf([...tools.children]), rows: rowsOf(items),
+      sortTop: sort.top, titleBottom: title.bottom,
+      select: [...tools.querySelectorAll("button")].some(x => /^(Select|Done)$/.test(x.textContent.trim())),
     };
   });
 }
 
-test("the Feed's filter bar is one row at 1440, Select in the head", async ({ page }, testInfo) => {
+test("the Feed's toggle and Sort are in the head, the opened filters one row at 1440", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "layout-zoom", "measured at 1280x800 and 1440x900");
   const problems = [];
   const noCollections = url => url.pathname === "/api/collections";
@@ -588,12 +591,12 @@ test("the Feed's filter bar is one row at 1440, Select in the head", async ({ pa
       await settle(page);
       const m = await feedBar(page);
       const at = `Feed${collections ? " with a collection" : ""} at ${s.label}`;
-      if (m.select) problems.push(`${at}: Select is in the filter bar`);
+      if (m.select) problems.push(`${at}: Select is among the filter tools`);
       const most = !collections && s === SIZES[2] ? 1 : 2;
-      // The toggle and Sort are one row of their own; the filters, opened, take the rows under it.
+      // The toggle and Sort are one row, the title's; the filters, opened, take the rows under the head.
       if (m.headRows !== 1) problems.push(`${at}: the toggle and Sort take ${m.headRows} rows (1)`);
+      if (m.sortTop > m.titleBottom) problems.push(`${at}: Sort is under the title (y=${m.sortTop}, title ends at ${m.titleBottom})`);
       if (m.rows > most) problems.push(`${at}: the opened filters take ${m.rows} rows (${most} at most)`);
-      if (Math.abs(m.sortRight - m.barRight) > 1) problems.push(`${at}: Sort ends at x=${m.sortRight}, the bar at x=${m.barRight}`);
     }
   }
   expect(problems, problems.join("\n")).toEqual([]);

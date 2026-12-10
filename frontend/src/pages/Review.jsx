@@ -19,6 +19,7 @@ import { useSwipe } from "../lib/swipe";
 import { useFiltersOpen } from "../lib/useFiltersOpen";
 import FiltersToggle from "../components/FiltersToggle";
 import PageHeader from "../components/PageHeader";
+import PageFrame from "../components/PageFrame";
 import { PAGE, initial, listPlace, nextUndecided, reducer, undoLabel, undoneToast } from "../lib/reviewQueue";
 import { forgetDeletion, noteDeletion, restoreNotes, restoredToast } from "../lib/restore";
 import Video from "../components/Video";
@@ -596,7 +597,7 @@ function ReviewSession({ scope, scopeControls, againTo }) {
   }
 
   return (
-    <div className="review-page">
+    <PageFrame className="review-page">
       {/* What Z undoes next, on the title's line: there it takes no height
           from the panel (the post's info has little left at 1280x800) and
           moves no button. */}
@@ -788,7 +789,7 @@ function ReviewSession({ scope, scopeControls, againTo }) {
           </div>
         )}
       </div>
-    </div>
+    </PageFrame>
   );
 }
 

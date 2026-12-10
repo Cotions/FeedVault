@@ -18,6 +18,7 @@ import { useNoSync } from "../components/NoSync";
 import { useMute } from "../lib/useMute";
 import { useSources } from "../lib/sources";
 import PageHeader from "../components/PageHeader";
+import PageFrame from "../components/PageFrame";
 import PersonAbout from "../components/PersonAbout";
 import PersonAvatar from "../components/PersonAvatar";
 import AvatarDialog from "../components/AvatarDialog";
@@ -178,7 +179,7 @@ export default function PersonPage() {
   // stand-in title, so nothing jumps when they come.
   if (!p) {
     return (
-      <>
+      <PageFrame>
         <PageHeader title="Person" />
         <div className="card">
           <div className="empty">
@@ -186,7 +187,7 @@ export default function PersonPage() {
               : error ? `Could not load: ${error.message}` : "Loading…"}
           </div>
         </div>
-      </>
+      </PageFrame>
     );
   }
 
@@ -195,7 +196,7 @@ export default function PersonPage() {
   const fresh = (newApi.data?.by_person || []).find(r => r.id === p.id);
 
   return (
-    <>
+    <PageFrame>
       <PageHeader
         title={p.name}
         heading={editName != null && (
@@ -325,6 +326,6 @@ export default function PersonPage() {
           No post or file is touched.
         </ConfirmDialog>
       </div>
-    </>
+    </PageFrame>
   );
 }

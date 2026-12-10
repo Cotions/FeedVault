@@ -14,6 +14,7 @@ import ConfirmDialog from "../components/ConfirmDialog";
 import DeleteErrors from "../components/DeleteErrors";
 import SelectionBar from "../components/SelectionBar";
 import PageHeader from "../components/PageHeader";
+import PageFrame from "../components/PageFrame";
 import ActionMenu from "../components/ActionMenu";
 import Video from "../components/Video";
 import CreatorPicker from "../components/CreatorPicker";
@@ -969,7 +970,7 @@ export default function Duplicates() {
   ) : null;
 
   return (
-    <div className="trash-page dup-page">
+    <PageFrame className="trash-page dup-page">
       {head}
       <div className="feed-filters dup-kinds">
         <div className="links-tabs" role="tablist" aria-label="Kind of duplicate">
@@ -1159,6 +1160,6 @@ export default function Duplicates() {
           </p>
         )}
       </ConfirmDialog>
-    </div>
+    </PageFrame>
   );
 }

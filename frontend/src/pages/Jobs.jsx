@@ -9,6 +9,7 @@ import Icon from "../components/Icon";
 import PlatformIcon from "../components/PlatformIcon";
 import ConfirmDialog from "../components/ConfirmDialog";
 import PageHeader from "../components/PageHeader";
+import PageFrame from "../components/PageFrame";
 import { useKeepFocus } from "../lib/layout";
 
 const LOG_POLL_MS = 1000;
@@ -216,7 +217,7 @@ export default function Jobs() {
 
   return (
     <SourcesById.Provider value={byId}>
-    <div className="jobs-page" onFocus={onFocus} onBlur={onBlur}>
+    <PageFrame className="jobs-page" onFocus={onFocus} onBlur={onBlur}>
       <PageHeader title="Jobs" sub={!list ? "…" : running.length + queued.length === 0 ? "Nothing running"
         : `${list.running} running · ${list.queued} queued`} />
       {/* Idle: no card at all, the header says so (#267). */}
@@ -296,7 +297,7 @@ export default function Jobs() {
       </div>
 
       <CancelJobDialog job={confirm} onClose={() => setConfirm(null)} />
-    </div>
+    </PageFrame>
     </SourcesById.Provider>
   );
 }

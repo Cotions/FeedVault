@@ -18,6 +18,7 @@ import Notifications   from "./components/Notifications";
 import ProfileSwitch   from "./components/ProfileSwitch";
 import ScrollManager   from "./components/ScrollManager";
 import QuickAddLink from "./components/QuickAddLink";
+import ActionMenu from "./components/ActionMenu";
 import { QuickAddContext } from "./lib/quickAdd";
 import Feed            from "./pages/Feed";
 import PostPage        from "./pages/PostPage";
@@ -279,9 +280,9 @@ export default function App() {
   if (location.pathname !== navPath) { setNavPath(location.pathname); setDrawer(false); }
 
   // While the drawer is open: focus moves into it and Tab stays there, Escape
-  // closes it (after the bell's panel or the quit confirmation, which close
-  // first), the header and the page are inert, and the page does not scroll.
-  // Closing disarms Quit and gives focus back to the menu button.
+  // closes it (after the bell's panel, which closes first), the header and
+  // the page are inert, and the page does not scroll. Closing gives focus
+  // back to the menu button.
   useEffect(() => {
     if (!drawer) return;
     const nav = navRef.current;
@@ -289,7 +290,7 @@ export default function App() {
     (nav.querySelector(".side-link.active") || focusable()[0])?.focus();
     function onKey(e) {
       if (e.key === "Escape") {
-        if (!nav.querySelector(".notif-panel, .side-quit-confirm")) setDrawer(false);
+        if (!nav.querySelector(".notif-panel")) setDrawer(false);
       } else if (e.key === "Tab") {
         const list = focusable();
         const first = list[0], last = list[list.length - 1];
@@ -310,7 +311,6 @@ export default function App() {
       document.removeEventListener("keydown", onKey);
       html.overflow = overflow;
       for (const el of behind) el.removeAttribute("inert");
-      setConfirmQuit(false);
       if (button && document.contains(button)) button.focus();
     };
   }, [drawer]);
@@ -516,6 +516,7 @@ export default function App() {
 
   const last = scan?.last;
   const lastErrors = last?.errors?.length || 0;
+  const health = healthOf(online, running, lastErrors);
   const unsorted = jobList?.unsorted_links ?? 0;
 
   return (
@@ -535,14 +536,14 @@ export default function App() {
           className="icon-btn nav-menu-btn"
           aria-expanded={drawer}
           aria-controls="main-nav"
-          aria-label={menuLabel(jobList?.notifications?.unread ?? 0, jobsActive, jobList?.new ?? 0, running, lastErrors)}
+          aria-label={menuLabel(jobList?.notifications?.unread ?? 0, jobsActive, jobList?.new ?? 0)}
           title="Pages, jobs, notifications"
           onClick={() => setDrawer(true)}
         >
           <Icon name="menu" size={18} />
           {(jobList?.notifications?.unread ?? 0) > 0 ? (
             <span className="nav-menu-badge">{fmtInt(jobList.notifications.unread)}</span>
-          ) : (jobsActive > 0 || jobList?.new > 0 || running || lastErrors > 0) && <span className="nav-menu-dot" />}
+          ) : (jobsActive > 0 || jobList?.new > 0) && <span className="nav-menu-dot" />}
         </button>
         <div className="brand">
           <span className="brand-mark"><Icon name="feed" size={17} /></span>
@@ -575,19 +576,53 @@ export default function App() {
               <Icon name="plus" size={14} />Link
             </button>
           )}
-          <ProfileSwitch />
+          {/* Running and queued jobs, one click from the Jobs page; nothing when idle. */}
           {jobsActive > 0 && (
             <Link to="/jobs" className="nav-jobs-live" title={`${jobsRunning} running, ${jobsActive - jobsRunning} queued`}
                   aria-label={`Jobs: ${jobsActive} active`}>
               <JobsIcon running={jobsRunning} size={13} />{jobsActive}
             </Link>
           )}
-          {/* Nothing while connected: a green dot that never changes says
-              nothing (#262). Offline, a red pill says so. */}
+          <button
+            type="button"
+            className={`icon-btn header-scan${running ? " is-running" : ""}`}
+            onClick={start}
+            disabled={running || online === false}
+            title={scanTitle(running, last, online)}
+            aria-label={running ? "Scanning the media folders" : "Rescan the media folders"}
+          >
+            <Icon name="refresh" size={15} className={running ? "spin" : ""} />
+          </button>
+          <ProfileSwitch />
+          {/* Nothing but a dot while connected (#262); offline, a red pill
+              says so in words too. */}
           {online === false && (
             <span className="offline-pill" role="status" title="The backend is unreachable; the page reconnects on its own">
               <span className="status-dot" aria-hidden="true" />Offline
             </span>
+          )}
+          <span className={`health-dot is-${health.tone}`} role="img" aria-label={health.text} title={health.text} />
+          {confirmQuit ? (
+            <div className="header-quit-confirm">
+              <span className="del-confirm-label">Quit FeedVault?</span>
+              <button type="button" ref={quitRef} className="del-btn del-btn-confirm" onClick={handleQuit} title="Confirm quit" aria-label="Confirm quit">
+                <Icon name="check" />
+              </button>
+              <button type="button" className="del-btn" onClick={() => setConfirmQuit(false)} title="Cancel (Esc)" aria-label="Cancel quit">
+                <Icon name="close" />
+              </button>
+            </div>
+          ) : (
+            <ActionMenu className="header-more" label="App: rescan, quit" items={[
+              { heading: health.text },
+              { label: running ? "Scanning…" : "Rescan", icon: "refresh", onSelect: start, disabled: running || online === false,
+                title: scanTitle(running, last, online) },
+              lastErrors > 0 && { label: `Last scan: ${plural(lastErrors, "error")}`, icon: "warn", to: "/settings",
+                title: "See scan errors in Settings" },
+              "separator",
+              { label: "Quit FeedVault", icon: "power", danger: true, onSelect: () => setConfirmQuit(true),
+                title: "Stop the backend and close the app" },
+            ]} />
           )}
         </div>
       </header>
@@ -605,9 +640,8 @@ export default function App() {
           {/* Three groups (role="group" for screen readers): the pages used
               every day, unlabelled; Trash, notifications and Settings; and
               the occasional ones folded under "More", open by itself on one
-              of its pages. Rescan and Quit stay apart at the foot. */}
-          {/* The groups scroll on their own in a short window; Rescan and
-              Quit stay at the foot, always in view (#262). */}
+              of its pages. Rescan and Quit are in the header. The groups
+              scroll on their own in a short window (#262). */}
           <div className="side-groups">
           <div className="side-group" role="group" aria-label="Browse">
             <div className="side-row">
@@ -670,56 +704,6 @@ export default function App() {
             </div>
           </div>
           </div>
-          <div className="side-sep" />
-          <button
-            type="button"
-            className={`side-link side-scan${running ? " is-running" : ""}`}
-            onClick={start}
-            disabled={running || online === false}
-            title="Rescan the media folders"
-          >
-            <Icon name="refresh" className={running ? "spin" : ""} />
-            {running ? "Scanning…" : "Rescan"}
-          </button>
-          <div className="side-scan-status" aria-live="polite">
-            {running ? (
-              <span className="scan-live">reading folders…</span>
-            ) : last ? (
-              <>
-                <span title={last.finished_at ? new Date(last.finished_at * 1000).toLocaleString() : ""}>
-                  {fmtAgo(last.finished_at)}
-                </span>
-                {(last.added > 0 || last.updated > 0) && (
-                  <span className="scan-delta">+{last.added ?? 0} ~{last.updated ?? 0}</span>
-                )}
-                {lastErrors > 0 && (
-                  <NavLink to="/settings" className="scan-errors" title="See scan errors in Settings">
-                    {lastErrors} err
-                  </NavLink>
-                )}
-              </>
-            ) : online === false ? (
-              <span>offline</span>
-            ) : (
-              <span>no scan yet</span>
-            )}
-          </div>
-          <div className="side-sep" />
-          {confirmQuit ? (
-            <div className="side-quit-confirm">
-              <span className="del-confirm-label">Quit FeedVault?</span>
-              <button type="button" ref={quitRef} className="del-btn del-btn-confirm" onClick={handleQuit} title="Confirm quit" aria-label="Confirm quit">
-                <Icon name="check" />
-              </button>
-              <button type="button" className="del-btn" onClick={() => setConfirmQuit(false)} title="Cancel (Esc)" aria-label="Cancel quit">
-                <Icon name="close" />
-              </button>
-            </div>
-          ) : (
-            <button type="button" className="side-link side-link-quit" onClick={() => setConfirmQuit(true)} title="Stop the backend and close the app">
-              <Icon name="power" />Quit
-            </button>
-          )}
         </nav>
 
         <main ref={mainRef}>
@@ -843,15 +827,32 @@ function JobsIcon({ running, size }) {
     : <Icon name="clock" size={size} className="jobs-icon" />;
 }
 
+/* The header's dot: the backend reached or not, and the last scan's
+   errors. tone picks its colour (ok, warn, off, wait). */
+function healthOf(online, scanning, scanErrors) {
+  if (online === false) return { tone: "off", text: "Backend offline: the page reconnects on its own" };
+  if (online == null) return { tone: "wait", text: "Connecting to the backend…" };
+  if (scanErrors > 0) return { tone: "warn", text: `Backend connected · last scan: ${plural(scanErrors, "error")}` };
+  return { tone: "ok", text: scanning ? "Backend connected · scanning" : "Backend connected" };
+}
+
+/* The Rescan button's title: what it does and when the last scan ended. */
+function scanTitle(running, last, online) {
+  if (running) return "Scanning the media folders…";
+  if (online === false) return "Rescan the media folders (offline)";
+  if (!last?.finished_at) return "Rescan the media folders · no scan yet";
+  const delta = last.added > 0 || last.updated > 0 ? ` (+${last.added ?? 0} ~${last.updated ?? 0})` : "";
+  return `Rescan the media folders · last scan ${fmtAgo(last.finished_at)}${delta}`;
+}
+
 /* The menu button's name says what waits behind it, since on a phone its
-   badge stands for the bell, the running jobs, the new posts and the scan. */
-function menuLabel(unread, jobs, fresh, scanning, scanErrors) {
+   badge stands for the bell, the running jobs and the new posts (the scan
+   is the header's Rescan and dot). */
+function menuLabel(unread, jobs, fresh) {
   const parts = [
     unread > 0 && `${fmtInt(unread)} unread notification${unread === 1 ? "" : "s"}`,
     jobs > 0 && `${jobs} job${jobs === 1 ? "" : "s"} active`,
     fresh > 0 && `${fmtInt(fresh)} new post${fresh === 1 ? "" : "s"}`,
-    scanning && "scanning",
-    scanErrors > 0 && `last scan: ${scanErrors} error${scanErrors === 1 ? "" : "s"}`,
   ].filter(Boolean);
   return parts.length ? `Menu (${parts.join(", ")})` : "Menu";
 }

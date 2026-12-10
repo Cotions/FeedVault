@@ -9,6 +9,7 @@ import { plural } from "../lib/fmt";
 import { useFollowFocus } from "../lib/layout";
 import Icon from "../components/Icon";
 import PageHeader from "../components/PageHeader";
+import PageFrame from "../components/PageFrame";
 import ConfirmDialog from "../components/ConfirmDialog";
 
 /* Every collection as a cover tile with its post count (a lower tile with
@@ -70,7 +71,7 @@ export default function Collections() {
   }
 
   return (
-    <>
+    <PageFrame>
       <PageHeader
         title="Collections"
         sub={!data ? "…" : list.length > 0 && plural(list.length, "collection")}
@@ -160,6 +161,6 @@ export default function Collections() {
         </label>
         <p className="dim">Add posts from the Feed (Select, then “Collection…”), a post page, or with C in Review.</p>
       </ConfirmDialog>
-    </>
+    </PageFrame>
   );
 }
