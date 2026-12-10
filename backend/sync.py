@@ -59,7 +59,8 @@ gallery-dl and yt-dlp (archives.py):
 - metadata on (``--write-metadata``; ``--write-info-json --write-thumbnail``),
   into the source's folder; YouTube videos longer than ``youtube_max_seconds``
   are not downloaded (ChannelVault's), nor are the other long-video sites'
-  (Twitch, Kick, Bilibili, Vimeo, Dailymotion: parsers.yt_dlp.LONG_VIDEOS).
+  (Twitch, Kick, Bilibili, Vimeo, Dailymotion, Rumble, Niconico:
+  parsers.yt_dlp.LONG_VIDEOS).
   A Twitch or Kick channel's link fetches its clips (yt_dlp_target), a
   mastodon profile is given to gallery-dl as "mastodon:<link>"
   (gallery_dl_target). In the ``none`` metadata mode
@@ -1641,10 +1642,21 @@ def yt_dlp_target(platform, target):
     return target
 
 
+# newgrounds.com's own pages (www.newgrounds.com/art/view/...), never a profile's name.
+NEWGROUNDS_PAGES = {"art", "audio", "portal", "games", "movies", "bbs", "search", "social", "login", "account",
+                    "dump", "projects", "wiki", "collection", "playlists", "members"}
+
+
 def gallery_dl_target(platform, target):
     """What gallery-dl gets for a source's link: a mastodon profile
     (/@name on an instance gallery-dl may not know) as "mastodon:<link>",
-    which it reads on any instance."""
+    which it reads on any instance; a newgrounds profile at its own
+    subdomain again (sources.parse_url keeps it as newgrounds.com/<name>)."""
+    parts = urlsplit(target)
+    if platform == "newgrounds" and parts.hostname == "newgrounds.com":
+        name, _, rest = parts.path.lstrip("/").partition("/")
+        if re.fullmatch(r"[A-Za-z0-9_-]{1,63}", name) and name.lower() not in NEWGROUNDS_PAGES:
+            return f"https://{name}.newgrounds.com" + (f"/{rest}" if rest else "")
     if platform == "mastodon" or (platform not in sources.HOST_PLATFORMS.values()
                                   and re.fullmatch(r"/@[^/]+(?:/media)?", urlsplit(target).path or "")):
         return "mastodon:" + target

@@ -1,6 +1,7 @@
 """Save one post from X, TikTok, Reddit, Bluesky, Pixiv, Tumblr, Pinterest,
-DeviantArt, Imgur, Twitch (clips), Bilibili, YouTube (Shorts) and one more
-video site: the userscript's Save button, as a job.
+DeviantArt, Imgur, Twitch (clips), Bilibili, YouTube (Shorts), Behance,
+Patreon, Unsplash, Niconico and one more video site: the userscript's Save
+button, as a job.
 
 The request names a post link and nothing else. It is parsed strictly
 (parse_link): a host from a fixed list per platform (never a subdomain
@@ -128,6 +129,13 @@ _YOUTUBE_PATH_RE = re.compile(r"/shorts/([A-Za-z0-9_-]{11})/?")
 # Redgifs: /watch/<id> or /ifr/<id>; ids are lowercase letters.
 REDGIFS_ID_RE = re.compile(r"[a-z]{3,80}")
 _REDGIFS_PATH_RE = re.compile(r"/(?:watch|ifr)/([A-Za-z]{3,80})/?")
+
+_BEHANCE_PATH_RE = re.compile(rf"/gallery/([0-9]+)(?:/{_SLUG})?/?")
+_PATREON_PATH_RE = re.compile(r"/posts/(?:[A-Za-z0-9_%.~-]{0,300}-)?([0-9]+)/?")
+UNSPLASH_ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
+_UNSPLASH_PATH_RE = re.compile(r"/photos/(?:[A-Za-z0-9%.~-]{0,300}-)?([A-Za-z0-9_-]{11})/?")
+NICONICO_ID_RE = re.compile(r"(?:sm|nm|so)[1-9][0-9]{0,11}")
+_NICONICO_PATH_RE = re.compile(r"/watch/((?:sm|nm|so)[0-9]{1,12})/?")
 
 
 def _x(host, path):
@@ -259,6 +267,34 @@ def _redgifs(host, path):
     return {"id": m.group(1).lower()}
 
 
+def _behance(host, path):
+    m = _BEHANCE_PATH_RE.fullmatch(path)
+    if m is None:
+        raise BadLink("not a link to a Behance project (https://www.behance.net/gallery/<id>/<title>)")
+    return {"id": m.group(1)}
+
+
+def _patreon(host, path):
+    m = _PATREON_PATH_RE.fullmatch(path)
+    if m is None:
+        raise BadLink("not a link to a Patreon post (https://www.patreon.com/posts/<title>-<id>)")
+    return {"id": m.group(1)}
+
+
+def _unsplash(host, path):
+    m = _UNSPLASH_PATH_RE.fullmatch(path)
+    if m is None:
+        raise BadLink("not a link to an Unsplash photo (https://unsplash.com/photos/<title>-<id>)")
+    return {"id": m.group(1)}
+
+
+def _niconico(host, path):
+    m = _NICONICO_PATH_RE.fullmatch(path)
+    if m is None:
+        raise BadLink("not a link to a Niconico video (https://www.nicovideo.jp/watch/sm<number>)")
+    return {"id": m.group(1)}
+
+
 def _same(pid, want):
     return pid == want
 
@@ -347,6 +383,22 @@ PLATFORMS = {
                 "hosts": {"redgifs.com", "www.redgifs.com", "v3.redgifs.com"}, "short": set(),
                 "link": lambda p: f"https://www.redgifs.com/watch/{p['id']}",
                 "profile": "https://www.redgifs.com/users/{handle}"},
+    "behance": {"tool": "gallery-dl", "name": "Behance", "parse": _behance, "id": ID_RE,
+                "hosts": {"behance.net", "www.behance.net"}, "short": set(),
+                "link": lambda p: f"https://www.behance.net/gallery/{p['id']}",
+                "profile": "https://behance.net/{handle}"},
+    "patreon": {"tool": "gallery-dl", "name": "Patreon", "parse": _patreon, "id": ID_RE,
+                "hosts": {"patreon.com", "www.patreon.com"}, "short": set(),
+                "link": lambda p: f"https://www.patreon.com/posts/{p['id']}",
+                "profile": "https://patreon.com/{handle}"},
+    "unsplash": {"tool": "gallery-dl", "name": "Unsplash", "parse": _unsplash, "id": UNSPLASH_ID_RE,
+                 "hosts": {"unsplash.com", "www.unsplash.com"}, "short": set(),
+                 "link": lambda p: f"https://unsplash.com/photos/{p['id']}",
+                 "profile": "https://unsplash.com/@{handle}"},
+    "niconico": {"tool": "yt-dlp", "name": "Niconico", "parse": _niconico, "id": NICONICO_ID_RE,
+                 "hosts": {"nicovideo.jp", "www.nicovideo.jp", "sp.nicovideo.jp"}, "short": {"nico.ms"},
+                 "link": lambda p: f"https://www.nicovideo.jp/watch/{p['id']}",
+                 "profile": "https://nicovideo.jp/user/{handle}"},
 }
 for _platform, _spec in PLATFORMS.items():
     _spec.setdefault("indexed", (_platform,))
@@ -359,7 +411,8 @@ del _platform, _spec
 # save falls back to is the one that source would get (sources.default_folder).
 PROFILE_LINKS = {p: spec["profile"] for p, spec in PLATFORMS.items()}
 LINK_HELP = ("send { \"url\": \"<a post's link>\" }: a post on X, TikTok, Reddit, Bluesky, Pixiv, Tumblr, "
-             "Pinterest, DeviantArt, Imgur, a Twitch clip, a Bilibili video or a YouTube Short, and nothing else")
+             "Pinterest, DeviantArt, Imgur, Behance, Patreon or Unsplash, a Twitch clip, a Bilibili or Niconico "
+             "video or a YouTube Short, and nothing else")
 
 
 class BadLink(ValueError):

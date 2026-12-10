@@ -1329,7 +1329,8 @@ def test_the_first_import_saves_the_page_and_its_links(bio, client, monkeypatch)
     assert all(x["people"] == [{"id": bio["id"], "name": "Alice"}] and x["notes"] == "" for x in got)
     # The accounts are suggested as before, none added.
     assert {(a["platform"], a["handle"]): a["status"] for a in r["accounts"]} == {
-        ("instagram", "alice.example"): "linked", ("tiktok", "new.one"): "new", ("twitter", "Example_User1"): "indexed"}
+        ("instagram", "alice.example"): "linked", ("patreon", "alice"): "new", ("tiktok", "new.one"): "new",
+        ("twitter", "Example_User1"): "indexed"}
     assert net.connects == [PUBLIC] and net.lookups == ["linktr.ee"]        # the page, and no link of it
 
 

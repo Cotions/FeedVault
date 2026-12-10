@@ -240,7 +240,7 @@ A **full post** (`GET /api/posts/<platform>/<post_id>`) adds:
 | POST | `/api/yt-dlp/info-json-cookies` | body `{ "apply": false }` (default: only counts) or `{ "apply": true }`; see [Cookies in info JSONs](#cookies-in-info-jsons) |
 | GET | `/api/browse` | native folder picker (zenity): `{ "path": "/abs" }` or `{ "path": null }` if cancelled; `{ "ok": false, "error": "zenity is not installed", "path": null }` without zenity |
 | POST | `/api/saved` | body `{ "ids": ["instagram:C8x…"] }` (the first 500 are looked up) → `{ "saved": ["instagram:C8x…"] }` (used by the userscript) |
-| POST | `/api/save` | body `{ "platform": "instagram", "shortcode": "…" }` or `{ "url": "<a post's link>" }` (X, TikTok, Reddit, Bluesky, Pixiv, Tumblr, Pinterest, DeviantArt, Imgur, Twitch clips, Bilibili, YouTube Shorts and one more video site): download one post (used by the userscript), see [Save from the browser](#save-from-the-browser-userscript) |
+| POST | `/api/save` | body `{ "platform": "instagram", "shortcode": "…" }` or `{ "url": "<a post's link>" }` (X, TikTok, Reddit, Bluesky, Pixiv, Tumblr, Pinterest, DeviantArt, Imgur, Behance, Patreon, Unsplash, Twitch clips, Bilibili, Niconico, YouTube Shorts and one more video site): download one post (used by the userscript), see [Save from the browser](#save-from-the-browser-userscript) |
 | POST | `/api/quit` | stops the backend |
 | GET | `/media/<id>` | the media file bytes (Range supported, for video) |
 | GET | `/media/<id>/poster` | poster image for a video, 404 if none |
@@ -2546,10 +2546,10 @@ entries). The defaults:
 |---|---|
 | `instagram.com` | `instaloader` |
 | `x.com`, `twitter.com`, `reddit.com`, `bsky.app`, `pixiv.net` | `gallery-dl` |
-| `tumblr.com`, `pinterest.com`, `deviantart.com`, `artstation.com`, `imgur.com`, `flickr.com`, `vsco.co`, `weibo.com`, `weibo.cn`, `telegra.ph`, `snapchat.com`, `mastodon.social`, `mastodon.art`, `pawoo.net`, `baraag.net`, and a few more gallery-dl sites (`sources.ROUTES`) | `gallery-dl` |
+| `tumblr.com`, `pinterest.com`, `deviantart.com`, `artstation.com`, `imgur.com`, `flickr.com`, `vsco.co`, `weibo.com`, `weibo.cn`, `telegra.ph`, `snapchat.com`, `mastodon.social`, `mastodon.art`, `pawoo.net`, `baraag.net`, `newgrounds.com`, `behance.net`, `vk.com`, `vk.ru`, `unsplash.com`, `patreon.com`, `misskey.io`, `misskey.design`, `misskey.art`, `sushi.ski`, and a few more gallery-dl sites (`sources.ROUTES`) | `gallery-dl` |
 | `youtube.com` | `yt-dlp` |
 | `tiktok.com` | `yt-dlp` (or `gallery-dl`) |
-| `twitch.tv`, `kick.com`, `bilibili.com`, `vimeo.com`, `dailymotion.com`, `douyin.com` | `yt-dlp` |
+| `twitch.tv`, `kick.com`, `bilibili.com`, `vimeo.com`, `dailymotion.com`, `douyin.com`, `rumble.com`, `nicovideo.jp`, `soundcloud.com`, `mixcloud.com` | `yt-dlp` |
 
 - Another mastodon instance: add its host with `gallery-dl`. A profile
   link there (`/@name`) is given to gallery-dl as `mastodon:<link>`, which
@@ -2557,8 +2557,15 @@ entries). The defaults:
   first part (gallery-dl's own instances above: `mastodon`).
 - Twitch and Kick: a channel's own link fetches its clips (Twitch: all of
   them, `/clips?filter=clips&range=all`), not its live stream. Twitch,
-  Kick, Bilibili, Vimeo and Dailymotion videos longer than
+  Kick, Bilibili, Vimeo, Dailymotion, Rumble and Niconico videos longer than
   `youtube_max_seconds` are neither downloaded nor indexed, as YouTube's.
+  SoundCloud and Mixcloud tracks are kept whatever their length.
+- Newgrounds: a profile is its own subdomain (`<name>.newgrounds.com`,
+  optionally `/art`, `/movies`, `/audio`, …). The link is kept as
+  `newgrounds.com/<name>[/<page>]` and given to gallery-dl as the subdomain
+  again.
+- Misskey: gallery-dl's own instances above; their notes are indexed as
+  `misskey`, the author as `name@host`.
 - bilibili.com goes to yt-dlp for a space's videos; routed to gallery-dl,
   a space's articles and dynamics (`space.bilibili.com/<id>/dynamic`).
 - Douyin: yt-dlp reads single videos only, not a profile's list.
@@ -3339,8 +3346,10 @@ on a profile page, on Instagram, X (x.com, twitter.com), TikTok
 (www.pinterest.com and its .co.uk, .de, .fr, .ca and .com.au sites),
 DeviantArt (www.deviantart.com), Imgur (imgur.com), Twitch (www.twitch.tv,
 clips.twitch.tv), Bilibili (www. and m.bilibili.com, space.bilibili.com for
-profiles), YouTube (www. and m.youtube.com: Shorts only) and one more video
-site, each host with its own `@match`. A tile's
+profiles), YouTube (www. and m.youtube.com: Shorts only), Behance
+(www.behance.net), Patreon (www.patreon.com), Unsplash (unsplash.com),
+Niconico (www.nicovideo.jp) and one more video site, each host with its own
+`@match`. A tile's
 Save sends the same body as the post page's, built from the tile link's
 `href` (read again at the click, held to the same whole-path pattern as a
 post page, on the site's own host), and stops the click from opening the
@@ -3458,6 +3467,10 @@ id (and name, where the site's link needs one), after `--`:
 | Twitch | `clips.twitch.tv`, `twitch.tv`, `www.`, `m.twitch.tv` | `clips.twitch.tv/<clip>`, `/<channel>/clip/<clip>`: clips only | `[A-Za-z0-9][A-Za-z0-9_-]{0,99}` | yt-dlp, `https://clips.twitch.tv/<clip>` |
 | Bilibili | `bilibili.com`, `www.`, `m.bilibili.com` | `/video/<id>` (old `av` links are refused, with a hint) | `BV[0-9A-Za-z]{10}` | yt-dlp, `https://www.bilibili.com/video/<id>` |
 | YouTube | `youtube.com`, `www.`, `m.youtube.com` | `/shorts/<id>`: Shorts only | `[A-Za-z0-9_-]{11}` | yt-dlp, `https://www.youtube.com/shorts/<id>` |
+| Behance | `behance.net`, `www.behance.net` | `/gallery/<id>[/<title>]` | digits | gallery-dl, `https://www.behance.net/gallery/<id>` |
+| Patreon | `patreon.com`, `www.patreon.com` | `/posts/<id>`, `/posts/<title>-<id>` | digits | gallery-dl, `https://www.patreon.com/posts/<id>` |
+| Unsplash | `unsplash.com`, `www.unsplash.com` | `/photos/<id>`, `/photos/<title>-<id>` | `[A-Za-z0-9_-]{11}` | gallery-dl, `https://unsplash.com/photos/<id>` |
+| Niconico | `nicovideo.jp`, `www.`, `sp.nicovideo.jp` | `/watch/<id>` (`nico.ms` short links are refused, with a hint) | `sm`, `nm` or `so` and digits | yt-dlp, `https://www.nicovideo.jp/watch/<id>` |
 
 One more video site follows the same rules (`/watch/<id>`, lowercase
 letters, gallery-dl); see `PLATFORMS`.
@@ -3814,8 +3827,8 @@ Built-in kinds:
 | `tool-update` | `tool`: `instaloader`, `gallery-dl` or `yt-dlp` | pip or pipx, picked from how the tool is installed, see [Downloaders](#downloaders) | the tool's name |
 | `yt-dlp-sync` | `source`, `scheduled` as above | yt-dlp for that source, see [gallery-dl and yt-dlp syncs](#gallery-dl-and-yt-dlp-syncs); `result` as above | `yt-dlp` |
 | `instaloader-post` | `shortcode` | instaloader for one post, see [How a save runs](#how-a-save-runs); started by `POST /api/save` only | `instaloader` |
-| `gallery-dl-post` | `platform` (a gallery-dl site: `twitter`, `reddit`, `bluesky`, `pixiv`, `tumblr`, `pinterest`, `deviantart`, `imgur`, …), `id`, `handle` (optional), `kind` (optional); the same params as `yt-dlp-post` | gallery-dl for one post, see [How a post link's save runs](#how-a-post-links-save-runs); started by `POST /api/save` only | `gallery-dl` |
-| `yt-dlp-post` | `platform` (a yt-dlp site: `tiktok`, `twitch`, `bilibili`, `youtube`), `id`, `handle` (optional), `kind` (optional) | yt-dlp for one video, as above | `yt-dlp` |
+| `gallery-dl-post` | `platform` (a gallery-dl site: `twitter`, `reddit`, `bluesky`, `pixiv`, `tumblr`, `pinterest`, `deviantart`, `imgur`, `behance`, `patreon`, `unsplash`, …), `id`, `handle` (optional), `kind` (optional); the same params as `yt-dlp-post` | gallery-dl for one post, see [How a post link's save runs](#how-a-post-links-save-runs); started by `POST /api/save` only | `gallery-dl` |
+| `yt-dlp-post` | `platform` (a yt-dlp site: `tiktok`, `twitch`, `bilibili`, `youtube`, `niconico`), `id`, `handle` (optional), `kind` (optional) | yt-dlp for one video, as above | `yt-dlp` |
 | `slim-metadata` | `mode`: `preview` or `apply` | no tool: FeedVault's own work, see [instaloader metadata](#instaloader-metadata); `argv` is `["feedvault", "slim-metadata", mode]`, `exit_code` `null` | `instaloader` |
 | `script` | `script`, `target`, `url`, `folder`, `sha256` | a script on its own, see [Scripts](#scripts); started by `POST /api/scripts/<id>/run` only | the tool's name for a downloader's command, else `scripts` |
 | `script-sync` | `source`, `script`, `target`, `sha256` or `why`, `scheduled` | a source's script instead of its tool's command, see [Scripts](#scripts); started by the source's Sync (or the scheduler) only; `result` as a sync's; one with `why` is `failed` at once, never queued | the source's tool |

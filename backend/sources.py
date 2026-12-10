@@ -61,12 +61,19 @@ ROUTES = {
     "baraag.net": "gallery-dl",
     "kemono.cr": "gallery-dl", "kemono.su": "gallery-dl", "coomer.st": "gallery-dl", "coomer.su": "gallery-dl",
     "erome.com": "gallery-dl", "redgifs.com": "gallery-dl",
+    "newgrounds.com": "gallery-dl", "behance.net": "gallery-dl", "vk.com": "gallery-dl", "vk.ru": "gallery-dl",
+    "unsplash.com": "gallery-dl", "patreon.com": "gallery-dl",
+    # gallery-dl's own misskey instances.
+    "misskey.io": "gallery-dl", "misskey.design": "gallery-dl", "misskey.art": "gallery-dl",
+    "sushi.ski": "gallery-dl",
     "youtube.com": "yt-dlp",
     "tiktok.com": "yt-dlp",                    # or gallery-dl, in Settings
     # Long-video sites: only their short videos and clips are kept (sync.py, parsers.yt_dlp).
     "twitch.tv": "yt-dlp", "kick.com": "yt-dlp",
     "bilibili.com": "yt-dlp",                  # gallery-dl for a profile's articles (/dynamic)
     "vimeo.com": "yt-dlp", "dailymotion.com": "yt-dlp", "douyin.com": "yt-dlp",
+    "rumble.com": "yt-dlp", "nicovideo.jp": "yt-dlp",
+    "soundcloud.com": "yt-dlp", "mixcloud.com": "yt-dlp",
 }
 ROUTES_MAX = 100
 # The platform a host's posts are indexed under (the tools' own names for it);
@@ -76,7 +83,12 @@ HOST_PLATFORMS = {"instagram.com": "instagram", "x.com": "twitter", "twitter.com
                   "youtube.com": "youtube", "tiktok.com": "tiktok",
                   "telegra.ph": "telegraph", "weibo.cn": "weibo", "kemono.su": "kemono", "kemono.party": "kemono",
                   "coomer.su": "coomer", "coomer.party": "coomer",
-                  **{h: "mastodon" for h in gallery_dl.MASTODON_HOSTS}}
+                  "newgrounds.com": "newgrounds", "behance.net": "behance", "vk.com": "vk", "vk.ru": "vk",
+                  "unsplash.com": "unsplash", "patreon.com": "patreon",
+                  "rumble.com": "rumble", "nicovideo.jp": "niconico", "soundcloud.com": "soundcloud",
+                  "mixcloud.com": "mixcloud",
+                  **{h: "mastodon" for h in gallery_dl.MASTODON_HOSTS},
+                  **{h: "misskey" for h in gallery_dl.MISSKEY}}
 BROWSERS = ("firefox", "chrome", "chromium", "brave", "edge")
 # In a session error, after the browsers: the optional browser profile.
 PROFILE_HINT = ', "profile": "<a browser profile\'s name, optional>"'
@@ -173,7 +185,8 @@ def parse_url(text, table, any_host=False):
     (None, error). The link becomes ``https://<host><path>``: lowercase
     host without ``www.``, ``m.`` or ``mobile.``, no login part, port, query or fragment, no
     trailing slash (a tumblr blog's own host, name.tumblr.com, becomes
-    tumblr.com/name). Its host must be in the routing table; with
+    tumblr.com/name; a newgrounds profile's, name.newgrounds.com/art,
+    newgrounds.com/name/art). Its host must be in the routing table; with
     ``any_host`` (a profile-only source) any site's is taken, one not in the
     table as (its site, NONE)."""
     if not isinstance(text, str):
@@ -211,6 +224,8 @@ def parse_url(text, table, any_host=False):
     sub = host[:-len(found[0]) - 1] if host.endswith("." + found[0]) else ""
     if not path and found[0] in _SUBDOMAIN_PROFILES and sub and "." not in sub:
         host, path = found[0], "/" + sub         # name.tumblr.com: tumblr.com/name
+    elif found[0] in _SUBDOMAIN_PAGES and sub and "." not in sub:
+        host, path = found[0], "/" + sub + path  # name.newgrounds.com/art: newgrounds.com/name/art
     if not path:
         return None, "paste a link to a profile, not to the site's home page"
     if path.rsplit("/", 1)[-1].lower() in _QUERY_PAGES:
@@ -222,6 +237,10 @@ def parse_url(text, table, any_host=False):
 
 # Sites where a profile can be its own subdomain (name.tumblr.com).
 _SUBDOMAIN_PROFILES = {"tumblr.com"}
+# Sites where a profile and its pages are only under its subdomain
+# (name.newgrounds.com/art): kept as <site>/<name>/<page>, and given to
+# the tool as the subdomain again (sync.gallery_dl_target).
+_SUBDOMAIN_PAGES = {"newgrounds.com"}
 
 
 def platform_of(table_host):

@@ -315,6 +315,11 @@ const MORE_POSTS = [
   ["https://www.youtube.com/shorts/aBcD_e-F123", "youtube:aBcD_e-F123", "https://www.youtube.com/shorts/aBcD_e-F123"],
   ["https://www.redgifs.com/watch/happyexcitedcat", "redgifs:happyexcitedcat",
    "https://www.redgifs.com/watch/happyexcitedcat"],
+  ["https://www.behance.net/gallery/190000001/Poster-Series", "behance:190000001",
+   "https://www.behance.net/gallery/190000001"],
+  ["https://www.patreon.com/posts/sketch-dump-98000001", "patreon:98000001", "https://www.patreon.com/posts/98000001"],
+  ["https://unsplash.com/photos/a-green-hill-AbCdEfGh_jK", "unsplash:AbCdEfGh_jK", "https://unsplash.com/photos/AbCdEfGh_jK"],
+  ["https://www.nicovideo.jp/watch/sm40000001", "niconico:sm40000001", "https://www.nicovideo.jp/watch/sm40000001"],
 ];
 const NOT_POSTS = [
   "https://www.reddit.com/r/pics/", "https://www.reddit.com/r/pics/comments/$(id)/", "https://bsky.app/profile/someone.bsky.social",
@@ -323,6 +328,8 @@ const NOT_POSTS = [
   "https://imgur.com/upload", "https://www.twitch.tv/somechannel", "https://clips.twitch.tv/embed",
   "https://www.bilibili.com/video/av170001", "https://www.youtube.com/watch?v=aBcD_e-F123", "https://www.youtube.com/@someone",
   "https://www.redgifs.com/users/someone", "https://space.bilibili.com/12345",
+  "https://www.behance.net/somedesigner", "https://www.patreon.com/somecreator", "https://unsplash.com/@somephotog",
+  "https://unsplash.com/photos/short", "https://www.nicovideo.jp/watch/lv40000001", "https://www.nicovideo.jp/user/12340001",
 ];
 
 test("the other sites: a post page's Save sends a link FeedVault accepts, built from the path", () => {
@@ -352,6 +359,10 @@ test("the other sites: profiles Add profile is offered on, and their links", () 
     ["https://space.bilibili.com/12345", "12345", "https://space.bilibili.com/12345"],
     ["https://www.youtube.com/@someone/shorts", "someone", "https://www.youtube.com/@someone"],
     ["https://www.redgifs.com/users/someone", "someone", "https://www.redgifs.com/users/someone"],
+    ["https://www.behance.net/SomeDesigner/projects", "somedesigner", "https://www.behance.net/somedesigner"],
+    ["https://www.patreon.com/c/somecreator/posts", "somecreator", "https://www.patreon.com/somecreator"],
+    ["https://unsplash.com/@somephotog/likes", "somephotog", "https://unsplash.com/@somephotog"],
+    ["https://www.nicovideo.jp/user/12340001/video", "12340001", "https://www.nicovideo.jp/user/12340001"],
   ]) {
     const page = load(href);
     assert.equal(page.run("profileName()"), name, href);
@@ -360,7 +371,9 @@ test("the other sites: profiles Add profile is offered on, and their links", () 
   }
   for (const href of ["https://www.tumblr.com/dashboard", "https://www.twitch.tv/directory", "https://www.pinterest.com/ideas/",
                       "https://www.deviantart.com/notifications", "https://clips.twitch.tv/FunnyClip",
-                      "https://www.bilibili.com/video/BV1xx411c7mD", "https://www.youtube.com/shorts/aBcD_e-F123"]) {
+                      "https://www.bilibili.com/video/BV1xx411c7mD", "https://www.youtube.com/shorts/aBcD_e-F123",
+                      "https://www.behance.net/gallery/190000001/x", "https://www.patreon.com/home",
+                      "https://www.patreon.com/posts/sketch-dump-98000001", "https://unsplash.com/photos/AbCdEfGh_jK"]) {
     assert.equal(load(href).run("profileName()"), null, href);
   }
 });
@@ -376,6 +389,10 @@ test("the other sites: post links on their pages carry the id FeedVault indexes"
     ["https://www.bilibili.com/", "//www.bilibili.com/video/BV1xx411c7mD/", "bilibili:BV1xx411c7mD"],
     ["https://www.youtube.com/", "/shorts/aBcD_e-F123", "youtube:aBcD_e-F123"],
     ["https://www.redgifs.com/", "/watch/happyexcitedcat", "redgifs:happyexcitedcat"],
+    ["https://www.behance.net/", "/gallery/190000001/Poster-Series", "behance:190000001"],
+    ["https://www.patreon.com/", "https://www.patreon.com/posts/sketch-dump-98000001", "patreon:98000001"],
+    ["https://unsplash.com/", "/photos/a-green-hill-AbCdEfGh_jK", "unsplash:AbCdEfGh_jK"],
+    ["https://www.nicovideo.jp/", "/watch/sm40000001", "niconico:sm40000001"],
   ]) {
     const page = load(host);
     assert.equal(page.run(`postOf(${JSON.stringify(href)})`), id, href);
@@ -411,7 +428,7 @@ test("a profile page asks FeedVault about the profile, nothing else", () => {
 test("never a script route, nor the old panel and its combined Add & sync", () => {
   assert.doesNotMatch(SOURCE, /\/api\/scripts|script-sync|\/api\/jobs"/);
   assert.doesNotMatch(SOURCE, /fv-panel|fv-grip|Add & sync|addAndSync/);
-  assert.match(SOURCE, /^\/\/ @version\s+0\.8\.0$/m);
+  assert.match(SOURCE, /^\/\/ @version\s+0\.9\.0$/m);
 });
 
 // ---------------------------------------------------------------------------

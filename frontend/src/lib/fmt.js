@@ -102,7 +102,7 @@ export function safeUrl(url, schemes = ["http:", "https:"]) {
 const PLATFORMS = {
   instagram: "Instagram", twitter: "X", x: "X", tiktok: "TikTok", youtube: "YouTube", bluesky: "Bluesky",
   deviantart: "DeviantArt", artstation: "ArtStation", vsco: "VSCO", redgifs: "RedGIFs", douyin: "Douyin",
-  bilibili: "Bilibili", telegraph: "Telegraph",
+  bilibili: "Bilibili", telegraph: "Telegraph", vk: "VK", soundcloud: "SoundCloud", niconico: "Niconico",
 };
 export function platformLabel(p) {
   if (!p) return "—";
@@ -112,6 +112,7 @@ export function platformLabel(p) {
 const SHORT = {
   instagram: "IG", twitter: "X", x: "X", tiktok: "TT", youtube: "YT", deviantart: "DA", artstation: "AS",
   redgifs: "RG", douyin: "DY", dailymotion: "DM", telegraph: "TG", kemono: "KE", coomer: "CO", erome: "ER",
+  soundcloud: "SC", mixcloud: "MC", niconico: "NN", newgrounds: "NG", unsplash: "US",
 };
 export function platformShort(p) {
   return SHORT[p] || (p || "").slice(0, 2).toUpperCase();
