@@ -1396,7 +1396,7 @@ test("Person: gender, country and a label, and Creators filters by them", async 
 });
 
 // A person's picture: one uploaded from the ⋯ menu (a picture drawn in
-// the page, framed by a drag), shown as a 96px circle on their page, a 2:3
+// the page, framed by a drag), shown as a 112px circle on their page, a 2:3
 // portrait on their Creators card (in Portraits), round in Compact, the view kept through
 // a reload; then one of their posts' pictures; then Remove, back to the
 // letter. The person, made for the test with an account linked to nobody,
@@ -1419,18 +1419,18 @@ test("Person: upload a picture, pick one from a post, remove it", async ({ page,
     await page.goto(`/people/${pid}`);
     await expect(page.locator("h2.page-title")).toHaveText(name);
     await idle(page);
-    const bar = page.locator(".person-hero");
+    const bar = page.locator(".person-banner");
     const circle = async el => {
       const b = await el.boundingBox();
-      expect([Math.round(b.width), Math.round(b.height)]).toEqual([96, 96]);
+      expect([Math.round(b.width), Math.round(b.height)]).toEqual([112, 112]);
     };
     const pictureItem = async label => {
       const menu = await openMenu(page, page.locator(".page-head"), `More for ${name}`);
       await menu.getByRole("menuitem", { name: label }).click();
     };
     await expect(bar.locator(".avatar-letter")).toHaveAttribute("data-letter", "E");
-    await circle(bar.locator(".avatar-letter"));                     // the placeholder: a 96px circle
-    // Beside the rating and About, under the title.
+    await circle(bar.locator(".avatar-letter"));                     // the placeholder: a 112px circle
+    // Beside the main handle and About, under the title.
     const [pic, about] = [await bar.locator(".avatar-letter").boundingBox(), await bar.locator(".person-about").boundingBox()];
     expect(pic.x + pic.width).toBeLessThan(about.x);
     expect((await page.locator("h2.page-title").boundingBox()).y).toBeLessThan(pic.y);

@@ -1,12 +1,12 @@
 import { useCallback, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { getAuthors, getConfig, getPeopleAttributes, getPerson, getPosts, getSuggestions, getNew, markSeen, updatePerson,
   deletePerson, getCreatorDuplicateCount } from "../lib/api";
 import { useApi } from "../lib/useApi";
 import { useScan } from "../lib/scan";
 import { useJobs } from "../lib/jobs";
 import { useToast } from "../lib/toast";
-import { fmtAgo, fmtBytes, fmtInt, plural, postPath } from "../lib/fmt";
+import { authorFeedPath, fmtAgo, fmtBytes, fmtFullDate, fmtInt, platformLabel, plural, postPath, safeUrl } from "../lib/fmt";
 import { setBrowse } from "../lib/browse";
 import { cleanGender, sameLabels } from "../lib/people";
 import Icon from "../components/Icon";
@@ -14,6 +14,9 @@ import ConfirmDialog from "../components/ConfirmDialog";
 import DiscardDialog from "../components/DiscardDialog";
 import ActionMenu from "../components/ActionMenu";
 import StateChips from "../components/StateChips";
+import StatsHero from "../components/StatsHero";
+import PlatformIcon from "../components/PlatformIcon";
+import { RatingInput } from "../components/Rating";
 import { useNoSync } from "../components/NoSync";
 import { useMute } from "../lib/useMute";
 import { useSources } from "../lib/sources";
@@ -30,32 +33,33 @@ import { useUnsaved } from "../lib/unsaved";
 // Their newest posts on the page: two rows at most (index.css .person-posts-grid).
 const STRIP = 12;
 
-/* Their newest posts, as square tiles, with "See all" to the Feed
-   filtered to them; their new posts' count and Mark seen beside the
-   heading. Nothing when they have no post. While the posts load, as
-   many empty tiles hold their place, so nothing under them moves. */
+/* Their newest posts, as square tiles. The heading's row: the count, the
+   order (newest posted or newest saved, as the Feed has them), "See all"
+   to the Feed filtered to them in that order, and Mark seen on the right
+   when they have new posts. Nothing when they have no post. While the
+   posts load, as many empty tiles hold their place, so nothing under them
+   moves. */
 function PersonPosts({ person: p, refreshKey, fresh, busy, onMarkSeen }) {
-  const load = useCallback(() => getPosts({ person: p.id, limit: STRIP }), [p.id]);
+  const [sort, setSort] = useState("posted");
+  const load = useCallback(() => getPosts({ person: p.id, limit: STRIP, ...(sort === "saved" && { sort }) }), [p.id, sort]);
   const { data, error } = useApi(load, refreshKey);
   if (!p.count) return null;
   const posts = data?.posts;
-  const feed = `/?${new URLSearchParams({ person: p.id })}`;
+  const feed = `/?${new URLSearchParams({ person: p.id, ...(sort === "saved" && { sort }) })}`;
   return (
     <section className="person-section person-posts" aria-label={`${p.name}'s newest posts`}>
       <div className="person-posts-head">
         <h3 className="card-title">Posts <span className="page-count">{fmtInt(p.count)}</span></h3>
+        <select className="sort-select" aria-label="Order of their posts" value={sort} onChange={e => setSort(e.target.value)}>
+          <option value="posted">Newest posted</option>
+          <option value="saved">Newest saved</option>
+        </select>
         <Link to={feed} className="text-link">See all<Icon name="chevRight" size={12} /></Link>
         {fresh?.count > 0 && (
-          <span className="person-new">
-            <Link to={`/?${new URLSearchParams({ person: p.id, new: "1" })}`} className="side-badge side-new-inline"
-                  title="Their posts indexed since you last marked them seen">
-              {fmtInt(fresh.count)} new
-            </Link>
-            <button type="button" className="btn-secondary" disabled={busy} onClick={() => onMarkSeen(fresh)}
-                    title="Their new posts stop being new; everyone else's stay">
-              <Icon name="check" size={14} /> Mark seen
-            </button>
-          </span>
+          <button type="button" className="btn-secondary person-mark-seen" disabled={busy} onClick={() => onMarkSeen(fresh)}
+                  title={`Their ${plural(fresh.count, "new post")} stop being new; everyone else's stay`}>
+            <Icon name="check" size={14} /> Mark seen
+          </button>
         )}
       </div>
       {error ? <div className="empty">Could not load their posts: {error.message}</div> : (
@@ -68,7 +72,39 @@ function PersonPosts({ person: p, refreshKey, fresh, busy, onMarkSeen }) {
   );
 }
 
-/* One creator: who they are (picture, rating, About), their newest posts,
+/* Their accounts as chips (the platform's icon and name, the handle), each
+   to the account on its site, or to its posts here when there is no
+   address. For telling them apart at a glance; the Accounts section under
+   the posts manages them. */
+function ProfileChips({ accounts }) {
+  if (!accounts.length) return null;
+  return (
+    <ul className="banner-chips" aria-label="Their accounts">
+      {accounts.map(a => {
+        const handle = `@${a.handle || a.id}`;
+        const url = safeUrl(a.url);
+        const body = (
+          <>
+            <PlatformIcon platform={a.platform} size={14} inChip />
+            <span className="banner-chip-platform">{platformLabel(a.platform)}</span>
+            <span className="banner-chip-handle">{handle}</span>
+          </>
+        );
+        return (
+          <li key={`${a.platform}:${a.id}`}>
+            {url
+              ? <a className="banner-chip" href={url} target="_blank" rel="noreferrer" title={`${handle} on ${platformLabel(a.platform)}`}>{body}</a>
+              : <Link className="banner-chip" to={authorFeedPath(a.platform, a)} title={`${handle}'s posts`}>{body}</Link>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/* One creator: the title row (Back, their name and rating, the ⋯ menu),
+   the banner (picture, main handle, About, their numbers, their accounts
+   as chips), their newest posts,
    their profiles (accounts and sources, one list:
    components/PersonProfiles.jsx), links, downloads and notes. The rest of
    the app scoped to them (Review, Overview, Trash) is in the head's
@@ -78,6 +114,9 @@ export default function PersonPage() {
   const { refreshKey } = useScan();
   const toast = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
+  // Back where they came from; to Creators when the page was opened first.
+  const goBack = () => (location.key !== "default" ? navigate(-1) : navigate("/creators"));
   const load = useCallback(() => getPerson(id), [id]);
   const { data: p, error, reload } = useApi(load, refreshKey);
   const { data: authors } = useApi(getAuthors, refreshKey);
@@ -194,6 +233,7 @@ export default function PersonPage() {
   const scoped = (path, more) => `${path}?${new URLSearchParams({ person: p.id, ...more })}`;
   const notesValue = notes ?? p.notes;
   const fresh = (newApi.data?.by_person || []).find(r => r.id === p.id);
+  const main = p.accounts[0];                     // most posts first (backend people._linked)
 
   return (
     <PageFrame>
@@ -215,7 +255,16 @@ export default function PersonPage() {
             <button type="button" className="btn-ghost" onClick={endRename}>Cancel</button>
           </form>
         )}
-        sub={`${fmtInt(p.count)} posts · ${fmtBytes(p.bytes)}${p.newest ? ` · newest ${fmtAgo(p.newest)}` : ""}`}
+        sub={editName == null && (
+          <span className="person-head-rating">
+            <RatingInput value={p.rating} busy={busy} onChange={rating => save({ rating })} size={20} />
+          </span>
+        )}
+        back={(
+          <button type="button" className="btn-secondary btn-back" onClick={goBack} title="Back to the page before">
+            <Icon name="back" size={15} />Back
+          </button>
+        )}
         actions={(
           <ActionMenu label={`More for ${p.name}`} buttonRef={moreRef} items={[
             { label: "Review", icon: "review", to: scoped("/review"), title: "Their posts not reviewed yet" },
@@ -237,29 +286,55 @@ export default function PersonPage() {
         )}
       />
       <div className="card person-page">
-        {/* Who they are, at the top of the card: in the page's head it
-            would move the title off where every page has it (#93). */}
-        <div className="person-hero">
-          <PersonAvatar person={p} size="hero" />
-          <PersonAbout
-            person={p}
-            attributes={attrApi.data}
-            editing={editing}
-            onEdit={() => setEditing(true)}
-            draft={about}
-            onDraft={changes => setAbout(a => ({ ...a, ...changes }))}
-            dirty={aboutDirty.length > 0}
-            busy={busy}
-            onSave={() => save(aboutChanges, () => { setAbout({}); setEditing(false); attrApi.reload(); })}
-            onCancel={() => { setAbout({}); setEditing(false); }}
-            onRate={rating => save({ rating })}
-          />
-          {/* What the ⋯ menu's switches are set to. */}
-          <div className="person-state">
-            <StateChips name={p.name} muted={muted} noSync={!!p.no_sync}
-                        noSyncTitle={`${p.name} is set to Don't sync: nothing of theirs is downloaded. Sync again from the ⋯ menu at the top`} />
+        {/* Who they are: picture, main handle, About and what the ⋯
+            menu's switches are set to, then their numbers and accounts. */}
+        <section className="person-banner" aria-label={`About ${p.name}`}>
+          <div className="person-banner-top">
+            <button type="button" className="person-banner-pic" onClick={() => setPicture(true)}
+                    title={p.avatar ? "Change their picture" : "Add a picture"} aria-label={p.avatar ? "Change picture" : "Add picture"}>
+              <PersonAvatar person={p} size="hero" />
+              <span className="person-banner-pic-edit" aria-hidden="true"><Icon name="image" size={18} /></span>
+            </button>
+            <div className="person-banner-id">
+              <div className="person-banner-line">
+                {main ? (
+                  <span className="person-banner-handle">
+                    <PlatformIcon platform={main.platform} size={15} />
+                    {safeUrl(main.url)
+                      ? <a href={safeUrl(main.url)} target="_blank" rel="noreferrer" title={`@${main.handle || main.id} on ${platformLabel(main.platform)}`}>@{main.handle || main.id}</a>
+                      : <span title={`@${main.handle || main.id}`}>@{main.handle || main.id}</span>}
+                  </span>
+                ) : <span className="person-banner-handle is-none">No account linked yet</span>}
+                {/* What the ⋯ menu's switches are set to. */}
+                <div className="person-state">
+                  <StateChips name={p.name} muted={muted} noSync={!!p.no_sync}
+                              noSyncTitle={`${p.name} is set to Don't sync: nothing of theirs is downloaded. Sync again from the ⋯ menu at the top`} />
+                </div>
+              </div>
+              <PersonAbout
+                person={p}
+                attributes={attrApi.data}
+                editing={editing}
+                onEdit={() => setEditing(true)}
+                draft={about}
+                onDraft={changes => setAbout(a => ({ ...a, ...changes }))}
+                dirty={aboutDirty.length > 0}
+                busy={busy}
+                onSave={() => save(aboutChanges, () => { setAbout({}); setEditing(false); attrApi.reload(); })}
+                onCancel={() => { setAbout({}); setEditing(false); }}
+              />
+            </div>
           </div>
-        </div>
+          <StatsHero className="person-stats" cells={[
+            { num: fmtInt(p.count), label: p.count === 1 ? "Post" : "Posts", to: p.count ? `/?${new URLSearchParams({ person: p.id })}` : undefined },
+            { num: fmtBytes(p.bytes), label: "Total size" },
+            { num: fmtInt(p.accounts.length), label: p.accounts.length === 1 ? "Account" : "Accounts" },
+            p.newest && { num: fmtAgo(p.newest), label: "Newest post", text: true, title: fmtFullDate(p.newest) },
+            fresh?.count > 0 && { num: fmtInt(fresh.count), label: "New", to: `/?${new URLSearchParams({ person: p.id, new: "1" })}`,
+                                  title: "Their posts indexed since you last marked them seen" },
+          ].filter(Boolean)} />
+          <ProfileChips accounts={p.accounts} />
+        </section>
 
         <PersonPosts person={p} refreshKey={refreshKey} fresh={fresh} busy={busy} onMarkSeen={markMineSeen} />
 

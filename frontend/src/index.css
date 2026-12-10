@@ -1817,7 +1817,7 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
   font-size: 44px;
 }
 /* The person page's head: a 96px circle, a portrait cropped from its top third. */
-.avatar-letter.is-hero, .avatar-img.is-hero { width: 96px; height: 96px; font-size: 38px; object-position: center 30%; }
+.avatar-letter.is-hero, .avatar-img.is-hero { width: 112px; height: 112px; font-size: 44px; object-position: center 30%; }
 
 /* The picture dialog (components/AvatarDialog). */
 .avatar-pick { display: flex; flex-direction: column; gap: 16px; }
@@ -3828,30 +3828,95 @@ a.chip.platform-chip:hover { color: var(--accent-hover); border-color: rgba(var(
 /* The portrait dialog's Remove picture (the head's Delete person is in its ⋯ menu now). */
 .person-delete { flex-shrink: 0; white-space: nowrap; }
 .person-delete:hover:not(:disabled) { color: #ffb3b5; }
-/* The card's head: their picture, a 96px circle, then the rating and
-   About's line (or its form), and what the ⋯ menu's switches are set to
-   (Muted, Not synced) on the right. On a phone the switches go under. */
-.person-hero {
-  display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 14px 22px;
-  align-items: start; margin: 4px 0 22px;
+/* The banner (pages/PersonPage.jsx): a dark strip with the accent's glow
+   in its corner, holding their picture (a 112px circle, a button to the
+   picture dialog), main handle, About's line (or its form) and what the ⋯
+   menu's switches are set to (Muted, Not synced) on the right; under them
+   their numbers (.person-stats) and their accounts as chips. On a phone
+   the switches go under. */
+.person-banner {
+  background:
+    radial-gradient(120% 100% at 0% 0%, rgba(var(--accent-rgb), 0.10), transparent 55%),
+    var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px 20px;
+  margin: 4px 0 22px;
+  display: flex; flex-direction: column; gap: 16px;
+  min-width: 0;
 }
-.person-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-height: 32px; }   /* on the rating's line */
+.person-banner-top { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 14px 22px; align-items: center; }
+.person-banner-pic {
+  position: relative; display: inline-flex; padding: 0; border: none; background: none; cursor: pointer;
+  border-radius: 50%; align-self: start;
+}
+.person-banner-pic > :first-child { border: 1px solid rgba(var(--glow-rgb), 0.25); }
+.person-banner-pic-edit {
+  position: absolute; inset: 0; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(5, 7, 11, 0.55); color: var(--text);
+  opacity: 0; transition: opacity 0.15s;
+}
+.person-banner-pic:hover .person-banner-pic-edit { opacity: 1; }
+.person-banner-pic:focus-visible { outline: none; box-shadow: var(--ring); }
+.person-banner-pic:focus-visible .person-banner-pic-edit { opacity: 1; }
+.person-banner-id { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+/* The main handle, and the switches' chips at the right on its line. */
+.person-banner-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-width: 0; }
+.person-banner-handle {
+  display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; min-height: 26px;
+  font-family: var(--mono); font-size: 15px; font-weight: 600; color: var(--accent-hover);
+}
+.person-banner-handle > :last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 26px; }   /* a 24px target */
+.person-banner-handle > a { color: inherit; }
+.person-banner-handle > a:hover { text-decoration: underline; }
+.person-banner-handle.is-none { font-family: var(--body); font-weight: 500; color: var(--muted); font-size: var(--fs-sm); }
+.person-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
 .person-state:empty { display: none; }
-.person-hero + .person-section { padding-top: 18px; border-top: 1px solid var(--border-soft); }
+.person-banner + .person-section { padding-top: 18px; border-top: 1px solid var(--border-soft); }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
-  .person-hero { grid-template-columns: 96px minmax(0, 1fr); }
-  .person-state { grid-column: 1 / -1; justify-content: flex-start; min-height: 0; }
+  .person-banner { padding: 14px; }
+  .person-banner-top { grid-template-columns: 80px minmax(0, 1fr); gap: 12px 14px; }
+  .person-banner .avatar-letter.is-hero, .person-banner .avatar-img.is-hero { width: 80px; height: 80px; font-size: 32px; }
 }
+/* The rating, in the title row after the name (PageHeader's sub). */
+.person-head-rating { display: inline-flex; align-self: center; margin-top: -4px; }
+/* Their numbers: equal cells, each a mono value over a small-caps label
+   (components/StatsHero.jsx, smaller and left-aligned here). */
+.person-stats { display: flex; flex-wrap: wrap; border-radius: 10px; }
+.person-stats > .stats-hero-cell { flex: 1 1 120px; align-items: flex-start; gap: 3px; padding: 13px 14px 11px; }
+.person-stats .stats-hero-num { font-size: 22px; letter-spacing: -0.5px; text-shadow: 0 0 16px rgba(var(--glow-rgb), 0.3); }
+.person-stats .stats-hero-num.is-text { font-size: 16px; font-weight: 700; text-shadow: none; line-height: 26px; }
+.person-stats .stats-hero-label { letter-spacing: 0.08em; }
+.person-stats > .stats-hero-cell.is-link:hover { background-color: var(--surface-2); }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
+  .person-stats > .stats-hero-cell { padding: 11px 12px 9px; }
+  .person-stats .stats-hero-num { font-size: 19px; }
+  .person-stats .stats-hero-label { text-align: left; }
+}
+/* Their accounts as chips: icon, platform, handle. */
+.banner-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.banner-chips > li { display: flex; min-width: 0; max-width: 100%; }
+.banner-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 30px; max-width: 100%;
+  font-size: var(--fs-sm); font-weight: 600; color: var(--text-dim); text-decoration: none;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px;
+  transition: border-color 0.15s, color 0.15s;
+}
+.banner-chip:hover { border-color: rgba(var(--glow-rgb), 0.45); color: var(--text); }
+.banner-chip:focus-visible { outline: none; box-shadow: var(--ring); }
+.banner-chip-platform { color: var(--text); }
+.banner-chip-handle { color: var(--muted); font-weight: 500; min-width: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Review and its icon-only Re-review as one split button: they wrap together,
    share a 1px border, and the hovered half draws its whole border on top. */
 .link-pair { display: inline-flex; }
 .link-pair > a:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .link-pair > a + a { margin-left: -1px; padding: 7px 10px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .link-pair > a:hover { position: relative; }
-.person-new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
 /* Their newest posts: square tiles, two rows at most whatever the
    width (6, 4 or 3 a row), the rest one click away (See all). */
-.person-posts-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; margin-bottom: 12px; }
+.person-posts-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 12px; }
+.person-posts-head > .person-mark-seen { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; }
 .person-posts-head > .card-title { margin: 0; }
 .person-posts-head > .text-link { display: inline-flex; align-items: center; gap: 2px; min-height: 24px; font-size: var(--fs-sm); }   /* a 24px target */
 .person-posts { container-type: inline-size; }
@@ -4011,7 +4076,7 @@ a.chip.platform-chip:hover { color: var(--accent-hover); border-color: rgba(var(
 .tag-chip.label-chip { color: var(--blue); background: rgba(91, 157, 255, 0.1); border-color: rgba(91, 157, 255, 0.3); }
 .tag-chip.label-chip > a { min-width: 24px; justify-content: center; }      /* a one-letter label: still a 24px target */
 @media (max-width: 760px) { .person-about-form { grid-template-columns: minmax(0, 1fr); } }
-/* About, read only: the rating, then one line of what is noted and Edit. */
+/* About, read only: one line of what is noted and Edit. */
 .person-about { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .person-about > .person-about-form { margin-top: 8px; }
 .about-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
@@ -4034,8 +4099,6 @@ a.chip.platform-chip:hover { color: var(--accent-hover); border-color: rgba(var(
 .rating-input { gap: 2px; padding: 2px; border-radius: 6px; cursor: pointer; width: max-content; }
 .rating-input:focus-visible { outline: none; box-shadow: var(--ring); }
 .rating-input.is-busy { cursor: progress; opacity: 0.7; }
-.about-rating-line { display: flex; align-items: center; gap: 10px; min-height: 32px; }
-.about-rating-line .creator-sub { white-space: normal; }
 .card-label {
   flex: 0 1 auto; min-width: 0; max-width: 7.5em;            /* a long one is cut before a short one is */
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
