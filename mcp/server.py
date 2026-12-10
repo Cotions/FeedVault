@@ -26,6 +26,8 @@ from mcp.types import ToolAnnotations
 DEFAULT_URL = "http://127.0.0.1:3380"
 _HANDLE = re.compile(r"^@?[A-Za-z0-9._]{1,30}$")
 TIMEOUT = 30
+MAX_PEOPLE_QUERY = 200  # GET /api/people?q= (backend people.MAX_QUERY)
+MAX_LINKS = 5000  # GET /api/links?limit= (backend links.MAX_LIMIT)
 READ = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
 
@@ -190,15 +192,6 @@ def job_brief(j: dict) -> dict:
     return out
 
 
-def _person_matches(p: dict, q: str) -> bool:
-    words = [p.get("name") or "", *(p.get("aliases") or [])]
-    for a in p.get("accounts") or []:
-        words += [a.get("handle") or "", a.get("name") or "", str(a.get("id") or "")]
-        words += [h.get("handle") or "" for h in a.get("handles") or []]
-        words += a.get("aliases") or []
-    return any(q in w.lower() for w in words if w)
-
-
 def person_id(person: int | str) -> int:
     """A person id, or a name or alias looked up (exactly, any case)."""
     if isinstance(person, bool):
@@ -209,7 +202,9 @@ def person_id(person: int | str) -> int:
     if text.isdigit():
         return int(text)
     want = text.lower()
-    found = [p for p in call("GET", "/api/people") or []
+    # q narrows the list server-side (every word of the name is in a match); the exact name or alias is picked here.
+    params = {"q": text} if len(text) <= MAX_PEOPLE_QUERY else None
+    found = [p for p in call("GET", "/api/people", params) or []
              if want in [(p.get("name") or "").lower(), *[a.lower() for a in p.get("aliases") or []]]]
     if len(found) != 1:
         raise ToolError(f"no person named {text!r}" if not found else f"{len(found)} people named {text!r}: use an id")
@@ -252,10 +247,12 @@ def get_post(id: str) -> dict:
 @mcp.tool(annotations=READ)
 def list_people(q: str = "") -> list:
     """People (creators), by name: id, name, aliases, post count, account handles per platform.
-    q filters by name, alias or any handle (old ones too), case-insensitive."""
-    people = call("GET", "/api/people") or []
-    want = q.strip().lower()
-    return [person_brief(p) for p in people if not want or _person_matches(p, want)]
+    q filters by name, alias, any handle (old ones too) or account name, gender, country code or label:
+    every word must appear, case-insensitive."""
+    q = q.strip()
+    if len(q) > MAX_PEOPLE_QUERY:
+        raise ToolError(f"q must be at most {MAX_PEOPLE_QUERY} characters")
+    return [person_brief(p) for p in call("GET", "/api/people", {"q": q}) or []]
 
 
 @mcp.tool(annotations=READ)
@@ -271,16 +268,18 @@ def get_person(id: int | str) -> dict:
 
 @mcp.tool(annotations=READ)
 def list_links(person: int | str | None = None, q: str = "", site: str = "", download: str = "",
-               limit: int = 200) -> dict:
+               limit: int = 200, offset: int = 0) -> dict:
     """Saved links. person: id, name, "none" (unsorted: no one's) or "any". q matches URL, title or notes;
-    site e.g. "patreon.com"; download: todo, done, all or none. Newest first (a person's own order with person)."""
-    params: dict[str, Any] = {"q": q, "site": site, "download": download}
+    site e.g. "patreon.com"; download: todo, done, all or none. Newest first (a person's own order with person).
+    limit 1-5000 and offset page through them; total is how many match."""
+    params: dict[str, Any] = {"q": q, "site": site, "download": download,
+                              "limit": max(1, min(int(limit), MAX_LINKS)), "offset": max(0, int(offset)) or None}
     if person is not None and person != "":
         params["person"] = person if str(person).lower() in ("none", "any") else person_id(person)
     r = call("GET", "/api/links", params)
     links = r.get("links") or []
-    limit = max(1, min(int(limit), 5000))
-    return {"total": len(links), "links": [link_brief(x) for x in links[:limit]]}
+    total = r.get("matched", len(links))
+    return {"total": total, "links": [link_brief(x) for x in links[:params["limit"]]]}
 
 
 @mcp.tool(annotations=WRITE)

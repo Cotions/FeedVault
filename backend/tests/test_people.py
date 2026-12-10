@@ -918,3 +918,23 @@ def test_a_person_name_taken_meanwhile_is_refused_not_a_500(env, client, monkeyp
     assert "exists" in create(client, "Ana", status=400)["error"]
     assert "exists" in post(client, f"/api/people/{pid}", {"name": "Cleo"}, 400)["error"]
     assert sorted(p["name"] for p in get(client, "/api/people")) == ["Ana", "Bea", "Cleo"]
+
+
+def test_people_search(env, client):
+    archive(env)
+    alice = create(client, "Alice Person", account(client, "instagram", "alice.example"))["person"]["id"]
+    bob = create(client, "Bob Person", account(client, "instagram", "bob.example"))["person"]["id"]
+    post(client, f"/api/people/{bob}", {"aliases": ["The Drummer"], "labels": ["Band"]})
+    every = get(client, "/api/people")
+    assert [p["id"] for p in every] == [alice, bob]
+    assert get(client, "/api/people?q=") == every
+    assert get(client, "/api/people?q=%20%20") == every
+    found = lambda q: [p["id"] for p in get(client, f"/api/people?q={q}")]  # noqa: E731
+    assert found("PERSON") == [alice, bob]
+    assert found("alice.example") == [alice]               # an account's handle
+    assert found("Alice%20Example") == [alice]             # its display name
+    assert found("drummer") == [bob]                       # an alias
+    assert found("band%20bob") == [bob]                    # a label: every word, any order
+    assert found("alice%20drummer") == []
+    assert found("nobody") == []
+    assert get(client, "/api/people?q=" + "q" * 201, 400)["ok"] is False

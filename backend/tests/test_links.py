@@ -1497,3 +1497,23 @@ def test_listing_suggests_from_an_account_handle_and_counts_the_total(client, en
     assert out["total"] == 3
     assert get(client, "/api/links?download=todo")["total"] == 3
     assert "suggested" not in get(client, f"/api/links?person={pid}")["links"][0]
+
+
+def test_a_page_of_links(client):
+    for i in range(5):
+        add(client, f"https://x.com/p{i}")
+    every = urls(client)
+    assert every == [f"https://x.com/p{i}" for i in range(4, -1, -1)]
+    full = get(client, "/api/links")
+    assert full["matched"] == 5 and full["total"] == 5
+    page = get(client, "/api/links?offset=1&limit=2")
+    assert [x["url"] for x in page["links"]] == every[1:3]
+    assert page["matched"] == 5 and page["total"] == 5
+    assert urls(client, "?limit=2") == every[:2]
+    assert urls(client, "?offset=3") == every[3:]
+    assert urls(client, "?offset=9&limit=2") == []
+    assert get(client, "/api/links?q=p1&limit=1")["matched"] == 1
+    assert urls(client, "?limit=&offset=") == every
+    for bad in ("limit=0", f"limit={links.MAX_LIMIT + 1}", "limit=-1", "limit=x", "offset=-1", "offset=1.5",
+                "offset=" + "9" * 20):
+        assert get(client, f"/api/links?{bad}", 400)["ok"] is False

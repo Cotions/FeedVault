@@ -62,9 +62,9 @@ person, it takes an id or an exact name or alias (any case).
 |---|---|---|
 | `search_posts(q, person?, platform?, limit=20)` | posts matching a search, newest first (at most 100) | `GET /api/posts` |
 | `get_post(id)` | one post in full; `id` is `<platform>:<post_id>` | `GET /api/posts/<platform>/<post_id>` |
-| `list_people(q?)` | id, name, aliases, post count, handles per platform; `q` matches names, aliases and handles, old ones too | `GET /api/people` |
+| `list_people(q?)` | id, name, aliases, post count, handles per platform; `q` matches names, aliases, handles (old ones too), account names, labels: every word, any case | `GET /api/people?q=` |
 | `get_person(id)` | a person's details, accounts (old handles too) and links | `GET /api/people/<id>` |
-| `list_links(person?, q?, site?, download?, limit=200)` | saved links; `person` an id, a name, `none` (unsorted) or `any`; `download` `todo`, `done`, `all` or `none` | `GET /api/links` |
+| `list_links(person?, q?, site?, download?, limit=200, offset=0)` | saved links, a page at a time (`total`: how many match); `person` an id, a name, `none` (unsorted) or `any`; `download` `todo`, `done`, `all` or `none` | `GET /api/links?offset=&limit=` |
 | `add_links(urls, person?, download=false)` | saves links to a person or to no one; one saved already is reported as such, with whose it is, and left alone | `POST /api/links` |
 | `assign_links(ids, person or people, only_if_unsorted=true)` | gives links to a person (or several); by default only links of no one move, the others are listed in `skipped` | `POST /api/links/assign` |
 | `create_person(name)` | a new person | `POST /api/people` |

@@ -212,11 +212,19 @@ def test_get_post(fake):
 def test_list_people(fake):
     fake.answer("GET", "/api/people", [PERSON, OTHER])
     out = server.list_people()
+    assert last(fake)["query"] == {}
     assert out[0] == {"id": 3, "name": "Some Body", "aliases": ["Somebody Else"], "count": 900,
                       "accounts": {"instagram": ["somebody"], "twitter": ["sb_x"]}}
-    assert [p["id"] for p in server.list_people("SOME.OLD")] == [3]
-    assert [p["id"] for p in server.list_people("band")] == [5]
+    # The search is FeedVault's (GET /api/people?q=): the tool passes q on and shows what comes back.
+    fake.answer("GET", "/api/people", [PERSON])
+    assert [p["id"] for p in server.list_people("  SOME.OLD ")] == [3]
+    assert last(fake)["query"] == {"q": ["SOME.OLD"]}
+    fake.answer("GET", "/api/people", [])
     assert server.list_people("nobody") == []
+    n = len(fake.requests)
+    with pytest.raises(ToolError, match="at most 200"):
+        server.list_people("x" * 201)
+    assert len(fake.requests) == n
 
 
 def test_get_person(fake):
@@ -234,6 +242,7 @@ def test_get_person_by_name(fake):
     fake.answer("GET", "/api/people", [PERSON, OTHER])
     fake.answer("GET", "/api/people/5", {**OTHER, "links": []})
     assert server.get_person("the band")["id"] == 5
+    assert fake.requests[-2]["query"] == {"q": ["the band"]}
     with pytest.raises(ToolError, match="no person"):
         server.get_person("nobody")
 
@@ -280,15 +289,20 @@ def test_list_jobs(fake):
 
 
 def test_list_links(fake):
-    fake.answer("GET", "/api/links", {"links": [LINK, {**LINK, "id": 13}], "sites": []})
-    out = server.list_links(person="none", q="pat", site="patreon.com", download="todo", limit=1)
-    assert last(fake)["query"] == {"person": ["none"], "q": ["pat"], "site": ["patreon.com"], "download": ["todo"]}
-    assert out["total"] == 2 and out["links"] == [{"id": 12, "url": LINK["url"], "title": "",
+    fake.answer("GET", "/api/links", {"links": [LINK], "sites": [], "total": 40, "matched": 7})
+    out = server.list_links(person="none", q="pat", site="patreon.com", download="todo", limit=1, offset=3)
+    assert last(fake)["query"] == {"person": ["none"], "q": ["pat"], "site": ["patreon.com"], "download": ["todo"],
+                                   "limit": ["1"], "offset": ["3"]}
+    assert out["total"] == 7 and out["links"] == [{"id": 12, "url": LINK["url"], "title": "",
                                                    "site": "patreon.com", "kind": "social", "people": []}]
     server.list_links()
-    assert last(fake)["query"] == {}
-    server.list_links(person=3)
-    assert last(fake)["query"] == {"person": ["3"]}
+    assert last(fake)["query"] == {"limit": ["200"]}
+    server.list_links(person=3, limit=10**6, offset=-5)
+    assert last(fake)["query"] == {"person": ["3"], "limit": ["5000"]}
+    # An answer with no "matched" (an older FeedVault, which pages nothing): counted and cut here.
+    fake.answer("GET", "/api/links", {"links": [LINK, {**LINK, "id": 13}], "sites": []})
+    out = server.list_links(limit=1)
+    assert out["total"] == 2 and [x["id"] for x in out["links"]] == [12]
 
 
 def test_add_links(fake):
