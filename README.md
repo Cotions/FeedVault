@@ -450,13 +450,14 @@ A person (or an account) can have **sources**: a profile link and the folder
 its posts go to. Paste the link (Instagram, X, TikTok, YouTube, Reddit,
 Bluesky, pixiv, Tumblr, Pinterest, DeviantArt, ArtStation, Imgur, Flickr,
 VSCO, Weibo, Mastodon, Misskey, Telegraph, Snapchat, Newgrounds, Behance,
-Unsplash, Patreon, VK, Twitch, Kick, Bilibili, Douyin, Vimeo, Dailymotion,
-Rumble, Niconico, SoundCloud, Mixcloud and more) and FeedVault picks the tool from **Settings →
+Unsplash, Patreon, VK, 500px, Cara, Pexels, SmugMug, Plurk, Boosty,
+Facebook, Twitch, Kick, Bilibili, Douyin, Vimeo, Dailymotion, Rumble,
+Niconico, Odysee, SoundCloud, Mixcloud, Bandcamp and more) and FeedVault picks the tool from **Settings →
 Tools → Link routing**: instaloader for Instagram, gallery-dl for X,
 Reddit, Bluesky, pixiv and the image sites, yt-dlp for YouTube, TikTok and
 the video sites. From Twitch and Kick a channel's clips are kept; from the
 sites of long videos (YouTube, Twitch, Kick, Bilibili, Vimeo, Dailymotion,
-Rumble, Niconico) only videos up to the short-video limit (3 minutes by default). Threads
+Rumble, Niconico, Odysee) only videos up to the short-video limit (3 minutes by default). Threads
 is not supported: neither tool reads it. **Sync** runs that tool as a job and
 indexes the folder, so new posts show up in the Feed without a terminal.
 gallery-dl and yt-dlp keep their download archives in FeedVault's data

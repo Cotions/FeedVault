@@ -294,6 +294,51 @@ def _misskey_url(post, d):
     return f"https://{instance}/notes/{post.post_id}" if instance else None
 
 
+def _500px_url(post, d):
+    """A photo's page: its number (the API's id, or its legacy one)."""
+    pid = _str(d.get("legacyId")) or post.post_id
+    return f"https://500px.com/photo/{pid}" if pid and pid.isdigit() else None
+
+
+def _pexels_fixup(post, d):
+    """A photographer's name is in two parts."""
+    user = d.get("user") if isinstance(d.get("user"), dict) else {}
+    name = " ".join(p for p in (_str(user.get("first_name")), _str(user.get("last_name"))) if p)
+    post.author_name = name or post.author_name
+
+
+def _pexels_url(post, d):
+    slug = _str(d.get("slug"))
+    if not (post.post_id or "").isdigit():
+        return None
+    return f"https://www.pexels.com/photo/{slug + '-' if slug else ''}{post.post_id}/"
+
+
+def _plurk_url(post, d):
+    b36 = _str(d.get("plurk_id_base36"))
+    return f"https://www.plurk.com/p/{b36}" if b36 and b36.isalnum() else None
+
+
+def _boosty_text(d):
+    post = d.get("post") if isinstance(d.get("post"), dict) else {}
+    content = post.get("content")
+    body = "\n".join(c for c in content if isinstance(c, str) and c.strip()) if isinstance(content, list) else None
+    return _joined("title", "body")({"title": post.get("title"), "body": body})
+
+
+def _boosty_url(post, d):
+    blog = _str(_dig(d, ("user", "blogUrl")))
+    return f"https://boosty.to/{blog}/posts/{post.post_id}" if blog and post.post_id else None
+
+
+def _facebook_url(post, d):
+    if not (post.post_id or "").isdigit():
+        return None
+    if d.get("type") in ("video", "audio"):
+        return f"https://www.facebook.com/watch/?v={post.post_id}"
+    return f"https://www.facebook.com/photo/?fbid={post.post_id}"
+
+
 # One entry per gallery-dl category. Values are a key, a tuple of keys into
 # nested dicts, or a list of those to try in order.
 #   post_id      the key all files of one post share
@@ -533,6 +578,74 @@ SITES = {
         "url": _misskey_url,
         "fixup": _misskey_fixup,
         "skip_subcategories": {"avatar", "background", "info"},
+    },
+    # The batch after those, from the same extractors' source.
+    "500px": {
+        # A photo of the API's (pageResources): its uploader is the account.
+        "post_id": "id",
+        "author_id": ("uploader", "id"), "author_handle": ("uploader", "username"),
+        "author_name": ("uploader", "displayName"),
+        "text": _joined("title", "description"), "date": ["date", "uploadedAt"],
+        "url": _500px_url,
+    },
+    "cara": {
+        # A post and its images (each image's own id is "file_id").
+        "post_id": "id",
+        "author_id": "authorId", "author_handle": ["slug", "username"], "author_name": "name",
+        "text": _joined("title", "content"), "date": ["date", "createdAt"],
+        "likes": ["likesCount", "likeCount"], "comments": ["commentsCount", "commentCount"],
+        "hashtags": "tags",
+        "url": lambda post, d: f"https://cara.app/post/{post.post_id}",
+    },
+    "pexels": {
+        # A photo or video's attributes, and its photographer under "user".
+        "post_id": "id",
+        "author_id": ("user", "id"), "author_handle": [("user", "username"), ("user", "slug")],
+        "author_name": ("user", "first_name"),
+        "text": _joined("title", "description"), "date": ["date", "created_at"],
+        "hashtags": "tags",
+        "url": _pexels_url,
+        "fixup": _pexels_fixup,
+    },
+    "smugmug": {
+        # The API's Image, User and Album dicts, each image its own post.
+        "post_id": ("Image", "ImageKey"),
+        "author_handle": ("User", "NickName"), "author_name": ("User", "Name"),
+        "text": _joined(("Image", "Title"), ("Image", "Caption")),
+        "date": [("Image", "DateTimeUploaded"), ("Image", "Date"), ("Image", "DateTimeOriginal")],
+        "hashtags": ("Image", "KeywordArray"),
+        "url": _https(("Image", "WebUri")),
+    },
+    "plurk": {
+        # A plurk: its author's id ("owner_id"; "user_id" the timeline's),
+        # its HTML content, and the user's dict on a single plurk's page.
+        "post_id": "plurk_id",
+        "author_id": ["owner_id", "user_id"], "author_handle": ("user", "nick_name"),
+        "author_name": ("user", "display_name"),
+        "text": _html(["content", "content_raw"]), "date": ["date", "posted"],
+        "likes": "favorite_count", "comments": "response_count",
+        "url": _plurk_url,
+    },
+    "boosty": {
+        # {"post": ..., "user": ..., "file": ...}: the post's text blocks in
+        # "content", its blog's name in user["blogUrl"].
+        "post_id": ("post", "id"),
+        "author_id": ("user", "id"), "author_handle": ("user", "blogUrl"), "author_name": ("user", "name"),
+        "text": _boosty_text, "date": [("post", "date"), ("post", "createdAt")],
+        "likes": ("post", "count", "likes"), "comments": ("post", "count", "comments"),
+        "hashtags": ("post", "tags"),
+        "url": _boosty_url,
+    },
+    "facebook": {
+        # A profile's photos (each its own post) and videos; "username" is
+        # the profile's display name, never its vanity name.
+        "post_id": "id",
+        "author_id": "user_id", "author_name": "username",
+        "text": "caption", "date": "date",
+        "url": _facebook_url,
+        "sides": {"audio"},
+        "skip": {"avatar"},
+        "skip_subcategories": {"avatar", "info"},
     },
 }
 SITES["coomer"] = SITES["kemono"]
