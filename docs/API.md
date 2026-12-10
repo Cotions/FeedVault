@@ -1393,7 +1393,7 @@ A **person**:
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/api/people` | `[person, …]`, by name |
+| GET | `/api/people?q=` | `[person, …]`, by name; `q` searches them, see below |
 | POST | `/api/people` | body `{ "name": "…", "accounts": [{ "platform": "instagram", "id": "123456" }], "profiles": ["https://x.com/somebody"] }` (`accounts` and `profiles` may be omitted; at most 500 accounts and 20 profiles; `profiles` with no media root set is a 400) → `{ "ok": true, "person": {…}, "sources": [source, …] }` |
 | POST | `/api/people/<id>/sync` | → `{ "ok": true, "sources": 3, "jobs": [job, …], "skipped": 0, "errors": [{ "source", "error" }], "not_synced": 0, "profile_only": 0 }`: a sync of each of the person's sources, as Sync all does for every source (`not_synced`: those left out, set to [Don't sync](#dont-sync); `profile_only`: those left out, [profile only](#profile-only)); 404 for an unknown id |
 | GET | `/api/people/attributes` | `{ "labels": [{ "name", "count" }], "genders": [{ "name", "count" }], "presets": ["Female", "Male", "Transgender"], "countries": ["AD", …] }`: the labels and genders people have, most used first (what the person page suggests and the Creators filters offer), and every country code a person can have |
@@ -1403,6 +1403,13 @@ A **person**:
 | POST | `/api/people/<id>/accounts` | body `{ "add": [{ "platform", "id" }], "remove": [{ "platform", "id" }] }` (either may be omitted; at most 500 each) → `{ "ok": true, "added": 1, "removed": 0, "person": {…} }` |
 | POST | `/api/people/merge` | body `{ "ids": [3, 7], "name": "…", "accounts": [{ "platform", "id" }], "confirm": true }` → `{ "ok": true, "person": {…} }`, see below; 409 `{ "ok": false, "confirm": true, "sources": 2, "error" }` when one of them is set to [Don't sync](#dont-sync) and sources that sync now would stop, until sent with `"confirm": true` |
 
+- `GET /api/people?q=`: only the people whose name, aliases, gender,
+  country (its code, such as `FR`), labels or accounts (handles, old ones
+  too, display names, ids and aliases) hold every word of `q`, in any
+  order and without regard to case: the dashboard's search
+  (`frontend/src/lib/people.js` `personText`, which reads the country by
+  its name). `q` empty or left out: every person, as before; longer than
+  200 characters: a 400.
 - An account belongs to one person at most: adding it to a person (create,
   add, merge) takes it from any other. An account that is not in the index
   (no post, no alias) is a 400.
@@ -1918,7 +1925,7 @@ A **link**:
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/api/links?person=&kind=&site=&q=&download=&sort=` | `{ "links": [link, …], "sites": [{ "site": "patreon.com", "count": 4 }, …], "total": 57 }`, see below |
+| GET | `/api/links?person=&kind=&site=&q=&download=&sort=&offset=&limit=` | `{ "links": [link, …], "sites": [{ "site": "patreon.com", "count": 4 }, …], "total": 57, "matched": 12 }`, see below |
 | POST | `/api/links` | body `{ "url": "…", "title": "…", "notes": "…", "person": 3, "download": false }` or `"people": [3, 5]` in place of `person` (all but `url` may be omitted; `person` `null` or `people` `[]` for no one; `download` `true` saves it as a download, to do, anything but a boolean is a 400; from another site, the userscript's "Add this page", `url` and `title` only, else a 403) → `{ "ok": true, "link": {…} }` |
 | POST | `/api/links/<id>` | body any of `url`, `title`, `notes`, `person`, `people`, `download`, `downloaded` (`person`: that one person in place of any other, `null` unties it from everyone; `people`: exactly those, `[]` for no one; `download`: `true` makes it a download, to do (one already keeps its time and its state), `false` makes it a plain link again, not downloaded either; `downloaded`: `true` says it is downloaded (a link that is not a download becomes one, downloaded), `false` that it is to download again (a link that is not a download stays one); either anything but a boolean, or `download` `false` with `downloaded` `true`, is a 400; none of them is a 400) → `{ "ok": true, "link": {…} }` |
 | DELETE | `/api/links/<id>` | → `{ "ok": true }` |
@@ -1954,6 +1961,12 @@ A **link**:
   left out) by site, whatever the other filters, for a site picker, most
   links first. `total` is how many links there are, downloads and all,
   whatever the filters: the page's count, the same on every tab.
+  `matched` is how many links the filters found, before `offset` and
+  `limit` cut a page from them. `offset` (default 0) skips that many of
+  them; `limit` (1 to 5000) keeps at most that many. Left out (or empty),
+  every matching link from `offset` on, as before they were added; a value
+  that is not a whole number in range is a 400. `sites`, `total` and
+  `matched` are the same whatever the page.
 - `suggested` (`GET /api/links` only, on each link of no one; `null` when
   nobody is named): the person the link's address names, as
   `{ "id": 3, "name": "Juniper Vale", "match": "@juniper.makes" }`, for

@@ -32,6 +32,7 @@ MAX_URL = 2048
 MAX_TITLE = 300
 MAX_NOTES = 5000                # as people.MAX_NOTES
 MAX_QUERY = 200
+MAX_LIMIT = 5000                 # GET /api/links?limit=: the most links one page has
 MAX_IDS = 5000                  # links per reorder
 MAX_PEOPLE = 100                # people one body gives a link
 MAX_RECENT = 50                 # people per recent_people
