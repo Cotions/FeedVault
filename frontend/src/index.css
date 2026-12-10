@@ -2122,7 +2122,18 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
   border-radius: 9px;
 }
 .root-icon { color: var(--accent-hover); }
-.root-path { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--text); font-size: var(--fs-sm); }
+.root-path { flex: 1; min-width: 0; color: var(--text); font-size: var(--fs-sm); }
+/* A path on one line, cut at its start (components/PathText.jsx): the
+   box runs right to left so the ellipsis lands on the left; the <bdi>
+   keeps the path itself in order. */
+.path-line { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.path-text {
+  flex: 0 1 auto; min-width: 0;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  direction: rtl; text-align: left;
+}
+.path-copy { flex: none; width: 24px; height: 24px; opacity: 0.7; }
+.path-line:hover .path-copy, .path-copy:focus-visible { opacity: 1; }
 .roots-empty {
   padding: 16px;
   margin-bottom: 12px;
@@ -2142,8 +2153,9 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
 .profile-row-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .profile-row-name { min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-md); }
 .profile-row-count { flex-shrink: 0; font-size: var(--fs-sm); }
-.profile-row-path { font-size: var(--fs-sm); overflow-wrap: anywhere; }
-code.profile-row-path:not(.dim) { color: var(--text-dim); }
+.profile-row-path { font-size: var(--fs-sm); }
+.profile-row-path:not(.dim) .path-text { color: var(--text-dim); }
+.profile-row-path.dim .path-text { color: var(--muted); }
 .profile-row-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .profile-row-actions .btn-secondary { padding: 6px 12px; font-size: var(--fs-sm); }
 .profile-form { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
@@ -2182,6 +2194,9 @@ code.profile-row-path:not(.dim) { color: var(--text-dim); }
 .preset-summary { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .preset-count { flex: none; white-space: nowrap; }
 .preset-row .btn-link, .preset-new, .preset-unused { min-height: 26px; }
+.preset-custom-link { color: inherit; text-decoration: none; }
+.preset-custom-link:hover .preset-name, .preset-custom-link:focus-visible .preset-name { color: var(--glow); }
+.preset-custom-chev { flex: none; color: var(--muted); }
 .preset-new { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; }
 .preset-unused { margin-top: 10px; }
 .preset-editor { display: flex; flex-direction: column; gap: 12px; padding: 8px 0 12px; }
@@ -2495,7 +2510,7 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
 .creator-card { padding: 0; gap: 0; }
 .creator-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; padding: 11px 10px 11px 14px; }
 /* An account's or a person's buttons, on the card's one row: Sync when it
-   has a source, then its ⋯ menu (Review, Options, Make creator, Mark seen,
+   has a source, then its ⋯ menu (Review, Options, Make a person, Mark seen,
    Mute, Don't sync), so the name keeps its room. */
 .card-actions { display: flex; align-items: center; gap: 4px; margin-right: 10px; flex-shrink: 0; }
 
@@ -2986,6 +3001,7 @@ a.big-file-author:hover { color: var(--accent-hover); text-decoration: underline
 
 /* ── Duplicates page ────────────────────────────────────── */
 .dup-kinds { align-items: center; }
+.dup-kinds > .links-tabs { margin-bottom: 0; }
 .dup-status { font-family: var(--body); font-variant-numeric: tabular-nums; font-size: var(--fs-sm); color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
 .dup-status.is-running { color: #ffd59a; }
 .dup-summary { margin: 0 0 12px; font-size: var(--fs-md); color: var(--text-dim); }
@@ -3051,7 +3067,6 @@ a.big-file-author:hover { color: var(--accent-hover); text-decoration: underline
 .lede-help { display: inline-flex; color: var(--muted); cursor: help; border-radius: 50%; }
 .lede-help:hover { color: var(--text); }
 .lede-help:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
-.dup-kept { color: var(--glow); }
 .dup-member { cursor: pointer; }
 /* Marked for the trash: red, a whole post more so than a lone picture. */
 .dup-member.is-picture { border-color: rgba(229, 72, 77, 0.6); }
@@ -3207,6 +3222,12 @@ a.btn-primary { color: var(--on-accent); }
   background: transparent; background-clip: content-box; color: var(--muted); cursor: pointer;
 }
 .tag-chip-x:hover:not(:disabled) { color: var(--text); background: rgba(255, 255, 255, 0.08); }
+/* Creators → Sources, opened from Settings → Presets on one platform's Custom accounts (#268). */
+.source-filter-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0;
+  padding: 3px 4px 3px 10px; border: 1px solid var(--border); border-radius: 999px;
+  font-size: var(--fs-sm); white-space: nowrap;
+}
 .tag-chip-toggle { background: transparent; border: 0; font: inherit; cursor: pointer; }
 .tag-chip.is-more { color: var(--muted); background: transparent; border-color: var(--border); padding: 4px 7px; }
 .tag-chip.is-add { color: var(--blue); background: rgba(91, 157, 255, 0.1); border-color: rgba(91, 157, 255, 0.3); }
@@ -4099,7 +4120,21 @@ button.side-add:hover, a.side-unsorted:hover { background: rgba(var(--accent-rgb
 }
 .link-assign .icon { color: var(--accent-hover); flex-shrink: 0; }
 .link-assign-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.link-assign.is-suggested { border-color: rgba(var(--glow-rgb), 0.4); }
+/* A suggested person (#295): only a guess, so not an assigned person's
+   look: dashed and ghostly, "Name?", with a ▾ beside it for someone else. */
+.link-assign.is-suggested {
+  display: inline-flex; align-items: stretch; padding: 0; gap: 0;
+  border: 1px dashed rgba(var(--glow-rgb), 0.45); border-radius: 7px; background: transparent; color: var(--text-dim);
+}
+.link-assign.is-suggested button {
+  display: inline-flex; align-items: center; gap: 5px; min-width: 0; height: 100%; padding: 0 8px;
+  border: none; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 6px;
+}
+.link-assign.is-suggested .link-suggest-take { flex: 0 1 auto; font-style: italic; }
+.link-suggest-q { margin-left: -4px; flex: none; }
+.link-assign.is-suggested .link-suggest-more { flex: none; padding: 0 6px; border-left: 1px dashed rgba(var(--glow-rgb), 0.35); border-radius: 0 6px 6px 0; }
+.link-assign.is-suggested button:hover:not(:disabled) { color: var(--text); background: rgba(var(--accent-rgb), 0.1); }
+.link-assign.is-suggested button:disabled { cursor: default; opacity: 0.6; }
 .link-unsorted { flex-shrink: 0; color: var(--text-dim); border-style: dashed; }
 /* The card's picker: a popover over the page, under the button (placed by
    AssignPopover); the grid under it never moves. */
@@ -4124,7 +4159,7 @@ button.side-add:hover, a.side-unsorted:hover { background: rgba(var(--accent-rgb
 .assign-modal .modal-title .icon { color: var(--accent-hover); }
 .assign-modal .link-assign-pick { padding: 0; }
 .assign-modal .person-pick-input, .assign-modal .person-pick-list, .assign-modal .link-assign-foot { max-width: none; }
-/* A source's "Link to creator…": or a new person, by name, under the list. */
+/* A source's "Link to person…": or a new person, by name, under the list. */
 .source-person-new { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .source-person-new label { flex: none; }
 .source-person-new input[type="text"] { flex: 1 1 auto; min-width: 0; padding: 7px 11px; height: 34px; font-family: var(--body); }
@@ -4133,11 +4168,11 @@ button.side-add:hover, a.side-unsorted:hover { background: rgba(var(--accent-rgb
    2 at 1280, 4 at 1920, 1 on a phone. auto-fill keeps the columns a short
    list leaves empty, so one or two links stay a card wide. Every card is
    the same size: three lines (title, address, foot), each kept when it
-   has nothing to say. Only an open picker makes its card taller; its
-   line's others keep their height. */
+   has nothing to say, and a fourth for notes (#295): a card with notes
+   stretches its line's others to its height, their feet at the bottom. */
 .link-list {
   list-style: none; margin: 0; padding: 0;
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); align-items: start; gap: 8px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); align-items: stretch; gap: 8px;
 }
 /* What takes a whole line of the grid: a windowed list's spacer, a site's
    heading, the form of a link being edited. */
@@ -4146,7 +4181,7 @@ button.side-add:hover, a.side-unsorted:hover { background: rgba(var(--accent-rgb
    notes and the foot under the title, each only when there. */
 .link-row {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1px 10px;
-  grid-template-rows: 28px minmax(20px, auto) minmax(28px, auto);
+  grid-template-rows: 28px minmax(20px, auto) auto minmax(28px, auto);
   padding: 7px 8px 8px 12px; min-width: 0;
   background: var(--bg-soft); border: 1px solid var(--border-soft); border-radius: 10px;
   transition: border-color 0.18s, box-shadow 0.3s;
@@ -4158,21 +4193,23 @@ button.side-add:hover, a.side-unsorted:hover { background: rgba(var(--accent-rgb
 /* As wide as its text, not its cell: a click beside it is not a click on the link. */
 .link-row-title { display: block; justify-self: start; max-width: 100%; line-height: 28px; min-width: 0; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline; }
-.link-row > :is(.link-url, .link-row-foot) { grid-column: 2 / -1; margin-right: 4px; }
+.link-row > :is(.link-url, .link-notes, .link-row-foot) { grid-column: 2 / -1; margin-right: 4px; }
 .link-row > .link-url { grid-row: 2; }
-.link-row > .link-row-foot { grid-row: 3; align-self: end; }
+/* Notes on a line of their own under the address (#295), cut at its end (whole in their title). */
+.link-row > .link-notes { grid-row: 3; }
+.link-row > .link-row-foot { grid-row: 4; align-self: end; }
 .link-kind { flex-shrink: 0; }
 .link-kind.is-social { color: var(--accent-text); border-color: rgba(var(--glow-rgb), 0.35); background: rgba(var(--accent-rgb), 0.12); }
 .link-url { min-width: 0; line-height: 1.5; }
 /* The foot, one line: its kind, its download mark, its people (#215: a
    band's account, the band's and each member's; two shown, the rest
-   counted), then its notes in the room left (whole in their title). */
+   counted), then Assign at its right. */
 .link-row-foot { display: flex; align-items: center; gap: 4px; min-width: 0; margin-top: 6px; min-height: 22px; }
 .link-people { display: contents; }
 .link-person { flex: 0 1 auto; min-width: 28px; max-width: 150px; gap: 4px; }
 .link-people-more { flex-shrink: 0; color: var(--text-dim); }
 .link-notes {
-  flex: 1 1 4em; min-width: 0; margin-left: 4px; font-size: var(--fs-sm); color: var(--text-dim);
+  min-width: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--text-dim);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .link-person svg { flex-shrink: 0; }
@@ -4326,7 +4363,7 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
 .source-message { color: #ffb3b5; }
 .source-setup { display: inline-flex; align-items: center; min-height: 24px; white-space: nowrap; }   /* a 24px target */
 .source-badge { flex-shrink: 0; }
-.source-sync { font-size: var(--fs-sm); padding: 6px 11px; flex-shrink: 0; }
+.source-sync { flex-shrink: 0; }
 /* On a card the sync and schedule lines wrap inside their column: never under
    the count and "N new" chip beside it, however narrow the card. */
 .creator-id .source-status { font-size: var(--fs-xs); flex-wrap: wrap; max-width: 100%; }
@@ -4749,3 +4786,23 @@ body:has(.modal-overlay, .review-help) .toasts { z-index: 90; }
 .search-hits-label:not(:first-child) { margin-left: 8px; }
 .search-hit { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-size: var(--fs-sm); text-decoration: none; cursor: pointer; }
 .search-hit:hover { border-color: var(--accent); }
+/* A page's or card's "?" (HelpTip, #258): beside its title, the long text on hover. */
+.page-head-text > .help-tip { align-self: center; margin-left: -6px; }
+.card-title-row { display: flex; align-items: center; gap: 6px; margin-bottom: 14px; }
+.card-title-row > .card-title { margin-bottom: 0; }
+/* Breadcrumb title (Collections / name): the parent a quiet link. */
+.page-crumb { color: var(--muted); text-decoration: none; }
+.page-crumb:hover { color: var(--text); text-decoration: underline; }
+.page-crumb-sep { color: var(--muted); margin: 0 8px; font-weight: 400; }
+
+/* One creator's duplicates (#287): the creator picker in the head, the
+   line saying what the scope and Keep one do, a group's "In Keep one" box. */
+.dup-creator .picker-input { width: 220px; }
+.dup-scope { margin: 0 0 12px; font-size: var(--fs-md); color: var(--text-dim); max-width: 80ch; }
+.dup-scope strong { color: var(--text); }
+.dup-bulk-pick {
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; white-space: nowrap;
+  font-size: var(--fs-sm); color: var(--muted); cursor: pointer;
+}
+.dup-bulk-pick.is-on { color: var(--text-dim); }
+.dup-bulk-pick input { width: 16px; height: 16px; margin: 0; accent-color: var(--danger-fill); cursor: pointer; }

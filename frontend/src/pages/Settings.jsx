@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { getConfig, saveConfig, browse, getTrash, startJob, saveToolPaths, saveInstaloaderSettings, saveSettings, cleanInfoJsonCookies, getDownloaders, checkDownloaders, saveSourceDefaults, createPreset, updatePreset, deletePreset, saveProfileOnlyPlatforms } from "../lib/api";
+import { getConfig, saveConfig, browse, startJob, saveToolPaths, saveInstaloaderSettings, saveSettings, cleanInfoJsonCookies, getDownloaders, checkDownloaders, saveSourceDefaults, createPreset, updatePreset, deletePreset, saveProfileOnlyPlatforms } from "../lib/api";
 import { useApi } from "../lib/useApi";
 import { useScan } from "../lib/scan";
 import { useJobs, ENDED, SLIM_KIND, slimJobs } from "../lib/jobs";
@@ -11,7 +11,9 @@ import { PRESETS_MAX, PRESET_NAME_MAX, formError, formOf, optionsOf, optionsSumm
 import { MAX_LINK_LABEL, MAX_LINK_LABELS, linkSite } from "../lib/links";
 import { NoFfmpeg, SourceOptions, ToolBadge } from "../components/Sources";
 import PlatformIcon from "../components/PlatformIcon";
+import HelpTip from "../components/HelpTip";
 import Icon from "../components/Icon";
+import PathText from "../components/PathText";
 import ConfirmDialog from "../components/ConfirmDialog";
 import DiscardDialog from "../components/DiscardDialog";
 import { useOneEdit, useUnsaved } from "../lib/unsaved";
@@ -87,19 +89,18 @@ function RootsEditor({ saved, onSaved, msg, setMsg, onDirty }) {
 
   return (
     <div className="card">
-      <div className="card-title">Media roots</div>
-      <p className="page-lede">
-        Folders FeedVault reads. Point it at wherever instaloader (or gallery-dl, yt-dlp) writes;
-        subfolders are scanned too. Scanning never modifies them; only deleting from FeedVault moves files, into the trash below.
-      </p>
+      <div className="card-title-row">
+        <div className="card-title">Media roots</div>
+        <HelpTip text="Point FeedVault at wherever your download tool writes; subfolders are scanned too. Scanning never modifies them; only deleting from FeedVault moves files, into the trash." />
+      </div>
       {roots.length === 0 ? (
-        <div className="roots-empty">No media roots yet. Add one below.</div>
+        <div className="roots-empty">No media roots yet. Add the folders your download tool writes to below: FeedVault reads them, subfolders too, and never changes them.</div>
       ) : (
         <ul className="roots-list">
           {roots.map(r => (
             <li key={r} className="root-row">
               <Icon name="folder" size={15} className="root-icon" />
-              <code className="root-path" title={r}>{r}</code>
+              <PathText path={r} what="Media root" className="root-path" />
               {!saved.includes(r) && <span className="chip chip-new">unsaved</span>}
               <button
                 type="button"
@@ -192,51 +193,6 @@ function LastScan() {
           )}
         </>
       )}
-    </div>
-  );
-}
-
-/* Deleted files wait in <root>/.feedvault-trash/ until this card empties them.
-   Refetched on every mount, so it is current after deleting elsewhere. */
-function TrashCard() {
-  const { refreshKey } = useScan();
-  const { data: trash, error } = useApi(getTrash, refreshKey);
-  const files = trash?.files ?? 0;
-  return (
-    <div className="card">
-      <div className="card-title">Trash</div>
-      <p className="page-lede">
-        Deleted files wait in a <code>.feedvault-trash</code> folder inside the media root they came from.
-      </p>
-      {!trash ? (
-        <div className="dim">{error ? `Could not read the trash: ${error.message}` : "Loading…"}</div>
-      ) : (
-        <>
-          <p className="trash-sum">
-            {files ? <><strong>{plural(files, "file")}</strong> · {fmtBytes(trash.bytes ?? 0)} in the trash</> : "The trash is empty."}
-          </p>
-          {/* Where, only once there is more than one place. */}
-          {trash.roots?.length > 1 && (
-            <ul className="roots-list">
-              {trash.roots.map(r => (
-                <li key={r.path} className="root-row trash-row">
-                  <Icon name="trash" size={15} className="root-icon" />
-                  <span className="trash-root">
-                    <code className="root-path" title={r.path}>{r.path}</code>
-                  </span>
-                  <span className="trash-row-count">{(r.files ?? 0).toLocaleString()} · {fmtBytes(r.bytes ?? 0)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
-      )}
-      {/* Restoring, deleting for good and emptying it are on the Trash page. */}
-      <div className="settings-actions trash-card-actions">
-        <Link to="/trash" className="btn-secondary" title="Restore or delete single posts, empty the trash, see the history">
-          <Icon name="trash" size={14} />Open Trash
-        </Link>
-      </div>
     </div>
   );
 }
@@ -1194,7 +1150,7 @@ function PresetGroup({ block, config, edit, onSaved, onDirty }) {
         <b>{platformLabel(platform)}</b>
         <ToolBadge tool={tool} />
         <span className="dim preset-group-count">
-          {plural(block.sources, "profile")}{block.custom > 0 && ` · ${block.custom} custom`}
+          {plural(block.sources, "account")}{block.custom > 0 && ` · ${block.custom} custom`}
         </span>
       </div>
       <ul className="preset-list">
@@ -1206,7 +1162,7 @@ function PresetGroup({ block, config, edit, onSaved, onDirty }) {
               <span className="preset-row-head">
                 <b className="preset-name" title={r.name}>{r.name}</b>
                 <span className="dim preset-summary" title={line}>{line}</span>
-                <span className="dim preset-count">{plural(r.sources, "profile")}</span>
+                <span className="dim preset-count">{plural(r.sources, "account")}</span>
                 <button type="button" className="btn-link" aria-expanded={open} aria-label={`Edit ${r.name}, ${where}`}
                         onClick={() => edit.open(open ? null : `${key}:${r.id}`)}>Edit</button>
               </span>
@@ -1214,6 +1170,19 @@ function PresetGroup({ block, config, edit, onSaved, onDirty }) {
             </li>
           );
         })}
+        {/* The accounts with settings of their own follow no preset: the
+            count adds up, and the row opens them in Creators → Sources (#268). */}
+        {block.custom > 0 && (
+          <li className="preset-row" data-preset="custom">
+            <Link to={`/creators?${new URLSearchParams({ sources: "custom", platform, tool })}`} className="preset-row-head preset-custom-link"
+                  title={`The ${platformLabel(platform)} accounts with settings of their own, in Creators → Sources`}>
+              <b className="preset-name">Custom</b>
+              <span className="dim preset-summary">their own settings</span>
+              <span className="dim preset-count">{plural(block.custom, "account")}</span>
+              <Icon name="chevRight" size={14} className="preset-custom-chev" />
+            </Link>
+          </li>
+        )}
       </ul>
       {edit.editing === `${key}:new` ? editor(null) : (
         <button type="button" className="btn-link preset-new" disabled={full} aria-label={`New preset, ${where}`}
@@ -1767,7 +1736,7 @@ function RatingColorsCard({ saved, onSaved, msg, setMsg, onDirty }) {
 
 const TABS = [
   { id: "library",    label: "Library",    icon: "folder" },
-  { id: "profiles",   label: "Profiles",   icon: "vault" },
+  { id: "profiles",   label: "Libraries",  icon: "vault" },
   { id: "sync",       label: "Sync",       icon: "refresh" },
   { id: "tools",      label: "Tools",      icon: "download" },
   { id: "appearance", label: "Appearance", icon: "palette" },
@@ -1863,7 +1832,6 @@ export default function Settings() {
                   setMsg={setMsg}
                   onDirty={onDirty}
                 />
-                <TrashCard />
                 <SettingsMore title="Last scan" sum="counts and errors of the latest scan"><LastScan /></SettingsMore>
               </div>
               <div className="settings-group" hidden={tab !== "profiles"}>

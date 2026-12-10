@@ -51,8 +51,8 @@ import { Gap } from "../components/WinGap";
      do): the links to download with another app, whoever's. FeedVault
      never downloads from Links: "to download" and "downloaded" are the
      user's notes. Filters holds two more selects there: Status (To
-     download, the default | Downloaded | All) and Creator (Anyone | With
-     a creator | No creator: ?person=any or none). Each row's check marks
+     download, the default | Downloaded | All) and Has a person (Anyone | With
+     a person | No person: ?person=any or none). Each row's check marks
      it downloaded: in To download it leaves the list, with an Undo.
 
    The list is a grid of cards, several to a line. A card is its title,
@@ -160,7 +160,7 @@ export default function Links() {
       .then(r => ({ ...r, sorted: sort })),
     [kind, site, person, q, view.download, sort]);
   const { data, error, loading, reload } = useApi(load, refreshKey);
-  const { data: people } = useApi(getPeople, refreshKey);
+  const { data: people, reload: reloadPeople } = useApi(getPeople, refreshKey);
 
   // Links a change just took out of the list shown leave it at once, before
   // the list is read again (adjusting state during render, not in an effect).
@@ -316,7 +316,7 @@ export default function Links() {
       const r = await updateLink(l.id, { person: p.id });
       if (!r?.ok) { toast(r?.error || "Could not assign the link.", "err"); return; }
       setAssigning(null);
-      if (!inLinksView(r.link, view)) leave(l, ".link-assign");
+      if (!inLinksView(r.link, view)) leave(l, ASSIGN_BUTTON);
       else refocus.current = { id: l.id, button: ".link-row-title", ready: x => !!x?.people?.length };
       toast(`${linkLabel(l)}: assigned to ${p.name}`, "ok", { label: "Undo", onClick: () => undoAssign([[l.id, []]], p.id) });
       changed();
@@ -573,12 +573,12 @@ export default function Links() {
                   </select>
                 </label>
                 <label className="filter">
-                  <span>Creator</span>
+                  <span>Has a person</span>
                   <select className="sort-select" value={person === "any" || person === "none" ? person : ""}
                           onChange={e => setFilters({ person: e.target.value || null })}>
                     <option value="">Anyone</option>
-                    <option value="any">With a creator</option>
-                    <option value="none">No creator</option>
+                    <option value="any">With person</option>
+                    <option value="none">No person</option>
                   </select>
                 </label>
               </>
@@ -609,7 +609,7 @@ export default function Links() {
                 value={typeof person === "number" ? { person } : null}
                 label="Person"
                 allLabel={person === "none" ? "No person" : person === "any" ? "Anyone's" : "Anyone"}
-                placeholder="Search people…"
+                placeholder="Search people and accounts…"
                 onChange={v => setFilters({ person: v?.person ? v.person.id : null })}
               />
             </div>
@@ -676,12 +676,12 @@ export default function Links() {
                   {assigning === l.id && (
                     <AssignPopover anchor={() => rowEl(l.id)?.querySelector(".link-assign") || rowEl(l.id)}
                                    onAway={() => setAssigning(null)}>
-                      <AssignPicker people={people} label={`Assign ${linkName(l)} to`} busy={busy} suggested={l.suggested}
-                                    onPick={p => assignOne(l, p)}
+                      <AssignPicker people={people} label={`Assign ${linkName(l)} to`} busy={busy} suggested={l.suggested} create
+                                    onPick={(p, made) => { if (made) reloadPeople(); assignOne(l, p); }}
                                     onCancel={() => {
                                       setAssigning(null);
                                       const row = rowEl(l.id);
-                                      restoreFocus(row?.querySelector(".link-assign") || row?.querySelector(MENU_BUTTON));
+                                      restoreFocus(row?.querySelector(PICK_BUTTON) || row?.querySelector(MENU_BUTTON));
                                     }} />
                     </AssignPopover>
                   )}
@@ -720,8 +720,11 @@ export default function Links() {
         )}
 
         {(bulk === "assign" || bulk === "also" || alsoFor) && (
-          <AssignDialog count={alsoFor ? 1 : count} people={people} busy={busy} error={dlgError} also={!!alsoFor || bulk === "also"}
-                        onPick={p => (alsoFor ? alsoLink([alsoFor], p) : bulk === "also" ? alsoLink(sel.selectedItems, p) : assignSelected(p))}
+          <AssignDialog count={alsoFor ? 1 : count} people={people} busy={busy} error={dlgError} also={!!alsoFor || bulk === "also"} create
+                        onPick={(p, made) => {
+                          if (made) reloadPeople();
+                          return alsoFor ? alsoLink([alsoFor], p) : bulk === "also" ? alsoLink(sel.selectedItems, p) : assignSelected(p);
+                        }}
                         onClose={() => { if (!busy) { setBulk(null); setAlsoFor(null); } }} />
         )}
         {importing && <LinkImport download={downloadsView} onClose={() => setImporting(false)} onImported={changed} />}
@@ -761,6 +764,10 @@ export default function Links() {
 
 // A row's ⋯ button: where focus goes when the button pressed is not in the next row.
 const MENU_BUTTON = ".link-menu .action-menu-btn";
+// A card's Assign…, or its suggested person's button.
+const ASSIGN_BUTTON = "button.link-assign, .link-suggest-take";
+// Where focus goes back when its picker closes: Assign…, or the suggestion's ▾ that opened it.
+const PICK_BUTTON = "button.link-assign, .link-suggest-more";
 
 // The row button a change was asked from (focus is on it, or back on the menu's): its selector.
 function pressedButton() {

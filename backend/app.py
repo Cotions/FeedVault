@@ -687,9 +687,20 @@ def list_duplicates():
     threshold = _threshold(request.args.get("threshold"))
     if threshold is None:
         return jsonify({"ok": False, "error": THRESHOLD_ERROR}), 400
-    return jsonify(duplicates.listing(db.connect(), kind,
+    conn = db.connect()
+    # One creator's duplicates: a person's, or one account's (as the Feed filters them).
+    person, author = _person_arg(), request.args.get("author") or None
+    if person is not None and author:
+        return jsonify({"ok": False, "error": "send person or platform and author, not both"}), 400
+    if author and not request.args.get("platform"):
+        return jsonify({"ok": False, "error": "author needs its platform"}), 400
+    posts = None
+    if person is not None or author:
+        posts = duplicates.creator_posts(conn, person=person, author=author,
+                                         platform=request.args.get("platform") if author else None)
+    return jsonify(duplicates.listing(conn, kind,
                                       offset=_int_arg("offset", 0, 0, 10**9),
-                                      limit=_int_arg("limit", 50, 1, 500), threshold=threshold))
+                                      limit=_int_arg("limit", 50, 1, 500), threshold=threshold, posts=posts))
 
 
 @app.get("/api/duplicates/status")
@@ -735,7 +746,9 @@ def duplicates_resolve():
     if threshold is None:
         return jsonify({"ok": False, "error": THRESHOLD_ERROR}), 400
     cfg = config.load()
-    report = duplicates.resolve(choices, cfg["media_roots"], cfg["data_directory"], threshold=threshold)
+    # Similar groups go together only when the call names the threshold they were listed at.
+    report = duplicates.resolve(choices, cfg["media_roots"], cfg["data_directory"], threshold=threshold,
+                                similar_bulk=body.get("threshold") is not None)
     if report.get("posts"):
         userdata.changed("decisions")          # a trashed post takes its decision along, or hands it on
     for name in report.pop("carried", []):
@@ -1036,7 +1049,13 @@ def _untie_own_links(conn, pid, cfg=None):
 
 @app.get("/api/people")
 def list_people():
-    return jsonify(people.people(db.connect()))
+    # q: only the people whose name, aliases, accounts (handles old and new,
+    # names), gender, country or labels hold every word of it, any case.
+    q = (request.args.get("q") or "").strip()
+    if len(q) > people.MAX_QUERY:
+        return jsonify({"ok": False, "error": f"q must be at most {people.MAX_QUERY} characters"}), 400
+    found = people.people(db.connect())
+    return jsonify(people.search(found, q) if q else found)
 
 
 @app.get("/api/people/attributes")
@@ -1676,12 +1695,27 @@ def list_links():
                         "downloaded ones), all (both) or none (the links that are not downloads)"}), 400
     if sort not in links.SORTS:
         return jsonify({"ok": False, "error": f"sort must be one of {', '.join(links.SORTS)}"}), 400
+    # A page of them: offset (default 0) and limit (1 to links.MAX_LIMIT; none: every link from offset).
+    page = {}
+    for name, lo, hi in (("offset", 0, 2**53 - 1), ("limit", 1, links.MAX_LIMIT)):
+        raw = request.args.get(name)
+        if raw is None or raw == "":
+            continue
+        if not (raw.isascii() and raw.isdigit() and lo <= int(raw) <= hi):
+            most = "" if name == "offset" else f" and at most {hi}"
+            return jsonify({"ok": False, "error": f"{name} must be a whole number of at least {lo}{most}"}), 400
+        page[name] = int(raw)
     cfg = config.load()
     # person: an id, "none" (the links of no one) or "any" (those of someone, whoever).
     conn = db.connect()
     out = links.listing(conn, person=None if v in ("none", "any") else _person_arg(), no_person=v == "none",
                         any_person=v == "any", kind_=kind, site_=request.args.get("site") or None, q=q or None,
                         q_sites=linklabels.matching(cfg, q) if q else (), download=download, sort=sort)
+    # matched: how many links the filters found, before offset and limit cut a page from them.
+    out["matched"] = len(out["links"])
+    if page:
+        start = page.get("offset", 0)
+        out["links"] = out["links"][start:start + page["limit"] if "limit" in page else None]
     _labelled(out["links"], cfg)
     # A link of no one: the person its address names, if one does (the page's one-click Assign).
     links.suggest(out["links"], people.people(conn))

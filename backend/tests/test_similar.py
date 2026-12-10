@@ -470,8 +470,9 @@ def test_resolve_similar_one_at_a_time_and_restore(env, client):
     a, b = repost(env)
     g = similar(client, threshold=8)["groups"][0]
     other = {"group": "0" * 20, "keep": "x"}
-    r = client.post("/api/duplicates/resolve", json={"groups": [{"group": g["id"], "keep": g["suggested"]}, other],
-                                                     "threshold": 8}, headers=H).get_json()
+    # Without the threshold it was listed at, a similar group goes alone (#287).
+    r = client.post("/api/duplicates/resolve", json={"groups": [{"group": g["id"], "keep": g["suggested"]}, other]},
+                    headers=H).get_json()
     assert r["ok"] is False and "one at a time" in r["skipped"][0]["error"] and os.path.exists(b + ".jpg")
     r = client.post("/api/duplicates/resolve", json={"group": g["id"], "keep": g["suggested"], "threshold": 0},
                     headers=H).get_json()

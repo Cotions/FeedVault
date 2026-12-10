@@ -195,12 +195,12 @@ export default function BioImport({ person, enabled, onAdded, onImported }) {
                     )}
                     {(a.status === "indexed" || a.status === "new") && (
                       <button type="button" className="btn-primary" disabled={!!busy || done}
-                              aria-label={`${profileOnly ? "Add profile" : "Add"} @${a.handle} on ${platformLabel(a.platform)}`}
+                              aria-label={`${profileOnly ? "Add account" : "Add"} @${a.handle} on ${platformLabel(a.platform)}`}
                               title={a.status === "indexed" ? "Link this account to them"
                                 : profileOnly ? "Add it as a profile of theirs: shown with their accounts, never downloaded"
                                   : "Add it as a source of theirs (nothing is downloaded until you sync)"}
                               onClick={() => add(a, key)}>
-                        {done ? <><Icon name="check" size={14} /> Added</> : busy === key ? "Adding…" : profileOnly ? "Add profile" : "Add"}
+                        {done ? <><Icon name="check" size={14} /> Added</> : busy === key ? "Adding…" : profileOnly ? "Add account" : "Add"}
                       </button>
                     )}
                   </li>

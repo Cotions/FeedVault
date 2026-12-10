@@ -180,7 +180,7 @@ built.
 A profile is a library of its own: its media roots, and a data directory
 with its database, thumbnails, tags, people, collections, links, sources and
 job history. Use them to keep, say, a work archive and a personal one apart.
-**Settings → Profiles** creates one (a name, a data directory, its media
+**Settings → Libraries** creates one (a name, a data directory, its media
 roots), renames and removes them. With two or more, a menu in the header
 shows the active one and switches; with one, nothing changes from before.
 
@@ -509,16 +509,16 @@ What was already in the archive is never new, whenever it was posted.
 **Mark seen** on a Creators card or a person's page does the same for that
 person (or that account, when it is linked to nobody) only.
 
-A person's page lists their **Profiles** in one list: an account and the
+A person's page lists their **Accounts** in one list: an account and the
 source that syncs it are one row, with the preset it follows, where its sync
 stands (a failure in a few words: hover it, or open the row's details, for
 the whole message), **Copy** for the profile's address, **Sync** and a ⋯
 menu (the profile on its site, its feed, **Details**, its options, **Sync
-full history…**, **Don't sync**, **Move to creator…**, **Unlink**, **Remove
+full history…**, **Don't sync**, **Move to person…**, **Unlink**, **Remove
 source**). An account with several sources shows each on a line of its own
 under it; **Details** unfolds the account's id, its other names and former
-handles, and each source's tool, folder and last output. **Add profile**,
-under the list, takes a profile link or an Instagram name; **More ways to
+handles, and each source's tool, folder and last output. **Add account**,
+under the list, takes an account link or an Instagram name; **More ways to
 add** holds the rest: an account FeedVault has already indexed, the "Also
 them?" suggestions and the link-in-bio import. **Feed** is the page's one
 button: Review, Re-review, Overview and Trash for that person are in
@@ -632,8 +632,8 @@ Tick **Download later** when you add a link (it is ticked already in the
 Downloads tab, and Import many… has the same box), or choose **Move to
 Downloads** in a link's ⋯ menu. The Downloads tab lists them all, whoever's
 they are, **To download** by default (its count is on the tab); Filters
-holds **Status** (To download, Downloaded or All) and **Creator** (Anyone,
-With a creator or No creator). The check on a row marks it downloaded: it leaves To download,
+holds **Status** (To download, Downloaded or All) and **Has a person** (Anyone,
+With person or No person). The check on a row marks it downloaded: it leaves To download,
 with an Undo, and shows dimmed under Downloaded, where the same check takes
 it back. A download of no one still shows in Unsorted until you assign it,
 which keeps it a download; All links never lists one. On a creator's page
