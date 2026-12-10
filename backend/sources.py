@@ -1372,12 +1372,14 @@ def _folder_counts(conn, rows, roots, accounts):
             f = table.setdefault(folder, {})
             f[key] = f.get(key, 0) + n
 
+    alias = db.aliases(conn)                   # people.canonical, without a _memo call per row
     for platform, aid, folder, n, ni in rows:
         folder = folder.rstrip(os.sep)
         root = _under_root(folder, roots)
         if root is None:
             continue
-        key = people.canonical(conn, platform, aid)
+        target = alias.get((platform, aid))
+        key = (platform, target) if target is not None else (platform, aid)
         if key not in accounts:
             continue
         add(direct, folder, key, n)
@@ -1428,9 +1430,10 @@ def _own_folders(direct, under):
 
 
 # Posts by account and folder (meta_path up to its last "/"), and how many
-# of them instaloader's.
-_BY_FOLDER = ("SELECT platform, author_id, rtrim(meta_path, replace(meta_path, '/', '')), COUNT(*), "
-              "SUM(tool LIKE 'instaloader%') FROM posts WHERE author_id IS NOT NULL")
+# of them instaloader's: account_folders, kept by triggers on posts
+# (db._migrate_39). A folder ends with "/", so a prefix ending with "/" is
+# the folder's exactly when it is its posts' meta_path's.
+_BY_FOLDER = "SELECT platform, author_id, folder, n, ni FROM account_folders WHERE 1"
 
 
 def _as_indexed(folder, roots):
@@ -1448,8 +1451,7 @@ def folder_owners(conn, folder, roots):
     """The accounts (canonical keys) with their own folder (_own_folders) at
     ``folder`` or under it, symlinks followed."""
     prefix = _as_indexed(folder, roots).rstrip(os.sep) + os.sep
-    rows = conn.execute(_BY_FOLDER + " AND substr(meta_path, 1, ?) = ? GROUP BY 1, 2, 3",
-                        (len(prefix), prefix)).fetchall()
+    rows = conn.execute(_BY_FOLDER + " AND substr(folder, 1, ?) = ?", (len(prefix), prefix)).fetchall()
     direct, under, _ = _folder_counts(conn, rows, roots, db.accounts(conn))
     return set(_own_folders(direct, under).values())
 
@@ -1482,7 +1484,7 @@ def suggestions(conn, roots):
         # Posts in _saved left out, or they could stand for an account's folder.
         saved = [os.path.join(r.rstrip(os.sep), SAVED) + os.sep for r in roots]
         rows = conn.execute(
-            _BY_FOLDER + "".join(" AND substr(meta_path, 1, ?) != ?" for _ in saved) + " GROUP BY 1, 2, 3",
+            _BY_FOLDER + "".join(" AND substr(folder, 1, ?) != ?" for _ in saved),
             [x for d in saved for x in (len(d), d)]).fetchall()
         direct, under, insta = _folder_counts(conn, rows, roots, accounts)
         best = {}                              # account -> (its instaloader posts there, folder)
