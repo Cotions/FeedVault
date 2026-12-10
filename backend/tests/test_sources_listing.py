@@ -29,12 +29,24 @@ def test_taken_matches_the_prefix_test():
 
 
 def _handle_reference(platform, handle, accounts):
+    # A pass over every account: one using the handle now, else one that
+    # used it before (its spans, as db.accounts has them), when exactly one.
     if not handle:
         return None
     handle = handle.lower()
-    found = [key for key, a in accounts.items() if key[0] == platform and handle in
-             {h.lower() for h in [a["handle"], *a["handles"]] if isinstance(h, str)}]
-    return found[0] if len(found) == 1 else None
+
+    def now(a):
+        return isinstance(a["handle"], str) and a["handle"].lower() == handle
+
+    def before(a):
+        return any(isinstance(s, dict) and isinstance(s.get("handle"), str) and s["handle"].lower() == handle
+                   for s in a["handles"])
+
+    for test in (now, before):
+        found = [key for key, a in accounts.items() if key[0] == platform and test(a)]
+        if found:
+            return found[0] if len(found) == 1 else None
+    return None
 
 
 def _accounts(rng, n):
@@ -42,11 +54,9 @@ def _accounts(rng, n):
     pool = ["Alice", "alice", "bob", "Bob.B", "carol", "dave", "eve", None]
     for i in range(n):
         key = (rng.choice(["instagram", "twitter"]), str(rng.randint(1, n * 2)))
-        # As db.accounts has them: dicts in "handles"; strings too, in case.
         handles = [rng.choice(pool) for _ in range(rng.randint(0, 3))]
         out[key] = {"handle": rng.choice(pool),
-                    "handles": [{"handle": h, "first": None, "last": None} if rng.random() < 0.5 else h
-                                for h in handles if h]}
+                    "handles": [{"handle": h, "first": None, "last": None} for h in handles if h]}
     return out
 
 
@@ -59,6 +69,21 @@ def test_handle_account_matches_the_scan_over_every_account(env):
             for handle in ["alice", "ALICE", "bob", "bob.b", "carol", "dave", "eve", "zed", "", None]:
                 assert sources._handle_account(conn, platform, handle, accounts) == \
                     _handle_reference(platform, handle, accounts), (platform, handle)
+
+
+def test_an_old_handle_finds_its_account_unless_another_has_it_now(env):
+    conn = db.connect()
+    renamed = {("instagram", "1"): {"handle": "newname", "handles": [
+        {"handle": "newname", "first": 5, "last": 9}, {"handle": "OldName", "first": 1, "last": 4}]}}
+    assert sources._handle_account(conn, "instagram", "oldname", renamed) == ("instagram", "1")
+    assert sources._handle_account(conn, "instagram", "newname", renamed) == ("instagram", "1")
+    assert sources._handle_account(conn, "twitter", "oldname", renamed) is None
+    took_it = {**renamed, ("instagram", "2"): {"handle": "oldname", "handles": [
+        {"handle": "oldname", "first": 6, "last": 8}]}}
+    assert sources._handle_account(conn, "instagram", "oldname", took_it) == ("instagram", "2")
+    two_had_it = {**renamed, ("instagram", "3"): {"handle": "other", "handles": [
+        {"handle": "other", "first": 6, "last": 8}, {"handle": "oldname", "first": 1, "last": 2}]}}
+    assert sources._handle_account(conn, "instagram", "oldname", two_had_it) is None
 
 
 def test_handle_index_follows_a_new_accounts_dict(env):
