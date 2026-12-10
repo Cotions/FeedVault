@@ -331,7 +331,7 @@ test("Links: the count is every link; the filters, which a reload and Back keep"
   try {
     await openPage(page, { name: "Links", path: "/links" });
     const count = page.locator(".page-head .page-count");
-    await expect(count).toHaveText(/^[\d,]+$/);
+    await expect(count).toHaveText(/^[\d,]+ links?$/);
     const total = await count.textContent();
     const filters = page.locator(".links-filters");
     const rows = page.locator(".link-list > li");

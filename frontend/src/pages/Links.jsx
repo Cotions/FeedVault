@@ -518,7 +518,7 @@ export default function Links() {
     <>
       <PageHeader
         title="Links"
-        sub={!data ? "…" : fmtInt(total)}
+        sub={!data ? "…" : total > 0 && plural(total, "link")}
         actions={<>
           <button type="button" className="btn-primary links-add-open" onClick={() => openQuickAdd("", { download: downloadsView })}
                   title={downloadsView ? "Save a web address as a download (Alt+L)" : "Save a web address (Alt+L)"}>

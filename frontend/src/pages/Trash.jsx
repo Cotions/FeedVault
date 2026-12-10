@@ -424,7 +424,7 @@ function TrashContents({ tabs }) {
     <PageHeader
       title="Trash"
       help={TRASH_HELP}
-      sub={trash && (
+      sub={trash?.entries > 0 && (
         <span className="page-count" title="Everything in the trash folders, whatever the filters">
           {plural(trash.entries, "entry", "entries")} · {plural(trash.files, "file")} · {fmtBytes(trash.bytes)}
         </span>
@@ -534,7 +534,7 @@ function TrashContents({ tabs }) {
             </label>
             {anyFilter && (
               <button type="button" className="btn-ghost filter-clear" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
-                <Icon name="close" size={12} /> clear filters
+                <Icon name="close" size={12} /> Clear filters
               </button>
             )}
             <div className="page-head-spacer" />
@@ -815,7 +815,7 @@ function TrashHistory({ tabs }) {
       <PageHeader
         title="Trash"
         help={TRASH_HELP}
-        sub={data && (
+        sub={data?.total > 0 && (
           <span className="page-count" title="Kept for 90 days, at most 10,000 events">
             {plural(data.total, "event")} · last 90 days
           </span>

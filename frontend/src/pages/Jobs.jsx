@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { cancelJob, getJobLog, getSources } from "../lib/api";
 import { useJobs, ENDED, SAVE_KINDS, SLIM_KIND, jobDuration, jobExitTitle, shownParams } from "../lib/jobs";
 import { SYNC_KINDS, sourceHandle } from "../lib/sources";
@@ -249,7 +250,12 @@ export default function Jobs() {
       <div className="card" ref={historyRef} tabIndex={-1} role="region" aria-label="Job history">
         <div className="card-title">History</div>
         {history.length === 0 ? (
-          <div className="empty">{list ? "No job has run yet." : "Loading…"}</div>
+          <div className="empty">
+            {!list ? "Loading…" : <>
+              No job has run yet. Jobs appear when you sync: <Link to="/creators" className="text-link">Creators → Sources</Link>,
+              or a person's ⋯ → Sync.
+            </>}
+          </div>
         ) : (
           <div className="table-wrap">
             <table className="data-table job-table card-table" role="table">

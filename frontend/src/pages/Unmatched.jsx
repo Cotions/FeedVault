@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { getConfig, getUnmatched } from "../lib/api";
 import { useApi } from "../lib/useApi";
 import { useScan } from "../lib/scan";
@@ -26,6 +27,23 @@ function shownPath(path, roots) {
 /* The scanner's "duplicate of <post id> (<the other file>)": the other
    file has the same name in the other folder, so it is not printed. */
 const isDuplicate = r => !!r.reason?.startsWith("duplicate of ");
+
+/* The post a duplicate copies: "<platform>:<post id>", the word after
+   "duplicate of ". */
+function duplicateOf(reason) {
+  const id = reason.slice("duplicate of ".length).split(" ")[0];
+  const at = id.indexOf(":");
+  return at > 0 ? `/p/${encodeURIComponent(id.slice(0, at))}/${encodeURIComponent(id.slice(at + 1))}` : null;
+}
+
+/* Reasons read in sentence case, like the rest of the page (#296). */
+const sentence = s => (s ? s[0].toUpperCase() + s.slice(1) : "—");
+
+function Reason({ r }) {
+  if (!isDuplicate(r)) return sentence(r.reason);
+  const to = duplicateOf(r.reason);
+  return <>Duplicate of {to ? <Link to={to}>a post</Link> : "a post"}{r.dismissed && " · marked not a duplicate"}</>;
+}
 
 export default function Unmatched() {
   const { refreshKey } = useScan();
@@ -58,7 +76,7 @@ export default function Unmatched() {
       <PageHeader
         title="Unmatched"
         help="Files inside your media roots that no parser could attach to a post. FeedVault never guesses where they belong, and never moves or deletes them: they are listed here so nothing goes missing silently."
-        sub={!data ? "…" : query.trim() ? `${fmtInt(rows.length)} of ${files(all.length)} · ${fmtBytes(bytes)}`
+        sub={!data ? "…" : all.length === 0 ? null : query.trim() ? `${fmtInt(rows.length)} of ${files(all.length)} · ${fmtBytes(bytes)}`
           : `${files(all.length)} · ${fmtBytes(bytes)}`}
         actions={all.length > 8 && (
           <input
@@ -102,9 +120,7 @@ export default function Unmatched() {
                     <tr key={r.path} role="row" data-index={i} style={settled ? undefined : { animationDelay: `${Math.min(i, 30) * 20}ms` }}>
                       <td role="cell" className="path cell-main" data-label="Path" title={r.path}>{shownPath(r.path, roots)}</td>
                       <td role="cell" className="reason" data-label="Reason" title={r.reason || undefined}>
-                        {!isDuplicate(r) ? (r.reason || "—")
-                          : r.dismissed ? "Duplicate of a post · marked not a duplicate"
-                          : "Duplicate of a post"}
+                        <Reason r={r} />
                       </td>
                       <td role="cell" className="num" data-label="Size">{fmtBytes(r.size)}</td>
                       <td role="cell" className="num" data-label="Modified" title={fmtFullDate(r.mtime)}>{fmtStamp(r.mtime)}</td>

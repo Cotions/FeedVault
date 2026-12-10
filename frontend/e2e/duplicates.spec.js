@@ -116,6 +116,8 @@ test("Unmatched: a dismissed copy links to the Dismissed list, not to compare", 
     await expect(row.locator("td.path")).not.toHaveText(g.copy);
     expect(g.copy.endsWith(await row.locator("td.path").innerText())).toBe(true);
     await expect(row.locator("td.reason")).toHaveText("Duplicate of a post");
+    // "a post" opens the post it copies (#296).
+    await expect(row.locator("td.reason a")).toHaveAttribute("href", /^\/p\/[^/]+\/[^/]+$/);
     let { menu, items } = await itemsOf(row);
     expect(items).toEqual(["Copy path", "Compare in Duplicates"]);
     await expect(menu.getByRole("menuitem", { name: "Compare in Duplicates" })).toHaveAttribute("href", "/duplicates");
@@ -232,7 +234,7 @@ test("Duplicates: trash just the matching pictures of a similar group, or a whol
   for (const n of [1, 2, 3]) await expect(cards.nth(n)).toHaveClass(/is-picture/);
   await expect(cards.nth(1).locator(".dup-badge-trash")).toHaveText("Trash picture");
   const plan = group.locator(".dup-plan");
-  await expect(plan).toHaveText("Trashes 3 pictures · 2.9 MB · loses nothing found nowhere else");
+  await expect(plan).toHaveText("Trashes 3 pictures · 2.9 MB · another copy stays");
   const button = group.getByRole("button", { name: /^Trash selected/ });
   await expect(button).toHaveText("Trash selected · 2.9 MB");
 
