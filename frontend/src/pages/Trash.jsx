@@ -85,14 +85,14 @@ const VIEWS = [
 function ViewTabs({ view }) {
   const [, setParams] = useSearchParams();
   return (
-    <div className="feed-filters trash-views" role="tablist" aria-label="Trash view">
+    <div className="links-tabs trash-views" role="tablist" aria-label="Trash view">
       {VIEWS.map(v => (
         <button
           key={v.value}
           type="button"
           role="tab"
           aria-selected={view === v.value}
-          className={`btn-secondary select-toggle${view === v.value ? " is-on" : ""}`}
+          className={`links-tab${view === v.value ? " is-on" : ""}`}
           // The other view's filters mean nothing here: each starts clean.
           onClick={() => view !== v.value && setParams(v.value ? { view: v.value } : {}, { replace: true })}
         >
@@ -419,6 +419,7 @@ function TrashContents({ tabs }) {
   const head = (
     <PageHeader
       title="Trash"
+      help="Deleted posts wait here until you delete them for good. Restoring puts the files back where they were."
       sub={trash && (
         <span className="page-count" title="Everything in the trash folders, whatever the filters">
           {plural(trash.entries, "entry", "entries")} · {plural(trash.files, "file")} · {fmtBytes(trash.bytes)}
@@ -479,9 +480,7 @@ function TrashContents({ tabs }) {
     <div className="trash-page">
       {head}
       {tabs}
-      <p className="page-lede">
-        Deleted posts wait here until you delete them for good. Restoring puts the files back where they were.
-      </p>
+      {/* No lede: the empty state says what the trash is, the title's "?" otherwise (#258). */}
       {error && <div className="msg err" role="alert">Could not refresh: {error.message}</div>}
 
       {trash.entries === 0 && entries.length === 0 ? (
