@@ -15,6 +15,12 @@ import DeleteErrors from "../components/DeleteErrors";
 import SelectionBar from "../components/SelectionBar";
 import PageHeader from "../components/PageHeader";
 
+// Where deleted files go, in the title's tooltip (#268: Settings no longer
+// has a Trash card saying so).
+const TRASH_HEADING = (
+  <h2 className="page-title" title="Deleted files wait in a .feedvault-trash folder inside the media root they came from.">Trash</h2>
+);
+
 const PAGE = 60;
 const MAX_PAGE = 500;      // the backend's limit; a reload refetches what was loaded
 const HISTORY_MAX = 200;   // the History's
@@ -418,7 +424,7 @@ function TrashContents({ tabs }) {
   const trash = result?.trash;
   const head = (
     <PageHeader
-      title="Trash"
+      heading={TRASH_HEADING}
       sub={trash && (
         <span className="page-count" title="Everything in the trash folders, whatever the filters">
           {plural(trash.entries, "entry", "entries")} · {plural(trash.files, "file")} · {fmtBytes(trash.bytes)}
@@ -810,7 +816,7 @@ function TrashHistory({ tabs }) {
   return (
     <div className="trash-page">
       <PageHeader
-        title="Trash"
+        heading={TRASH_HEADING}
         sub={data && (
           <span className="page-count" title="Kept for 90 days, at most 10,000 events">
             {plural(data.total, "event")} · last 90 days
