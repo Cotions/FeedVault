@@ -51,7 +51,7 @@ changed. If the port is taken, it asks before stopping what holds it.
 The native part (`native/`, Rust) is two files: `feedvault-front`, the
 server on the public port, which streams the media files itself, answers
 the pages' busiest reads (the Feed's posts, a post, stats, the creators
-list, new posts) straight from the database, and hands every other request
+list, people, tags, collections, new posts) straight from the database, and hands every other request
 to the Flask app on a loopback port of its own; and the
 dHash library the duplicates finder calls. The backend starts the front and
 stays its parent: one command, one process to stop. There is no Python

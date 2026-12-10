@@ -8,7 +8,8 @@
 //!   check and its message stay the backend's, and nothing races for it);
 //! - PORT is the loopback port the Flask app listens on;
 //! - stdin carries the library the backend has open, one JSON line each
-//!   time it changes: {"db": path, "roots": [path], "data": path}. Its end
+//!   time it changes: {"db": path, "roots": [path], "data": path, "ffmpeg":
+//!   bool, "unicode": Python's Unicode database version}. Its end
 //!   (the backend exited, however it exited) ends this process too.
 //!
 //! The files of /media/<id>, /media/<id>/poster and a cached
@@ -22,9 +23,11 @@ mod api;
 mod api_accounts;
 mod api_db;
 mod api_json;
+mod api_people;
 mod api_posts;
 mod media;
 mod proxy;
+mod pyuni;
 mod werk;
 
 use std::io::BufRead;
@@ -44,6 +47,8 @@ pub struct Library {
     pub data: Option<PathBuf>,
     /// Whether ffmpeg can make a video's thumbnail (a cover's URL depends on it).
     pub ffmpeg: Option<bool>,
+    /// The version of Python's Unicode database (unicodedata.unidata_version).
+    pub unicode: Option<String>,
 }
 
 pub struct Shared {
@@ -66,7 +71,8 @@ fn parse_library(line: &str) -> Option<Library> {
         .filter_map(|r| r.as_str().map(PathBuf::from))
         .collect();
     let ffmpeg = v.get("ffmpeg").and_then(|x| x.as_bool());
-    Some(Library { db: path("db"), roots, data: path("data"), ffmpeg })
+    let unicode = v.get("unicode").and_then(|x| x.as_str()).map(str::to_string);
+    Some(Library { db: path("db"), roots, data: path("data"), ffmpeg, unicode })
 }
 
 fn usage() -> ! {
