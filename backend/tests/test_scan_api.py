@@ -98,6 +98,31 @@ def test_summary_shape(env, client):
     assert full["media"][0]["poster_url"] is not None
 
 
+def test_cover_size_from_the_hash_cache(env, client):
+    """The cover carries its media's pixel size from media_hash, so the
+    Feed reserves the card's box before the thumbnail loads; null until the
+    hashing worker has read the file. Same answer in the list (summaries,
+    batched) and in one post (summary)."""
+    write_post(env["media"], "I1", 1717243200, ALICE, "image")
+    write_post(env["media"], "I2", 1717243100, ALICE, "image")
+    run_scan(env)
+    get = lambda: {p["post_id"]: p["cover"] for p in client.get("/api/posts", headers=H).get_json()["posts"]}  # noqa: E731
+    covers = get()
+    assert covers["I1"]["width"] is None and covers["I1"]["height"] is None
+    conn = db.connect()
+    path = conn.execute("SELECT m.path FROM media m JOIN posts p ON p.id = m.post_id "
+                        "WHERE p.post_id = 'I1' ORDER BY m.idx LIMIT 1").fetchone()[0]
+    conn.execute("INSERT INTO media_hash(path, size, mtime_ns, width, height, hashed_at) "
+                 "VALUES (?, 1, 1, 1080, 1350, 1)", (path,))
+    conn.commit()
+    covers = get()
+    assert (covers["I1"]["width"], covers["I1"]["height"]) == (1080, 1350)
+    assert covers["I2"]["width"] is None
+    one = client.get("/api/posts/instagram/I1", headers=H).get_json()["cover"]
+    assert one == covers["I1"]
+
+
+
 def test_media_served_and_range(env, client):
     write_post(env["media"], "P1", 1717243200, ALICE, "image")
     run_scan(env)

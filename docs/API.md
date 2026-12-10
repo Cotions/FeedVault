@@ -153,7 +153,7 @@ A **post summary** (list endpoints):
   "stats": { "likes": 120, "comments": 4, "views": null },
   "media_count": 3,
   "bytes": 5447680,
-  "cover": { "kind": "image", "url": "/media/17/thumb" },
+  "cover": { "kind": "image", "url": "/media/17/thumb", "width": 1080, "height": 1350 },
   "missing": false,
   "decision": null,
   "tags": ["outfits", "summer"]
@@ -169,6 +169,11 @@ A **post summary** (list endpoints):
   `cover.kind` is `"video"` and `cover.poster` says whether an image exists:
   `true` when there is a poster file or ffmpeg can grab a frame, `false` when
   neither, and then `cover.url` points at the video itself.
+  `cover.width` and `cover.height` are the first media item's size in pixels
+  (the original's, so the thumbnail has the same aspect ratio), read by the
+  background hashing worker; both `null` until it has read that file. The
+  Feed reserves each card's cover box from them before the thumbnail loads,
+  so its grid does not move as images arrive.
 - `missing`: the metadata file is gone from disk. The post stays in the index.
 - `bytes`: sum of `size` over the post's media items that are not missing
   (see [Sizes](#sizes)). `media_count` counts every item, missing ones too.

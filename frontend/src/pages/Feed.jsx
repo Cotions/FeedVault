@@ -13,6 +13,8 @@ import { KINDS, platformLabel, fmtBytes, fmtInt, plural, postPath } from "../lib
 import { sameTag, searchTags, tagsMatch, withTags } from "../lib/tags";
 import { personPath, personText, accountText, matches } from "../lib/people";
 import PostCard from "../components/PostCard";
+import Masonry from "../components/Masonry";
+import { estimatePostHeight } from "../lib/masonry";
 import Icon from "../components/Icon";
 import ConfirmDialog from "../components/ConfirmDialog";
 import DeleteErrors from "../components/DeleteErrors";
@@ -34,6 +36,7 @@ const SUMMARY_DELAY = 250;
 // The post opened from each Feed history entry (location.key → post id):
 // Back focuses its card again (#149).
 const OPENED = new Map();
+const postKey = p => p.id;
 
 export default function Feed() {
   const { refreshKey, running, start } = useScan();
@@ -624,10 +627,15 @@ export default function Feed() {
                 ))}
               </nav>
             )}
-            <div className={`masonry${current ? "" : " is-stale"}`} aria-busy={!current} onClick={noteOpened}>
-              {posts.map((p, i) => (
+            <Masonry
+              className={current ? "" : "is-stale"}
+              aria-busy={!current}
+              onClick={noteOpened}
+              items={posts}
+              getKey={postKey}
+              estimate={estimatePostHeight}
+              renderItem={(p, i) => (
                 <PostCard
-                  key={p.id}
                   post={p}
                   index={i}
                   hideAuthor={!!author}
@@ -635,8 +643,8 @@ export default function Feed() {
                   selected={sel.isSelected(p.id)}
                   onToggle={sel.toggle}
                 />
-              ))}
-            </div>
+              )}
+            />
             {hasMore && (
               <div className="feed-more" ref={sentinel}>
                 <button type="button" className="btn-secondary" onClick={loadMore} disabled={loadingMore}>

@@ -7,7 +7,7 @@ import { useEffect, useRef } from "react";
    Select mode X ticks it (Space does already, PostCard.jsx). ↑ / ↓ scroll
    the page as ever until a card has focus. */
 
-const CARDS = ".masonry > .post-card";
+const CARDS = ".masonry .post-card";
 const LINK = "a.post-cover, a.post-textbody";
 
 function center(el) {

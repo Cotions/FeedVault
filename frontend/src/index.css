@@ -1298,13 +1298,18 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
 }
 
 /* ── Masonry ────────────────────────────────────────────── */
-/* CSS columns: each card keeps its media's own aspect ratio and the columns
-   pack tight. Cards flow top to bottom per column. */
+/* components/Masonry.jsx: each card keeps its media's own aspect ratio and
+   goes into the shortest column, in feed order, absolutely positioned (the
+   DOM keeps the feed's order). A page appended at the end never moves the
+   cards already placed. Columns at least --masonry-col wide. */
 .masonry {
-  column-width: 250px;
-  column-gap: 16px;
+  --masonry-col: 250px;
+  --masonry-gap: 16px;
+  position: relative;
   transition: opacity 0.2s;
 }
+.masonry-item { position: absolute; }
+.masonry-item > .post-card { margin-bottom: 0; }
 .masonry.is-stale { opacity: 0.45; pointer-events: none; }
 
 .post-card {
@@ -3178,7 +3183,7 @@ a.trash-event-title { line-height: 24px; }
 @media (max-width: 860px) {
   main { padding: 20px 16px; }
   .card { padding: 16px; }
-  .masonry { column-width: 200px; column-gap: 12px; }
+  .masonry { --masonry-col: 200px; --masonry-gap: 12px; }
   .scan-counts { grid-template-columns: repeat(2, 1fr); }
 }
 

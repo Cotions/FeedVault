@@ -661,6 +661,32 @@ test("Post page: steps through the Feed's posts, and Esc goes back", async ({ pa
   await idle(page);
 });
 
+// The Feed's grid is a stable masonry: the next page, loaded by scrolling
+// down, goes under the cards already there and moves none of them (CSS
+// columns rebalanced every column, and everything jumped).
+test("Feed: loading the next page moves no card already placed", async ({ page }) => {
+  await page.goto("/");
+  const cards = page.locator("article.post-card");
+  await expect(cards.nth(2)).toBeVisible();
+  const before = await cards.count();
+  // Every cover loaded first: one of unknown size may still change its own
+  // height as it loads, which is not what this checks.
+  await page.evaluate(() => document.querySelectorAll(".masonry img").forEach(img => { img.loading = "eager"; }));
+  await page.waitForFunction(() => [...document.querySelectorAll(".masonry img")].every(img => img.complete));
+  await page.waitForTimeout(100);
+  const boxes = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll(".masonry article.post-card")]
+    .map(el => { const r = el.closest(".masonry-item").getBoundingClientRect(); return [el.dataset.postId, [r.x, r.y + scrollY, r.width]]; })));
+  const placed = await boxes();
+  await page.locator(".feed-more").scrollIntoViewIfNeeded();
+  await expect.poll(() => cards.count()).toBeGreaterThan(before);
+  const after = await boxes();
+  for (const [id, box] of Object.entries(placed)) expect(after[id], `card ${id}`).toEqual(box);
+  // Still in feed order in the DOM (Tab, selection ranges).
+  const { posts } = await (await page.request.get(`/api/posts?limit=${await cards.count()}`, { headers: H })).json();
+  expect(await cards.evaluateAll(els => els.map(e => e.dataset.postId))).toEqual(posts.map(p => p.id));
+  await idle(page);
+});
+
 // #293: the post page keeps, as Review does (K, or its button), and says
 // whether the post is kept. The post's decision is put back after.
 test("Post page: K keeps, the chip says so, and the button undoes it", async ({ page, request }) => {
