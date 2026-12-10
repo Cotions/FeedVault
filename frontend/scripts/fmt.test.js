@@ -2,7 +2,7 @@
 // `npm test`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { distinctTail, fmtAgo, fmtClock, fmtDay, fmtIn, plural } from "../src/lib/fmt.js";
+import { distinctTail, fmtAgo, fmtClock, fmtDay, fmtDuration, fmtIn, plural } from "../src/lib/fmt.js";
 
 // #139: a job waiting out the pause reads the same on Jobs as on Creators.
 test("how long until a time: seconds under a minute, else minutes rounded up", () => {
@@ -64,4 +64,12 @@ test("how long ago: seconds to days, then months and years, never a count of day
   assert.equal(ago(366 * day), "1 year ago");
   assert.equal(ago(1003 * day), "2 years ago");
   assert.equal(fmtAgo(null), "never");
+});
+
+test("fmtDuration: a video's length, m:ss or h:mm:ss, null when unknown", () => {
+  assert.equal(fmtDuration(42.4), "0:42");
+  assert.equal(fmtDuration(725), "12:05");
+  assert.equal(fmtDuration(3729), "1:02:09");
+  assert.equal(fmtDuration(0), null);
+  assert.equal(fmtDuration(null), null);
 });

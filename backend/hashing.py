@@ -16,8 +16,8 @@ After the content hashes, every image and video gets a perceptual hash (a
 reposted copies whose bytes differ. It is taken from the cached grid
 thumbnail when there is one, else from the image itself or the video's
 poster, else from a frame ffmpeg extracts (cached as the thumbnail, as the
-grid would). Videos that end up in a group are then measured with ffprobe,
-for the suggested keeper.
+grid would). Videos are then measured with ffprobe (size and length), those
+in a group first, for the suggested keeper.
 
 The worker is one background thread at the lowest CPU and I/O priority. It
 starts after every scan, steps aside while anything holds db.write_lock (a
@@ -293,22 +293,34 @@ def from_db(value):
     return value + (1 << 64) if value is not None and value < 0 else value
 
 
-def video_size(path, ffprobe=None):
-    """(width, height) of a video's first video stream from the ffprobe at
-    ``ffprobe`` (else thumbs.ffprobe_path's), or None (None too when there
-    is no ffprobe)."""
+def video_probe(path, ffprobe=None):
+    """(width, height, duration) of a video from the ffprobe at ``ffprobe``
+    (else thumbs.ffprobe_path's): the first video stream's size, and the
+    length in seconds (the container's, else the stream's), each None when
+    not given. None when ffprobe fails or there is none."""
     ffprobe = ffprobe or thumbs.ffprobe_path()
     if ffprobe is None:
         return None
     try:
         r = subprocess.run(
-            [ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
-             "-of", "csv=p=0:s=x", path],
+            [ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries",
+             "stream=width,height,duration:format=duration", "-of", "json", path],
             capture_output=True, text=True, timeout=30)
-        w, h = r.stdout.strip().splitlines()[0].split("x")[:2]
-        return int(w), int(h)
-    except (subprocess.TimeoutExpired, OSError, ValueError, IndexError):
+        data = json.loads(r.stdout or "{}")
+    except (subprocess.TimeoutExpired, OSError, ValueError):
         return None
+    stream = (data.get("streams") or [{}])[0]
+    return _number(stream.get("width"), int), _number(stream.get("height"), int), \
+        _number((data.get("format") or {}).get("duration"), float) or _number(stream.get("duration"), float)
+
+
+def _number(value, kind):
+    """``value`` as a positive ``kind``, or None."""
+    try:
+        n = kind(float(value))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return n if n > 0 and n != float("inf") else None
 
 
 def stat(path):
@@ -491,8 +503,9 @@ def _dhash_row(path, st, kind, poster, data_dir):
 
 
 def _probe_row(path, st, ffprobe):
-    size = video_size(path, ffprobe) or (0, 0)            # 0: measured, unknown; not retried until the file changes
-    return (*size, path, *st), 0
+    # 0: probed, unknown; not tried again until the file changes
+    width, height, duration = video_probe(path, ffprobe) or (None, None, None)
+    return (width or 0, height or 0, duration or 0.0, path, *st), 0
 
 
 def _stale(paths, fresh):
@@ -627,6 +640,7 @@ _WRITES = {
         "mtime_ns = excluded.mtime_ns, partial = excluded.partial, full = excluded.full, "
         f"width = COALESCE(excluded.width, CASE WHEN {_SAME} THEN media_hash.width END), "
         f"height = COALESCE(excluded.height, CASE WHEN {_SAME} THEN media_hash.height END), "
+        f"duration = CASE WHEN {_SAME} THEN media_hash.duration END, "
         f"dhash = CASE WHEN {_SAME} THEN media_hash.dhash END, "
         f"dhash_at = CASE WHEN {_SAME} THEN media_hash.dhash_at END, hashed_at = excluded.hashed_at",
     # Only if the file is still the one that was hashed.
@@ -637,9 +651,10 @@ _WRITES = {
         "mtime_ns = excluded.mtime_ns, dhash = excluded.dhash, dhash_at = excluded.dhash_at, "
         f"partial = CASE WHEN {_SAME} THEN media_hash.partial END, "
         f"full = CASE WHEN {_SAME} THEN media_hash.full END, "
+        f"duration = CASE WHEN {_SAME} THEN media_hash.duration END, "
         f"width = COALESCE(excluded.width, CASE WHEN {_SAME} THEN media_hash.width END), "
         f"height = COALESCE(excluded.height, CASE WHEN {_SAME} THEN media_hash.height END)",
-    "probe": "UPDATE media_hash SET width = ?, height = ? WHERE path = ? AND size = ? AND mtime_ns = ?",
+    "probe": "UPDATE media_hash SET width = ?, height = ?, duration = ? WHERE path = ? AND size = ? AND mtime_ns = ?",
 }
 
 

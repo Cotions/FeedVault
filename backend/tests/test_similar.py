@@ -250,7 +250,7 @@ def test_migration_5_keeps_content_hashes(tmp_path, monkeypatch):
     db.init(path)
     row = dict(db.connect().execute("SELECT * FROM media_hash").fetchone())
     assert row == {"path": "/m/a.jpg", "size": 3, "mtime_ns": 4, "partial": "p", "full": "f",
-                   "width": 10, "height": 20, "hashed_at": 5, "dhash": None, "dhash_at": None}
+                   "width": 10, "height": 20, "hashed_at": 5, "dhash": None, "dhash_at": None, "duration": None}
     assert os.path.exists(path + ".bak-v4")
     db.connect().execute("INSERT INTO media_hash(path, size, mtime_ns, hashed_at, dhash, dhash_at) "
                          "VALUES ('/m/b.jpg', 1, 1, 1, -5, 1)")              # partial is optional now
@@ -411,7 +411,7 @@ def test_a_chain_is_split_around_centres(env):
     assert len(g["members"]) == 4 and g["distance"] == 10          # P1 is within 10 of every other
 
 
-def test_videos_in_groups_are_measured_once(env, monkeypatch):
+def test_videos_are_measured_once_those_in_groups_first(env, monkeypatch):
     a = write_post(env["media"] / "alice", "V1", TS, ALICE, "video")
     b = write_post(env["media"] / "bob", "V2", TS + 99, BOB, "video")
     c = write_post(env["media"] / "carol", "V3", TS + 999, owner("carol", 333), "video")
@@ -421,17 +421,22 @@ def test_videos_in_groups_are_measured_once(env, monkeypatch):
         with open(base + ".mp4", "ab") as f:
             f.write(extra)
     calls = []
-    monkeypatch.setattr(hashing, "video_size",
-                        lambda p, ffprobe=None: calls.append(p) or ((720, 1280) if p == a + ".mp4" else None))
+    monkeypatch.setattr(hashing, "video_probe",
+                        lambda p, ffprobe=None: calls.append(p) or ((720, 1280, 12.5) if p == a + ".mp4" else None))
     monkeypatch.setattr(thumbs, "ffprobe_path", lambda: "/usr/bin/ffprobe")
     scanner.scan(env["roots"])
     hashing.run_pass(db.connect())
-    assert sorted(calls) == sorted([a + ".mp4", b + ".mp4"])     # carol's is in no group
+    assert sorted(calls) == sorted([a + ".mp4", b + ".mp4", c + ".mp4"])   # carol's too, in no group
     h = hashes()
-    assert (h[a + ".mp4"]["width"], h[a + ".mp4"]["height"]) == (720, 1280)
-    assert (h[b + ".mp4"]["width"], h[b + ".mp4"]["height"]) == (0, 0)  # tried: not again
+    assert (h[a + ".mp4"]["width"], h[a + ".mp4"]["height"], h[a + ".mp4"]["duration"]) == (720, 1280, 12.5)
+    assert (h[b + ".mp4"]["width"], h[b + ".mp4"]["height"], h[b + ".mp4"]["duration"]) == (0, 0, 0)  # tried: not again
     hashing.run_pass(db.connect())
-    assert len(calls) == 2
+    assert len(calls) == 3
+    # The order handed to the worker: those in a group first.
+    conn = db.connect()
+    conn.execute("UPDATE media_hash SET duration = NULL")
+    conn.commit()
+    assert duplicates.videos_to_measure(db.connect()) == [*sorted([a + ".mp4", b + ".mp4"]), c + ".mp4"]
     [g] = duplicates.all_groups(db.connect(), "similar")
     assert g["members"][0]["items"][0]["width"] == 720 and g["members"][1]["items"][0]["width"] is None
 
