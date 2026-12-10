@@ -159,7 +159,12 @@ def summary(conn):
     page: folder-name aliases count for the id they stand for. Posts
     without an author count in ``count`` only, muted ones not at all (they
     have their rows, ``muted`` true). ``until``: the newest one's
-    first_seen, for a "Mark seen" of that row."""
+    first_seen, for a "Mark seen" of that row. Cached until the next write
+    (db._memo): the Creators and person pages ask on every load."""
+    return db._memo(conn, ("news-summary",), _summary)
+
+
+def _summary(conn):
     since = seen_at(conn)
     silenced, who = muted_keys(conn), muted(conn)
     quiet_people = set(who["people"])

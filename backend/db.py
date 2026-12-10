@@ -820,6 +820,18 @@ def _migrate_35(conn):
                  "AND author_id IS NULL AND author_handle IS NOT NULL")
 
 
+def _migrate_36(conn):
+    """The Feed's two orders (list_posts: posted or saved, then the other
+    date, then id) read from an index instead of sorting every post in a
+    temporary b-tree for each page (60 ms a page on 40k posts, 350 ms at
+    offset 30,000). They replace posts_posted and posts_saved, whose single
+    column they start with."""
+    conn.execute("CREATE INDEX IF NOT EXISTS posts_posted_order ON posts(posted_at, saved_at, id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS posts_saved_order ON posts(saved_at, posted_at, id)")
+    conn.execute("DROP INDEX IF EXISTS posts_posted")
+    conn.execute("DROP INDEX IF EXISTS posts_saved")
+
+
 # Ordered: MIGRATIONS[i] takes a database from version i to version i + 1.
 # Append only; never edit one that has shipped.
 MIGRATIONS = [_migrate_1, _migrate_2, _migrate_3, _migrate_4, _migrate_5, _migrate_6, _migrate_7, _migrate_8,
@@ -827,7 +839,7 @@ MIGRATIONS = [_migrate_1, _migrate_2, _migrate_3, _migrate_4, _migrate_5, _migra
               _migrate_13, _migrate_14, _migrate_15, _migrate_16, _migrate_17, _migrate_18,
               _migrate_19, _migrate_20, _migrate_21, _migrate_22, _migrate_23, _migrate_24, _migrate_25,
               _migrate_26, _migrate_27, _migrate_28, _migrate_29, _migrate_30, _migrate_31,
-              _migrate_32, _migrate_33, _migrate_34, _migrate_35]
+              _migrate_32, _migrate_33, _migrate_34, _migrate_35, _migrate_36]
 
 BACKUPS_KEPT = 3
 
@@ -1369,23 +1381,33 @@ def _memo(conn, key, compute):
     never older. Callers must not modify the result.
     """
     key = (_path, key)
+    outer = getattr(_local, "memo", None)
+    # Inside another _memo's compute, on its read transaction: that one's
+    # version stands for this one too (aliases() under accounts(), canonical()
+    # in a loop), so the value is cached and reused instead of computed again
+    # on every call (aliases() ran once per account and folder in
+    # /api/sources: 8,600 times, 3.4 s, on a library of 200 sources).
+    nested = outer is not None and outer[0] is conn
     own = not conn.in_transaction
-    gen = _data_version()
+    gen = outer[1] if nested else _data_version()
     with _cache_lock:
         hit = _cache.get(key)
-    if own and hit and hit[0] == gen:
+    if (own or nested) and hit and hit[0] == gen:
         return hit[1]
     if own:
         conn.execute("BEGIN")
+        _local.memo = (conn, gen)
     try:
         value = compute(conn)
     finally:
         if own:
+            _local.memo = outer
             conn.commit()
-    if own:                                   # never cache what an open write may still roll back
+    if own or nested:                         # never cache what an open write may still roll back
         with _cache_lock:
-            if len(_cache) >= CACHE_MAX:
-                _cache.clear()
+            _cache.pop(key, None)
+            while len(_cache) >= CACHE_MAX:     # the oldest goes, not every one (accounts() among them)
+                _cache.pop(next(iter(_cache)))
             _cache[key] = (gen, value)
     return value
 
@@ -1530,11 +1552,19 @@ def list_posts(conn, q=None, platform=None, author=None, kind=None, sort="posted
     clause, args = f
     direction = "ASC" if order == "asc" else "DESC"
     first, second = ("saved_at", "posted_at") if sort == "saved" else ("posted_at", "saved_at")
-    order_by = f"p.{first} {direction}, p.{second} {direction}, p.id {direction}"
+    # New posts and a notification's are a range of posts_first_seen, a few
+    # rows: sorting those beats walking the order index (migration 36) past
+    # every older post to find them. Anything else reads the order index.
+    plus = "+" if "p.first_seen" in clause else ""
+    order_by = f"{plus}p.{first} {direction}, p.{second} {direction}, p.id {direction}"
     if untagged and not (q or platform or author or kind or person is not None or new or notification is not None):
-        total = _untagged_count(conn, review, tags, collection)
+        total = _memo(conn, ("untagged-count", review, tuple(tags), collection),
+                      lambda c: _untagged_count(c, review, tags, collection))
     else:
-        total = conn.execute(f"SELECT COUNT(*) {_FROM if review else _POSTS} {clause}", args).fetchone()[0]
+        # Cached: every page of an infinite scroll asks the same count.
+        frm = _FROM if review else _POSTS
+        total = _memo(conn, ("count", frm, clause, tuple(args)),
+                      lambda c: c.execute(f"SELECT COUNT(*) {frm} {clause}", args).fetchone()[0])
     rows = conn.execute(f"{_SELECT} {clause} ORDER BY {order_by} LIMIT ? OFFSET ?",
                         (*args, limit, offset)).fetchall()
     return total, summaries(conn, rows)
@@ -1760,7 +1790,9 @@ def accounts(conn):
 
 
 def authors(conn):
-    return sorted(accounts(conn).values(), key=lambda a: (-a["count"], a["handle"] or ""))
+    """accounts(), most posts first. Cached (and shared) like it."""
+    return _memo(conn, ("authors",),
+                 lambda c: sorted(accounts(c).values(), key=lambda a: (-a["count"], a["handle"] or "")))
 
 
 LARGEST = 100
@@ -1847,7 +1879,12 @@ def _storage(conn, person=None):
 
 def stats(conn, person=None):
     """Counts over every post, or one person's (``person``, an id: the same
-    filter as /api/posts). Unmatched files belong to nobody: always all."""
+    filter as /api/posts). Unmatched files belong to nobody: always all.
+    Cached until the next write (_memo)."""
+    return _memo(conn, ("stats", person), lambda c: _stats(c, person))
+
+
+def _stats(conn, person=None):
     one = lambda sql, args=(): conn.execute(sql, args).fetchone()[0]  # noqa: E731
     if person is None:                         # the whole archive: plain counts, a third faster than the joins
         return {
