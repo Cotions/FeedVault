@@ -752,10 +752,14 @@ function ReviewSession({ scope, scopeControls, againTo }) {
                 </button>
               </div>
               </div>
-              <Link className="text-link review-open" to={`/p/${encodeURIComponent(cur.platform)}/${encodeURIComponent(cur.post_id)}`}>
-                Open post page
-              </Link>
             </div>
+          )}
+          {/* Out of the info, which shrinks and scrolls on a short window:
+              there it could scroll out of sight under a long caption. */}
+          {cur && (
+            <Link className="text-link review-open" to={`/p/${encodeURIComponent(cur.platform)}/${encodeURIComponent(cur.post_id)}`}>
+              Open post page
+            </Link>
           )}
 
         </aside>

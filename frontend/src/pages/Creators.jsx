@@ -604,6 +604,7 @@ export default function Creators() {
   // links that match under them (CreatorSearch).
   const q = params.get("q") || "";
   const searching = !!q.trim();
+  const clearSearch = () => setParams(prev => { const out = new URLSearchParams(prev); out.delete("q"); return out; }, { replace: true });
   const filter = searching ? q : "";
   // Gender, country and label filters: from the address at first (a
   // person's label links here with ?label=), kept in it as they change.
@@ -1026,7 +1027,7 @@ export default function Creators() {
         ) : loading ? (
           <div className="empty">Loading…</div>
         ) : empty && searching ? (
-          <CreatorSearch query={q} refreshKey={key} found={0} />
+          <CreatorSearch query={q} refreshKey={key} found={0} onClear={clearSearch} />
         ) : empty ? (
           <div className="empty">{filtering ? "No person or account matches." : "No creators yet. They appear once posts are indexed."}</div>
         ) : (

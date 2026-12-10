@@ -621,11 +621,37 @@ test.describe("focus stays off <body>", () => {
       const [p, b, h] = await Promise.all([panel.boundingBox(), bell.boundingBox(), page.locator("main h2").first().boundingBox()]);
       expect(Math.abs(p.y - b.y)).toBeLessThan(2);
       expect(p.y).toBeGreaterThan(h.y + h.height);
+      // Close sits on the title's line: it was 4px low, centred on the
+      // title and its bottom margin.
+      const [t, c] = await Promise.all([panel.locator(".notif-head .card-title").boundingBox(), panel.getByRole("button", { name: "Close" }).boundingBox()]);
+      expect(Math.abs((t.y + t.height / 2) - (c.y + c.height / 2)), "Close centred on the title").toBeLessThanOrEqual(1);
       await panel.getByRole("button", { name: "Close" }).focus();
       await page.keyboard.press(key);       // Enter on its Close, or Esc
       await expect(panel).toHaveCount(0);
       await expect(bell, `closed with ${key}`).toBeFocused();
     }
+  });
+
+  // An empty list says what to do: a filter or a search that matches
+  // nothing offers to clear it, as the Feed and Links do.
+  test("Tags and Creators: no match offers to clear the filter", async ({ page }) => {
+    await atSize(page, SIZES[1]);
+    await open(page, "Tags");
+    const filter = page.getByRole("textbox", { name: "Filter tags" });
+    await filter.fill("zz-no-such-tag");
+    const empty = page.locator("main .card .empty");
+    await expect(empty).toContainText("No tag matches “zz-no-such-tag”.");
+    await empty.getByRole("button", { name: "Clear filter" }).click();
+    await expect(filter).toHaveValue("");
+    await expect(page.locator(".tag-row").first()).toBeVisible();
+
+    await openUrl(page, "/creators?q=zz-nobody", ".creator-search-empty");
+    const none = page.locator(".creator-search-empty");
+    await expect(none).toContainText("Nothing matches “zz-nobody”");
+    await none.getByRole("button", { name: "Clear search" }).click();
+    await expect(page).toHaveURL(/\/creators$/);
+    await expect(page.locator("header .header-search")).toHaveValue("");
+    await expect(page.locator(".creator-card").first()).toBeVisible();
   });
 
   // #139: Use as cover goes once used, Remove takes its tile.
