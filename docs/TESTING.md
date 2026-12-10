@@ -47,9 +47,13 @@ The native part must be built first (`cargo build --release` in `native/`;
 and checks every answer through it is the one Flask gives directly, byte for
 byte: the media files, and the API routes the front answers itself
 (`native/src/bin/feedvault-front/api*.rs`: `/api/posts`, its summary, a
-post, `/api/stats`, `/api/authors`, `/api/new`) on a generated library,
-through every filter, sort and paging edge, with and without ffmpeg, and
-after each kind of write (nothing it caches outlives one).
+post, `/api/stats`, `/api/authors`, `/api/new`, `/api/people`, `/api/tags`,
+`/api/collections`, a collection) on a generated library, through every
+filter, sort and paging edge, search text in other scripts, accents and
+emoji, with and without ffmpeg, and after each kind of write (nothing it
+caches outlives a write to a table it read). `scripts/gen_pyunicode.py`
+writes the front's table of Python's `str.isalnum`/`str.isspace`
+(`pyuni.rs`); a test checks it matches the Python running the tests.
 `scripts/bench_api.py` times those routes, and the ones it leaves to Flask,
 on a demo vault.
 `test_native_parity.py` holds the dHash lookup to the Python version it

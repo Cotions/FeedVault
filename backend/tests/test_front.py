@@ -341,11 +341,14 @@ def test_a_library_message_it_cannot_read_serves_nothing_here(front):
 
 import json as _json
 import random
+from urllib.parse import quote
 
-NATIVE_API = ("/api/posts", "/api/posts/summary", "/api/stats", "/api/authors", "/api/new")
+NATIVE_API = ("/api/posts", "/api/posts/summary", "/api/stats", "/api/authors", "/api/new", "/api/people",
+              "/api/tags", "/api/collections", "/api/collections/1")
 PLATFORMS = ("instagram", "twitter", "tiktok", "youtube", "elsewhere")
 KINDS = ("image", "video", "carousel", "text")
-WORDS = ("plants", "kiln", "Café", "über", "night", "sea", "ceramics", "tea", "rain", "glaze", "x_y", "émoji")
+WORDS = ("plants", "kiln", "Café", "über", "night", "sea", "ceramics", "tea", "rain", "glaze", "x_y", "émoji",
+         "李小龙", "東京タワー", "ΣΟΦΊΑ", "naïve", "Straße", "Ⅻ", "x²", "ÉCOLE", "Ångström", "kafé", "İstanbul")
 TAGS = ("ceramics", "Ceramics2", "two words", "plants", "été", "tag:odd", "a\"quote")
 NOW = 1_700_000_000
 
@@ -472,8 +475,46 @@ def _fill(conn, media, rng):
         if rng.random() < 0.15:
             q("INSERT INTO collection_posts(collection_id, post_id, position, at) VALUES (?, ?, ?, ?)",
               (rng.randint(1, 3), pid, n, NOW))
+    _fill_people(conn, accounts)
     conn.commit()
     return accounts, aliases
+
+
+def _fill_people(conn, accounts):
+    """What /api/people, /api/tags and /api/collections read beyond the
+    posts: labels, aliases, ratings, genders and countries, a picture, a
+    person set to Don't sync, a linked account with no post indexed (and
+    one of those set to Don't sync), tag colours and unused tags, and
+    collections with a chosen cover (in it, gone from it), or empty."""
+    q = conn.execute
+    for pid, gender, country, avatar, rating, notes in (
+            (1, "Female", "FR", "a1.jpg", 7, "notes ✓"), (2, "", "", "", None, ""),
+            (3, "Nonbinary", "JP", "", 10, ""), (4, "Male", "", "", 1, "x")):
+        q("UPDATE people SET gender = ?, country = ?, avatar = ?, rating = ?, notes = ? WHERE id = ?",
+          (gender, country, avatar, rating, notes, pid))
+    for pid, label in ((1, "Potter"), (1, "ceramics"), (1, "Étude"), (2, "potter"), (4, "日本"), (4, "zeta")):
+        q("INSERT INTO person_labels(person_id, label, at) VALUES (?, ?, ?)", (pid, label, NOW))
+    for pid, alias in ((1, "Ali"), (1, "al ice"), (2, "Zoe"), (5, "Nobody Else")):
+        q("INSERT INTO person_aliases(person_id, alias, at) VALUES (?, ?, ?)", (pid, alias, NOW))
+    q("INSERT INTO no_sync_people(person_id, at) VALUES (2, ?)", (NOW,))
+    q("INSERT INTO person_accounts(person_id, platform, author_id, at) VALUES (5, 'instagram', 'not.scanned', ?)",
+      (NOW,))
+    q("INSERT INTO person_accounts(person_id, platform, author_id, at) VALUES (5, 'twitter', '42', ?)", (NOW,))
+    q("INSERT INTO no_sync_accounts(platform, author_id, at) VALUES ('twitter', '42', ?)", (NOW,))
+    # The alias of an account linked too: shown once.
+    q("INSERT OR IGNORE INTO person_accounts(person_id, platform, author_id, at) VALUES (1, ?, 'acct.0', ?)",
+      (accounts[0][0], NOW))
+    q("UPDATE tags SET color = '#aa00ff' WHERE id IN (1, 4)")
+    q("INSERT INTO tags(id, name, created_at) VALUES (90, 'never used', ?)", (NOW,))
+    q("INSERT INTO tags(id, name, created_at) VALUES (91, 'only trashed', ?)", (NOW,))
+    q("INSERT INTO post_tags(post_id, tag_id, at) VALUES ('instagram:gone', 91, ?)", (NOW,))
+    first = q("SELECT post_id FROM collection_posts WHERE collection_id = 2 ORDER BY position LIMIT 1 OFFSET 1"
+              ).fetchone()
+    q("UPDATE collections SET cover_post = ? WHERE id = 2", (first[0] if first else None,))
+    q("UPDATE collections SET cover_post = 'instagram:not-in-it' WHERE id = 3")
+    q("INSERT INTO collections(id, name, created_at, position) VALUES (4, 'Empty', ?, 9)", (NOW,))
+    q("INSERT INTO collections(id, name, created_at, position) VALUES (5, 'Gone posts', ?, 9)", (NOW,))
+    q("INSERT INTO collection_posts(collection_id, post_id, position, at) VALUES (5, 'x:gone', 1, ?)", (NOW,))
 
 
 def _serve(env, monkeypatch, tool_guard):
@@ -543,7 +584,8 @@ def _queries(f, rng):
         "q=tag:%22open", "q=is:new", "q=IS:NEW%20tea", "q=is:newer", "q=---", "q=%20%20", "q=x_y",
         "q=tag:ceramics%20tag:plants&tag=ceramics", "q=atag:x", "q=tag:", "q=plants&untagged=1",
         "q=plants&sort=saved&order=asc&limit=5", "q=%22quoted%22", "q=a*b",
-    ]
+    ] + [f"q={quote(t)}" for t in UNICODE_SEARCHES] + [
+        f"tag={quote(t)}" for t in ("été", "ÉTÉ", "\u00a0été\u3000", "two\u2003words", "two\x1cwords")]
     mixes = []
     pieces = ["sort=saved", "order=asc", f"platform={plat}", "kind=image", "kind=video", "review=kept",
               "review=unreviewed", "tag=plants", "tag=ceramics", "untagged=1", "person=1", "person=2", "new=1",
@@ -551,6 +593,20 @@ def _queries(f, rng):
     for _ in range(60):
         mixes.append("&".join(rng.sample(pieces, rng.randint(2, 5))))
     return one + mixes
+
+
+# Search text beyond ASCII: accents (any case, with or without them),
+# other scripts, emoji, Python's own whitespace and its re.IGNORECASE
+# (İ and ı for i, ſ for s, K for k is not one of them).
+UNICODE_SEARCHES = (
+    "café", "CAFÉ", "cafe", "Caf", "über", "UBER", "ÜBER night", "émoji", "Émo", "naive", "NAÏVE", "naïv",
+    "李小龙", "李", "東京", "タワー", "東京タワー", "ΣΟΦΙΑ", "σοφία", "σοφ", "straße", "STRASSE", "strasse",
+    "Ⅻ", "x²", "²", "école", "ÉCOLE", "ångström", "angstrom", "İstanbul", "istanbul", "ı", "🌿", "🌿 tea",
+    "tea🌿", "plants\u00a0night", "\u3000sea\u3000", "sea\u2003rain", "\x1cglaze\x1f", "kiln\x00",
+    "tag:été", "TAG:\"été\"\u00a0rain", "tag:ÉTÉ", "\u00a0tag:plants", "x\u3000tag:plants",
+    "İS:NEW", "ıs:new tea", "iſ:new", "is:new\u00a0sea", "is:new\u200bsea", "\u2028is:new",
+    "Kiln", "\u212ailn", "ß", "Ꮳ", "ǅ", "ﬁ", "ｆｕｌｌ", "٣", "a\u0301", "\u0301",
+)
 
 
 def test_the_native_routes_are_flasks_on_every_filter(api_front):
@@ -598,8 +654,12 @@ def test_validators_and_what_goes_to_the_backend(api_front):
                         {**API, "If-Modified-Since": "Thu, 01 Jan 1970 00:00:00 GMT"}, {**API, "Range": "bytes=0-1"},
                         {**API, "Accept-Encoding": "gzip;level=9"}, {**API, "If-Match": "*"}):
             native_same(f, path, headers, side="proxy")
-    for qs in ("q=caf%C3%A9", "limit=%205", "limit=+5", "limit=1_0", "tag=a%E2%80%83b", "q=%FF", "offset=%"):
+    for qs in ("limit=%205", "limit=+5", "limit=1_0", "q=%FF", "offset=%"):
         native_same(f, f"/api/posts?{qs}", side="proxy")
+    for path in ("/api/people?q=%C3%A9", "/api/people?q=a%09b", "/api/people?q=" + "x" * 201,
+                 "/api/collections/%D9%A3", "/api/collections/-1", "/api/collections/99999999999999999999",
+                 "/api/collections/1/", "/api/collections/1?offset=%205", "/api/people/1", "/api/tags?x=%FF"):
+        assert same(f, "GET", path, API)[3] == "proxy", path
     for method in ("HEAD", "POST"):
         assert same(f, method, "/api/stats", API)[3] == "proxy"
     for path in ("/api/posts/", "/api/posts/a/b/c", "/api/posts/a%2Fb/c", "/api/stats/", "/api/authors?x=%FF"):
@@ -611,7 +671,9 @@ def test_a_write_shows_in_the_next_answer(api_front):
     route read (and cached), then a write, then read again."""
     f = api_front
     paths = ("/api/stats", "/api/stats?person=1", "/api/authors", "/api/new", "/api/posts?review=kept",
-             "/api/posts/summary?review=kept", "/api/posts?untagged=1", "/api/posts?tag=ceramics")
+             "/api/posts/summary?review=kept", "/api/posts?untagged=1", "/api/posts?tag=ceramics",
+             "/api/people", "/api/people?q=ali", "/api/tags", "/api/collections", "/api/collections/1",
+             "/api/collections/3?limit=5", "/api/posts?q=%C3%A9t%C3%A9")
     plat, post_id = f["posts"][5]
     pid = f"{plat}:{post_id}"
     conn = http.client.HTTPConnection("127.0.0.1", f["flask"], timeout=10)
@@ -629,6 +691,15 @@ def test_a_write_shows_in_the_next_answer(api_front):
         ("/api/tags/apply", {"posts": [pid], "add": ["ceramics", "brand new"], "remove": []}),
         ("/api/new/mute", {"person": 1, "muted": True}),
         ("/api/new/seen", {}),
+        ("/api/people/1", {"labels": ["New label"], "rating": 3, "gender": "Male", "country": "DE",
+                           "aliases": ["Ally"]}),
+        ("/api/people", {"name": "Brand New", "accounts": [{"platform": f["accounts"][7][0],
+                                                            "id": f["accounts"][7][1]}]}),
+        ("/api/tags/color", {"name": "plants", "color": "#00ff00"}),
+        ("/api/collections/1/add", {"posts": [pid]}),
+        ("/api/collections/3/add", {"posts": [pid]}),
+        ("/api/collections/3/cover", {"post": pid}),
+        ("/api/collections", {"name": "Another one"}),
     ]
     for write in writes:
         before = {p: native_same(f, p)[2] for p in paths}
@@ -650,3 +721,127 @@ def test_a_write_from_outside_the_backend_shows_too(api_front):
     other.commit()
     other.close()
     assert native_same(f, "/api/stats")[2] != first
+
+
+PEOPLE_SEARCHES = ("", "ali", "ALI", "  al  ice ", "acct", "acct.0", "zo", "female", "fr", "potter", "1000",
+                   "old.name", "renamed", "nobody", "not.scanned", "zzz", "a b c", "e", "x" * 200)
+
+
+def test_people_tags_and_collections_are_flasks(api_front):
+    f = api_front
+    for headers in (API, GZ):
+        for q in PEOPLE_SEARCHES:
+            assert native_same(f, f"/api/people?q={quote(q)}", headers)[0] == 200, q
+        assert native_same(f, "/api/people", headers)[0] == 200
+        assert native_same(f, "/api/tags", headers)[0] == 200
+        assert native_same(f, "/api/collections", headers)[0] == 200
+        for cid in ("1", "2", "3", "4", "5", "007", "0", "99", "123456789012345"):
+            for qs in ("", "?offset=3&limit=4", "?limit=0", "?limit=500", "?offset=-1", "?offset=x", "?offset=1000"):
+                status = native_same(f, f"/api/collections/{cid}{qs}", headers)[0]
+                assert status == (200 if cid in ("1", "2", "3", "4", "5") else 404), (cid, qs)
+    people = _json.loads(native_same(f, "/api/people")[2])
+    by_id = {p["id"]: p for p in people}
+    # What the data above is meant to show, so the comparison is not of nothing.
+    assert by_id[1]["labels"] and by_id[1]["aliases"] and by_id[1]["rating"] == 7 and by_id[2]["no_sync"]
+    assert [a["count"] for a in by_id[5]["accounts"]] == [0, 0] and by_id[5]["accounts"][1]["no_sync"]
+    tags = _json.loads(native_same(f, "/api/tags")[2])
+    assert {t["name"]: t["unused"] for t in tags}["never used"] is True
+    assert {t["name"]: (t["count"], t["unused"]) for t in tags}["only trashed"] == (0, False)
+
+
+def test_unicode_search_is_answered_natively(api_front):
+    """Search text beyond ASCII is read here (Python's str.isalnum, its
+    whitespace and re.IGNORECASE), and matches what Flask finds."""
+    f = api_front
+    found = 0
+    for t in UNICODE_SEARCHES:
+        for headers in (API, GZ):
+            status, _, body = native_same(f, f"/api/posts?q={quote(t)}", headers)
+            assert status == 200
+            if headers is API:
+                found += _json.loads(body)["total"] > 0
+        native_same(f, f"/api/posts/summary?q={quote(t)}")
+    assert found > 20
+
+
+def test_unicode_search_waits_for_the_same_unicode_database(api_front):
+    """A backend whose Python reads Unicode from another database than the
+    front's table is answered by the backend, for any text beyond ASCII."""
+    f = api_front
+    state = {**native.library_state(), "unicode": "0.0.0"}
+    f["handle"].publish(state)
+    deadline = time.time() + 10
+    while same(f, "GET", "/api/posts?q=caf%C3%A9", API)[3] != "proxy":
+        assert time.time() < deadline
+        time.sleep(0.05)
+    for t in ("café", "李", "tea sea", "is:new　tea"):
+        native_same(f, f"/api/posts?q={quote(t)}", side="proxy")
+    native_same(f, "/api/posts?q=caf")
+    native_same(f, "/api/posts?tag=%C3%A9t%C3%A9")
+    native_same(f, "/api/posts?tag=two%E2%80%83words", side="proxy")
+    f["handle"].publish(native.library_state())
+    while same(f, "GET", "/api/posts?q=caf%C3%A9", API)[3] != "native":
+        assert time.time() < deadline
+        time.sleep(0.05)
+
+
+def test_the_front_reads_unicode_as_this_python(api_front):
+    """pyuni.rs is scripts/gen_pyunicode.py's output for this Python."""
+    import importlib.util
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "gen_pyunicode.py")
+    spec = importlib.util.spec_from_file_location("gen_pyunicode", path)
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    with open(gen.OUT, encoding="utf-8") as fh:
+        assert fh.read() == gen.render(), "run scripts/gen_pyunicode.py"
+
+
+def test_an_empty_library_is_flasks(env, monkeypatch, tool_guard):
+    f = _serve(env, monkeypatch, tool_guard)
+    try:
+        for path in ("/api/people", "/api/people?q=x", "/api/tags", "/api/collections", "/api/collections/1",
+                     "/api/posts?q=%C3%A9t%C3%A9", "/api/authors"):
+            status, _, body = native_same(f, path)
+            assert status in (200, 404), path
+    finally:
+        f["handle"].stop()
+        f["server"].shutdown()
+
+
+def test_a_write_to_one_table_drops_what_read_it(api_front):
+    """The front keeps a value until a table it read is written to (the
+    backend's table_versions, #310): a write from outside to each table
+    these routes read shows in the next answer, and one to a table they do
+    not read leaves them as they were."""
+    f = api_front
+    plat, aid = f["accounts"][3][:2]
+    writes = [
+        ("/api/people", "INSERT INTO person_labels(person_id, label, at) VALUES (2, 'from outside', 1)"),
+        ("/api/people", "INSERT INTO person_aliases(person_id, alias, at) VALUES (3, 'outside', 1)"),
+        ("/api/people", "UPDATE people SET rating = 4 WHERE id = 5"),
+        ("/api/people", "INSERT INTO no_sync_people(person_id, at) VALUES (4, 1)"),
+        ("/api/people", f"INSERT INTO account_files(path, platform, author_id, handle, at) "
+                        f"VALUES ('/y/id', '{plat}', '{aid}', 'from.outside', {NOW + 99})"),
+        ("/api/authors", f"INSERT INTO handle_renames(platform, author_id, old, new, at) "
+                         f"VALUES ('{plat}', '{aid}', 'a', 'b.outside', {NOW + 999})"),
+        ("/api/tags", "UPDATE tags SET color = '#123456' WHERE id = 2"),
+        ("/api/tags", "DELETE FROM post_tags WHERE tag_id = 1"),
+        ("/api/collections", "UPDATE collections SET name = 'Renamed outside' WHERE id = 1"),
+        ("/api/collections", "DELETE FROM media WHERE post_id IN (SELECT post_id FROM collection_posts "
+                             "WHERE collection_id = 1)"),
+        ("/api/posts?q=outside", "UPDATE posts_fts SET text = 'outside' WHERE rowid = 3"),
+    ]
+    sqlite3 = __import__("sqlite3")
+    for path, sql in writes:
+        first = native_same(f, path)[2]
+        other = sqlite3.connect(db._path)
+        other.execute(sql)
+        other.commit()
+        other.close()
+        assert native_same(f, path)[2] != first, sql
+    before = {p: native_same(f, p)[2] for p in ("/api/people", "/api/tags", "/api/collections", "/api/authors")}
+    other = sqlite3.connect(db._path)
+    other.execute("DELETE FROM unmatched")
+    other.commit()
+    other.close()
+    assert {p: native_same(f, p)[2] for p in before} == before

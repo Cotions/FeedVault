@@ -1,20 +1,27 @@
 //! The database side of the native API: read-only connections to the
 //! library's SQLite file, and a cache that can never serve an answer older
-//! than the last write.
+//! than the last write to what it read.
 //!
-//! The cache works as the backend's db._memo does: each value is stored
-//! with the database's ``PRAGMA data_version`` as read before its read
-//! transaction began, on a connection of its own that never writes. SQLite
-//! changes that number whenever another connection (the backend's, in any
-//! thread or process) commits, so a value is served again only while
-//! nothing was written since. A commit landing between the read of the
-//! version and the start of the transaction can only make a cached value
-//! newer than its label, never older.
+//! The cache works as the backend's db._memo does (#310): each value is
+//! stored with the tables its statements read (SQLite's authorizer reports
+//! them as they are prepared, nested memos' included) and those tables'
+//! write counts (table_versions, bumped by triggers on every insert, update
+//! or delete, from any connection or process). A value is served again
+//! while none of them changed: a review decision no longer drops the
+//! account list. A value that read a table not counted (the FTS index, a
+//! database before migration 38) carries ``PRAGMA data_version`` instead,
+//! which any commit by another connection changes.
+//!
+//! Both are read before the read transaction begins, on a connection of
+//! their own that never writes: a commit landing in between can only make
+//! a cached value newer than its label, never older.
 
 use std::any::Any;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::{Connection, OpenFlags};
 
 use crate::api_json::Unsupported;
@@ -40,15 +47,58 @@ pub type R<T> = Result<T, Bail>;
 
 const CACHE_MAX: usize = 128; // db.CACHE_MAX
 const IDLE_MAX: usize = 16;
+/// A table read outside the main database (db.UNVERSIONED): never counted.
+const UNVERSIONED: &str = " unversioned";
 
 type Cached = Arc<dyn Any + Send + Sync>;
+/// The tables a memo is computing reads, innermost memo last.
+type Reads = Arc<Mutex<Vec<BTreeSet<String>>>>;
+type Counts = Arc<HashMap<String, i64>>;
+
+/// What a cached value is valid for (db._label).
+#[derive(PartialEq, Debug)]
+enum Label {
+    Counts(Vec<i64>),
+    Any(i64),
+}
+
+fn label(tables: &[String], gen: i64, counts: &HashMap<String, i64>) -> Label {
+    let mut out = Vec::with_capacity(tables.len());
+    for t in tables {
+        match counts.get(t) {
+            Some(v) => out.push(*v),
+            None => return Label::Any(gen),
+        }
+    }
+    Label::Counts(out)
+}
+
+struct Entry {
+    key: String,
+    /// Sorted, each once.
+    tables: Arc<Vec<String>>,
+    label: Label,
+    value: Cached,
+}
+
+struct Pooled {
+    conn: Connection,
+    reads: Reads,
+}
+
+struct Watch {
+    db: PathBuf,
+    conn: Connection,
+    /// The counts as of a data_version.
+    counts: Option<(i64, Counts)>,
+}
 
 #[derive(Default)]
 pub struct ApiDb {
-    idle: Mutex<Vec<(PathBuf, Connection)>>,
-    watch: Mutex<Option<(PathBuf, Connection)>>,
-    /// key -> (data_version, value), oldest first.
-    cache: Mutex<Vec<(String, i64, Cached)>>,
+    idle: Mutex<Vec<(PathBuf, Pooled)>>,
+    watch: Mutex<Option<Watch>>,
+    /// Oldest first.
+    cache: Mutex<Vec<Entry>>,
     /// The database the cache is for.
     cache_db: Mutex<Option<PathBuf>>,
 }
@@ -59,33 +109,66 @@ fn open(db: &Path) -> R<Connection> {
     Ok(c)
 }
 
+/// A pooled connection: its authorizer adds each table a statement reads
+/// to the innermost memo computing, if any (db._Reads).
+fn open_pooled(db: &Path) -> R<Pooled> {
+    let conn = open(db)?;
+    let reads: Reads = Arc::default();
+    let seen = reads.clone();
+    conn.authorizer(Some(move |ctx: AuthContext<'_>| {
+        if let AuthAction::Read { table_name, .. } = ctx.action {
+            if !table_name.is_empty() {
+                if let Some(top) = seen.lock().unwrap().last_mut() {
+                    let name = match ctx.database_name {
+                        Some("main") | None => table_name,
+                        _ => UNVERSIONED,
+                    };
+                    if !top.contains(name) {
+                        top.insert(name.to_string());
+                    }
+                }
+            }
+        }
+        Authorization::Allow
+    }));
+    Ok(Pooled { conn, reads })
+}
+
 /// A connection taken from the pool for one request, on a read transaction
 /// of its own; given back when dropped.
 pub struct Reader<'a> {
     owner: &'a ApiDb,
     db: PathBuf,
-    conn: Option<Connection>,
-    /// The data_version read just before the transaction began.
-    pub version: i64,
+    conn: Option<Pooled>,
+    /// The data_version and table counts read just before the transaction began.
+    version: i64,
+    counts: Counts,
 }
 
 impl std::ops::Deref for Reader<'_> {
     type Target = Connection;
     fn deref(&self) -> &Connection {
-        self.conn.as_ref().unwrap()
+        &self.conn.as_ref().unwrap().conn
     }
 }
 
 impl Drop for Reader<'_> {
     fn drop(&mut self) {
-        let Some(conn) = self.conn.take() else { return };
-        if conn.execute_batch("ROLLBACK").is_err() && !conn.is_autocommit() {
+        let Some(p) = self.conn.take() else { return };
+        p.reads.lock().unwrap().clear();
+        if p.conn.execute_batch("ROLLBACK").is_err() && !p.conn.is_autocommit() {
             return; // stuck in a transaction: not reused
         }
         let mut idle = self.owner.idle.lock().unwrap();
         if idle.len() < IDLE_MAX {
-            idle.push((std::mem::take(&mut self.db), conn));
+            idle.push((std::mem::take(&mut self.db), p));
         }
+    }
+}
+
+impl Reader<'_> {
+    fn reads(&self) -> &Reads {
+        &self.conn.as_ref().unwrap().reads
     }
 }
 
@@ -98,13 +181,35 @@ impl ApiDb {
         self.cache.lock().unwrap().clear();
     }
 
-    fn data_version(&self, db: &Path) -> R<i64> {
+    /// db._snapshot: (data_version, {table: write count}), the counts read
+    /// again only when the data_version moved, and after it.
+    fn snapshot(&self, db: &Path) -> R<(i64, Counts)> {
         let mut watch = self.watch.lock().unwrap();
-        if watch.as_ref().map(|(p, _)| p.as_path()) != Some(db) {
-            *watch = Some((db.to_path_buf(), open(db)?));
+        if watch.as_ref().map(|w| w.db.as_path()) != Some(db) {
+            *watch = Some(Watch {
+                db: db.to_path_buf(),
+                conn: open(db)?,
+                counts: None,
+            });
         }
-        let conn = &watch.as_ref().unwrap().1;
-        Ok(conn.query_row("PRAGMA data_version", [], |r| r.get(0))?)
+        let w = watch.as_mut().unwrap();
+        let gen: i64 = w.conn.query_row("PRAGMA data_version", [], |r| r.get(0))?;
+        if let Some((g, c)) = &w.counts {
+            if *g == gen {
+                return Ok((gen, c.clone()));
+            }
+        }
+        let mut counts = HashMap::new();
+        // Not there (a database before migration 38): nothing is counted.
+        if let Ok(mut st) = w.conn.prepare("SELECT name, v FROM table_versions") {
+            let mut q = st.query([])?;
+            while let Some(row) = q.next()? {
+                counts.insert(row.get::<_, String>(0)?, row.get::<_, i64>(1)?);
+            }
+        }
+        let counts = Arc::new(counts);
+        w.counts = Some((gen, counts.clone()));
+        Ok((gen, counts))
     }
 
     /// A pooled connection to ``db`` with a read transaction begun.
@@ -113,15 +218,16 @@ impl ApiDb {
             let mut idle = self.idle.lock().unwrap();
             idle.iter().position(|(p, _)| p == db).map(|i| idle.swap_remove(i).1)
         };
-        let conn = match found {
+        let p = match found {
             Some(c) => c,
-            None => open(db)?,
+            None => open_pooled(db)?,
         };
-        let version = self.data_version(db)?;
-        conn.execute_batch("BEGIN")?;
+        let (version, counts) = self.snapshot(db)?;
+        p.conn.execute_batch("BEGIN")?;
         // A read transaction starts at its first read: make it now, so the
         // snapshot is no older than the version above.
-        conn.query_row("SELECT 1 FROM sqlite_master LIMIT 1", [], |_| Ok(()))
+        p.conn
+            .query_row("SELECT 1 FROM sqlite_master LIMIT 1", [], |_| Ok(()))
             .or_else(|e| match e {
                 rusqlite::Error::QueryReturnedNoRows => Ok(()),
                 e => Err(e),
@@ -129,12 +235,15 @@ impl ApiDb {
         Ok(Reader {
             owner: self,
             db: db.to_path_buf(),
-            conn: Some(conn),
+            conn: Some(p),
             version,
+            counts,
         })
     }
 
-    /// ``compute(reader)``, cached under ``key`` until the next write.
+    /// ``compute(reader)``, cached under ``key`` until a table it read is
+    /// written to (db._memo). Memos called inside ``compute`` add their
+    /// tables to its own.
     pub fn memo<T: Any + Send + Sync>(
         &self,
         r: &Reader<'_>,
@@ -148,23 +257,44 @@ impl ApiDb {
                 *cache_db = Some(r.db.clone());
             }
         }
-        {
+        let hit = {
             let cache = self.cache.lock().unwrap();
-            if let Some((_, v, val)) = cache.iter().find(|(k, _, _)| k == key) {
-                if *v == r.version {
-                    if let Ok(val) = val.clone().downcast::<T>() {
-                        return Ok(val);
-                    }
-                }
+            cache
+                .iter()
+                .find(|e| e.key == key)
+                .filter(|e| e.label == label(&e.tables, r.version, &r.counts))
+                .and_then(|e| Some((e.tables.clone(), e.value.clone().downcast::<T>().ok()?)))
+        };
+        if let Some((tables, value)) = hit {
+            if let Some(top) = r.reads().lock().unwrap().last_mut() {
+                top.extend(tables.iter().cloned());
             }
+            return Ok(value);
         }
-        let value = Arc::new(compute(r)?);
+        r.reads().lock().unwrap().push(BTreeSet::new());
+        let result = compute(r);
+        let read = {
+            let mut reads = r.reads().lock().unwrap();
+            let read = reads.pop().unwrap_or_default();
+            if let Some(top) = reads.last_mut() {
+                top.extend(read.iter().cloned());
+            }
+            read
+        };
+        let value = Arc::new(result?);
+        let tables: Vec<String> = read.into_iter().collect();
+        let entry = Entry {
+            key: key.to_string(),
+            label: label(&tables, r.version, &r.counts),
+            tables: Arc::new(tables),
+            value: value.clone() as Cached,
+        };
         let mut cache = self.cache.lock().unwrap();
-        cache.retain(|(k, _, _)| k != key);
+        cache.retain(|e| e.key != key);
         while cache.len() >= CACHE_MAX {
             cache.remove(0);
         }
-        cache.push((key.to_string(), r.version, value.clone() as Cached));
+        cache.push(entry);
         Ok(value)
     }
 }

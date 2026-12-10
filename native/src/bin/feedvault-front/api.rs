@@ -1,7 +1,8 @@
 //! The read-only API routes the pages ask most, answered here straight from
 //! SQLite (api_posts.rs, api_accounts.rs) instead of waiting for Python's
 //! lock: GET /api/posts, /api/posts/summary, /api/posts/<platform>/<id>,
-//! /api/stats, /api/authors and /api/new.
+//! /api/stats, /api/authors, /api/new, /api/people, /api/tags,
+//! /api/collections and /api/collections/<id> (api_people.rs).
 //!
 //! The answer is the one app.py gives, byte for byte: the same JSON
 //! (api_json.rs), the same ETag (the SHA-1 of the body, weak), 304 for a
@@ -103,6 +104,10 @@ enum Route {
     Stats,
     Authors,
     New,
+    People,
+    Tags,
+    Collections,
+    Collection(i64),
 }
 
 fn route(path: &str) -> Option<Route> {
@@ -112,6 +117,19 @@ fn route(path: &str) -> Option<Route> {
         "/api/stats" => Route::Stats,
         "/api/authors" => Route::Authors,
         "/api/new" => Route::New,
+        "/api/people" => Route::People,
+        "/api/tags" => Route::Tags,
+        "/api/collections" => Route::Collections,
+        _ if path.starts_with("/api/collections/") => {
+            // <int:cid>: ASCII digits only here (Werkzeug's \d takes any
+            // decimal digit), and a number SQLite can hold.
+            let id = path.strip_prefix("/api/collections/")?;
+            let digits = id.trim_start_matches('0');
+            if id.is_empty() || !id.bytes().all(|c| c.is_ascii_digit()) || digits.len() > 15 {
+                return None;
+            }
+            Route::Collection(digits.parse().unwrap_or(0))
+        }
         _ => {
             // /api/posts/<platform>/<post_id>: two segments, neither empty
             // nor an escaped slash (Werkzeug would route that elsewhere).
@@ -237,11 +255,14 @@ fn asked(req: &Request<Incoming>) -> Option<(Option<String>, bool)> {
 fn answer(api: &ApiDb, lib: &Library, route: &Route, query: &Query) -> R<(StatusCode, J)> {
     let db = lib.db.as_deref().ok_or(Bail)?;
     let r = api.reader(db)?;
-    let env = Env { ffmpeg: lib.ffmpeg };
+    let env = Env {
+        ffmpeg: lib.ffmpeg,
+        unicode: lib.unicode.as_deref() == Some(crate::pyuni::VERSION),
+    };
     let ok = |j: J| Ok((StatusCode::OK, j));
     match route {
         Route::Posts => ok(crate::api_posts::list_posts(api, &r, query, env)?),
-        Route::Summary => ok(crate::api_posts::posts_summary(api, &r, query)?),
+        Route::Summary => ok(crate::api_posts::posts_summary(api, &r, query, env)?),
         Route::Stats => ok(crate::api_posts::stats(
             api,
             &r,
@@ -249,6 +270,16 @@ fn answer(api: &ApiDb, lib: &Library, route: &Route, query: &Query) -> R<(Status
         )?),
         Route::Authors => ok(crate::api_accounts::authors(api, &r)?),
         Route::New => ok(crate::api_accounts::new_posts(api, &r)?),
+        Route::People => ok(crate::api_people::people(api, &r, query)?),
+        Route::Tags => ok(crate::api_people::tags(api, &r)?),
+        Route::Collections => ok(crate::api_people::collections(api, &r, env)?),
+        Route::Collection(cid) => match crate::api_people::collection(&r, *cid, query, env)? {
+            Some(j) => ok(j),
+            None => Ok((
+                StatusCode::NOT_FOUND,
+                obj([("ok", J::Bool(false)), ("error", "no such collection".into())]),
+            )),
+        },
         Route::Post(p, id) => match crate::api_posts::get_post(&r, p, id, env)? {
             Some(j) => ok(j),
             None => Ok((

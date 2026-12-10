@@ -154,13 +154,18 @@ class Front:
 
 def library_state():
     """What the front needs of the open library: its database, media roots
-    and data folder (for cached thumbnails), and whether ffmpeg makes a
-    video's thumbnail (a grid cover's URL depends on it: db._cover_of)."""
+    and data folder (for cached thumbnails), whether ffmpeg makes a
+    video's thumbnail (a grid cover's URL depends on it: db._cover_of), and
+    the version of Python's Unicode database (str.isalnum, db.fts_query:
+    the front reads search text beyond ASCII only when its own table,
+    scripts/gen_pyunicode.py, is of that version)."""
+    import unicodedata
+
     import db                                  # it imports this module's importers
     import thumbs
     cfg = config.load()
     return {"db": db._path, "roots": list(cfg["media_roots"]), "data": cfg["data_directory"],
-            "ffmpeg": thumbs.have_ffmpeg()}
+            "ffmpeg": thumbs.have_ffmpeg(), "unicode": unicodedata.unidata_version}
 
 
 def start_front(listener, upstream_port, on_exit):

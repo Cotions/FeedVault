@@ -11,8 +11,8 @@ Prints one JSON object:
 - ``warm``: p50/p95 (ms) of each GET asked again and again on a kept-alive
   connection (what the backend caches until the next write is cached);
 - ``after_write``: the same, with a write between two asks (a review
-  decision set and cleared), so nothing cached survives: a scan or a sync
-  running, a page loaded after a change;
+  decision set and cleared): what read the decisions is computed again,
+  what did not stays cached (db._memo's per-table counts, and the front's);
 - ``busy``: requests per second and p50/p95 of the page loads, 8 threads
   at once (the pages loading in several tabs while the hashing worker or a
   scan holds Python's lock), with a write every 50 ms.

@@ -164,14 +164,14 @@ pub struct Person {
 }
 
 pub struct Account {
-    platform: String,
-    id: String,
-    handle: Option<String>,
+    pub(crate) platform: String,
+    pub(crate) id: String,
+    pub(crate) handle: Option<String>,
     name: Option<String>,
-    count: i64,
-    bytes: i64,
-    newest: Option<i64>,
-    aliases: Vec<String>,
+    pub(crate) count: i64,
+    pub(crate) bytes: i64,
+    pub(crate) newest: Option<i64>,
+    pub(crate) aliases: Vec<String>,
     person: Option<Person>,
     handles: Spans,
     names: Spans,
@@ -181,8 +181,8 @@ pub struct Account {
 /// db._accounts(sizes=True): in insertion order, with an index by key.
 pub struct Accounts {
     order: Vec<Key>,
-    by_key: HashMap<Key, Account>,
-    alias: HashMap<Key, String>,
+    pub(crate) by_key: HashMap<Key, Account>,
+    pub(crate) alias: HashMap<Key, String>,
 }
 
 fn profile_url(platform: &str, handle: Option<&str>) -> J {
@@ -199,7 +199,21 @@ fn profile_url(platform: &str, handle: Option<&str>) -> J {
 }
 
 impl Account {
-    fn json(&self) -> J {
+    /// What people.text() reads of an account: its handle, name, id,
+    /// aliases, and every handle and name it had (the empty ones left out).
+    pub(crate) fn search_words(&self) -> Vec<String> {
+        let mut out: Vec<String> = vec![];
+        out.extend(self.handle.clone());
+        out.extend(self.name.clone());
+        out.push(self.id.clone());
+        out.extend(self.aliases.iter().cloned());
+        out.extend(self.handles.0.iter().map(|(h, _)| h.clone()));
+        out.extend(self.names.0.iter().map(|(n, _)| n.clone()));
+        out.retain(|w| !w.is_empty());
+        out
+    }
+
+    pub(crate) fn json(&self) -> J {
         obj([
             ("platform", J::Str(self.platform.clone())),
             ("id", J::Str(self.id.clone())),

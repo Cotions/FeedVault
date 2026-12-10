@@ -1,9 +1,9 @@
 //! /api/posts, /api/posts/summary, /api/posts/<platform>/<post_id> and
 //! /api/stats, as backend/db.py answers them (list_posts, post_summary,
 //! get_post with trash.post_size, stats): the same SQL, the same shapes.
-//! The filters this side does not read exactly as Python would (search
-//! text beyond plain ASCII, odd numbers) are refused here (Bail), and the
-//! backend answers those.
+//! The filters this side does not read exactly as Python would (odd
+//! numbers; search text beyond ASCII when the backend's Unicode database
+//! is not pyuni.rs's) are refused here (Bail), and the backend answers those.
 
 use rusqlite::types::Value;
 use rusqlite::{params_from_iter, Row};
@@ -21,7 +21,7 @@ const POSTS: &str = "FROM posts p";
 const TAGGED: &str = "FROM (SELECT DISTINCT post_id FROM post_tags) t CROSS JOIN posts p ON p.id = t.post_id \
                       LEFT JOIN decisions d ON d.post_id = p.id";
 // The columns of p.* that summary() reads, and the decision (db._SELECT).
-const SELECT: &str = "SELECT p.id, p.platform, p.post_id, p.url, p.kind, p.author_id, p.author_handle, \
+pub(crate) const SELECT: &str = "SELECT p.id, p.platform, p.post_id, p.url, p.kind, p.author_id, p.author_handle, \
                       p.author_name, p.posted_at, p.saved_at, p.text, p.likes, p.comments, p.views, p.missing, \
                       d.decision AS decision, p.location, p.album, p.hashtags, p.tool, p.tool_version, p.meta_path \
                       FROM posts p LEFT JOIN decisions d ON d.post_id = p.id";
@@ -96,37 +96,52 @@ pub fn person_arg(q: &Query, name: &str) -> Option<i64> {
     })
 }
 
-/// Bail on whitespace Python's str.split() reads and ASCII splitting does
-/// not (\x1c-\x1f, and the non-ASCII kinds).
-fn plain_spaces(s: &str) -> R<()> {
-    if s.chars()
-        .any(|c| ('\u{1c}'..='\u{1f}').contains(&c) || (!c.is_ascii() && c.is_whitespace()))
-    {
-        return Err(Bail);
+/// Python's str.isspace() (str.split, str.strip, the regexes' \s).
+pub fn py_space(c: char) -> bool {
+    if c.is_ascii() {
+        matches!(c, '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | '\u{1c}'..='\u{1f}' | ' ')
+    } else {
+        crate::pyuni::SPACE.contains(&c)
     }
-    Ok(())
 }
 
-/// Python's whitespace check for ASCII-only text (split_ascii_whitespace
-/// leaves out \x0b, which Python splits on).
-fn py_split(s: &str) -> Vec<&str> {
-    s.split(|c: char| matches!(c, ' ' | '\t' | '\n' | '\r' | '\u{b}' | '\u{c}'))
-        .filter(|w| !w.is_empty())
-        .collect()
+/// Python's str.isalnum() of one character.
+fn py_alnum(c: char) -> bool {
+    if c.is_ascii() {
+        return c.is_ascii_alphanumeric();
+    }
+    let c = c as u32;
+    let t = crate::pyuni::ALNUM;
+    let i = t.partition_point(|&(_, hi)| hi < c);
+    i < t.len() && t[i].0 <= c
 }
 
-pub fn filters(q: &Query) -> R<Filters> {
+/// str.split().
+pub fn py_split(s: &str) -> Vec<&str> {
+    s.split(py_space).filter(|w| !w.is_empty()).collect()
+}
+
+/// str.strip().
+pub fn py_strip(s: &str) -> &str {
+    s.trim_matches(py_space)
+}
+
+/// ``unicode``: Python's Unicode database is the one of pyuni.rs (the
+/// backend said so), so search text beyond ASCII reads the same here.
+pub fn filters(q: &Query, unicode: bool) -> R<Filters> {
     let text = q.get("q").unwrap_or("");
-    // Only plain ASCII search text: Python's str.strip/isalnum/regex read
-    // anything else in ways not worth reproducing.
-    if !text.bytes().all(|c| (0x20..0x7f).contains(&c)) {
+    // Beyond ASCII, str.isalnum() follows Python's Unicode database: only
+    // read here when it is pyuni.rs's.
+    if !unicode && !text.is_ascii() {
         return Err(Bail);
     }
-    let text = text.trim_matches(' ');
+    let text = py_strip(text);
     let opt = |name: &str| q.get(name).filter(|v| !v.is_empty()).map(str::to_string);
     let mut tags = vec![];
     for t in q.get_all("tag") {
-        plain_spaces(t)?;
+        if !unicode && t.chars().any(|c| !c.is_ascii() && py_space(c)) {
+            return Err(Bail);
+        }
         let words = py_split(t);
         if !words.is_empty() {
             tags.push(words.join(" "));
@@ -188,67 +203,91 @@ pub fn int_arg(q: &Query, name: &str, default: i64, lo: i64, hi: i64) -> R<i64> 
 // The search box (db.parse_search, db.fts_query), plain ASCII only
 // ---------------------------------------------------------------------------
 
-fn is_space(c: u8) -> bool {
-    c == b' ' // the only whitespace in text filters() lets through
+/// db._TAG_TERM's letters, re.IGNORECASE: "tag:" (only ASCII folds to them).
+fn is_tag(c: &[char]) -> bool {
+    c.len() >= 4
+        && c[0].eq_ignore_ascii_case(&'t')
+        && c[1].eq_ignore_ascii_case(&'a')
+        && c[2].eq_ignore_ascii_case(&'g')
+        && c[3] == ':'
 }
 
-/// db.parse_search: (the words left, [tag names]).
+/// db._IS_NEW's letters, re.IGNORECASE: Python's re also takes İ and ı for
+/// i, and ſ for s.
+fn is_is_new(c: &[char]) -> bool {
+    c.len() >= 6
+        && matches!(c[0], 'i' | 'I' | '\u{130}' | '\u{131}')
+        && matches!(c[1], 's' | 'S' | '\u{17f}')
+        && c[2] == ':'
+        && c[3].eq_ignore_ascii_case(&'n')
+        && c[4].eq_ignore_ascii_case(&'e')
+        && c[5].eq_ignore_ascii_case(&'w')
+}
+
+/// The text's characters and their byte offsets (one more: the end).
+fn chars_of(q: &str) -> (Vec<char>, Vec<usize>) {
+    let (mut cs, mut at) = (vec![], vec![]);
+    for (i, c) in q.char_indices() {
+        cs.push(c);
+        at.push(i);
+    }
+    at.push(q.len());
+    (cs, at)
+}
+
+/// db.parse_search: (the words left, [tag names]). _TAG_TERM is
+/// ``(?<!\S)tag:(?:"([^"]*)"?|(\S*))``, ignoring case.
 fn parse_search(q: &str) -> (String, Vec<String>) {
-    let b = q.as_bytes();
+    let (c, at) = chars_of(q);
     let (mut out, mut tags) = (String::new(), vec![]);
     let (mut i, mut copied) = (0, 0);
-    while i < b.len() {
-        let start_ok = i == 0 || is_space(b[i - 1]);
-        if start_ok && b.len() >= i + 4 && b[i..i + 4].eq_ignore_ascii_case(b"tag:") {
+    while i < c.len() {
+        if (i == 0 || py_space(c[i - 1])) && is_tag(&c[i..]) {
             let mut j = i + 4;
             let name;
-            if j < b.len() && b[j] == b'"' {
-                let close = b[j + 1..].iter().position(|&c| c == b'"').map(|k| j + 1 + k);
-                match close {
-                    Some(c) => {
-                        name = &q[j + 1..c];
-                        j = c + 1;
+            if j < c.len() && c[j] == '"' {
+                match (j + 1..c.len()).find(|&k| c[k] == '"') {
+                    Some(k) => {
+                        name = &q[at[j + 1]..at[k]];
+                        j = k + 1;
                     }
                     None => {
-                        name = &q[j + 1..];
-                        j = b.len();
+                        name = &q[at[j + 1]..];
+                        j = c.len();
                     }
                 }
             } else {
                 let mut e = j;
-                while e < b.len() && !is_space(b[e]) {
+                while e < c.len() && !py_space(c[e]) {
                     e += 1;
                 }
-                name = &q[j..e];
+                name = &q[at[j]..at[e]];
                 j = e;
             }
             let name = py_split(name).join(" ");
             if !name.is_empty() {
                 tags.push(name);
             }
-            out.push_str(&q[copied..i]);
+            out.push_str(&q[copied..at[i]]);
             out.push(' ');
-            copied = j;
+            copied = at[j];
             i = j;
             continue;
         }
         i += 1;
     }
     out.push_str(&q[copied..]);
-    (out.trim_matches(' ').to_string(), tags)
+    (py_strip(&out).to_string(), tags)
 }
 
-/// db._IS_NEW: every ``is:new`` standing alone, case-insensitively.
+/// db._IS_NEW (``(?<!\S)is:new(?!\S)``, ignoring case): the byte spans.
 fn is_new_spans(q: &str) -> Vec<(usize, usize)> {
-    let b = q.as_bytes();
+    let (c, at) = chars_of(q);
     let mut spans = vec![];
     let mut i = 0;
-    while i + 6 <= b.len() {
-        if (i == 0 || is_space(b[i - 1]))
-            && b[i..i + 6].eq_ignore_ascii_case(b"is:new")
-            && (i + 6 == b.len() || is_space(b[i + 6]))
-        {
-            spans.push((i, i + 6));
+    while i + 6 <= c.len() {
+        if (i == 0 || py_space(c[i - 1])) && is_is_new(&c[i..]) && (i + 6 == c.len() || py_space(c[i + 6])) {
+            spans.push((at[i], at[i + 6]));
             i += 6;
         } else {
             i += 1;
@@ -257,12 +296,10 @@ fn is_new_spans(q: &str) -> Vec<(usize, usize)> {
     spans
 }
 
-/// db.fts_query.
+/// db.fts_query: each run of str.isalnum() characters (and _) a quoted
+/// term, the last one a prefix.
 fn fts_query(q: &str) -> Option<String> {
-    let cleaned: String = q
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { ' ' })
-        .collect();
+    let cleaned: String = q.chars().map(|c| if py_alnum(c) || c == '_' { c } else { ' ' }).collect();
     let words: Vec<&str> = cleaned.split(' ').filter(|w| !w.is_empty()).collect();
     if words.is_empty() {
         return None;
@@ -306,7 +343,7 @@ fn post_filter(f: &Filters) -> Option<Clause> {
             at = e;
         }
         out.push_str(&rest[at..]);
-        q = out.trim_matches(' ').to_string();
+        q = py_strip(&out).to_string();
     }
     if !q.is_empty() {
         let m = fts_query(&q)?;
@@ -402,10 +439,12 @@ fn count(r: &Reader<'_>, sql: &str, args: &[Value]) -> R<i64> {
 #[derive(Clone, Copy)]
 pub struct Env {
     pub ffmpeg: Option<bool>,
+    /// The backend's Unicode database is pyuni.rs's (search text beyond ASCII).
+    pub unicode: bool,
 }
 
 /// The first media row of a post: (id, kind, poster_path, width, height).
-struct First {
+pub(crate) struct First {
     id: i64,
     kind: Option<String>,
     poster: bool,
@@ -414,7 +453,7 @@ struct First {
     duration: J,
 }
 
-fn first_of(row: &Row, at: usize) -> R<First> {
+pub(crate) fn first_of(row: &Row, at: usize) -> R<First> {
     Ok(First {
         id: col::int(row, at)?.ok_or(Bail)?,
         kind: col::text(row, at + 1)?,
@@ -451,7 +490,7 @@ fn duration(row: &Row, kind: usize, seconds: usize) -> R<J> {
     })
 }
 
-fn cover_of(m: Option<&First>, env: Env) -> R<J> {
+pub(crate) fn cover_of(m: Option<&First>, env: Env) -> R<J> {
     let Some(m) = m else { return Ok(J::Null) };
     let (w, h) = match (m.width, m.height) {
         (Some(w), Some(h)) if w != 0 && h != 0 && w > 0 && h > 0 => (J::Int(w), J::Int(h)),
@@ -529,7 +568,7 @@ fn marks(n: usize) -> String {
 }
 
 /// db.summaries: every row's summary in a fixed number of queries.
-fn summaries(r: &Reader<'_>, sql: &str, args: &[Value], env: Env) -> R<Vec<J>> {
+pub(crate) fn summaries(r: &Reader<'_>, sql: &str, args: &[Value], env: Env) -> R<Vec<J>> {
     let mut stmt = r.prepare(sql)?;
     let mut rows = stmt.query(params_from_iter(args.iter()))?;
     // The rows are read whole first, as fetchall() does.
@@ -597,7 +636,7 @@ fn summaries(r: &Reader<'_>, sql: &str, args: &[Value], env: Env) -> R<Vec<J>> {
 
 /// GET /api/posts.
 pub fn list_posts(db: &ApiDb, r: &Reader<'_>, q: &Query, env: Env) -> R<J> {
-    let f = filters(q)?;
+    let f = filters(q, env.unicode)?;
     let sort = if q.get("sort").unwrap_or("posted") == "saved" {
         "saved"
     } else {
@@ -666,8 +705,8 @@ pub fn list_posts(db: &ApiDb, r: &Reader<'_>, q: &Query, env: Env) -> R<J> {
 }
 
 /// GET /api/posts/summary.
-pub fn posts_summary(db: &ApiDb, r: &Reader<'_>, q: &Query) -> R<J> {
-    let f = filters(q)?;
+pub fn posts_summary(db: &ApiDb, r: &Reader<'_>, q: &Query, env: Env) -> R<J> {
+    let f = filters(q, env.unicode)?;
     let Some(c) = post_filter(&f) else {
         return Ok(obj([("posts", J::Int(0)), ("media", J::Int(0)), ("bytes", J::Int(0))]));
     };
@@ -994,5 +1033,22 @@ mod tests {
         assert_eq!(fts_query("a-b c"), Some("\"a\" AND \"b\" AND \"c\"*".into()));
         assert_eq!(fts_query("--"), None);
         assert_eq!(is_new_spans("is:new x IS:NEW is:newer"), vec![(0, 6), (9, 15)]);
+    }
+
+    #[test]
+    fn search_text_beyond_ascii_as_python_reads_it() {
+        assert_eq!(fts_query("café 李小龙"), Some("\"café\" AND \"李小龙\"*".into()));
+        assert_eq!(fts_query("x² Ⅻ"), Some("\"x²\" AND \"Ⅻ\"*".into()));
+        assert_eq!(fts_query("tea🌿sea"), Some("\"tea\" AND \"sea\"*".into()));
+        // A combining accent is not alphanumeric for Python: it splits.
+        assert_eq!(fts_query("e\u{301}t"), Some("\"e\" AND \"t\"*".into()));
+        assert_eq!(fts_query("🌿 ·"), None);
+        let (r, t) = parse_search("\u{a0}tag:été\u{3000}x tag:\"a\u{2003} b\"");
+        assert_eq!((r.as_str(), t), ("x", vec!["été".to_string(), "a b".to_string()]));
+        assert_eq!(parse_search("étag:x").1, Vec::<String>::new());
+        let q = "İS:NEW a ıſ:new\u{85}iſ:NEW\u{200b}";
+        assert_eq!(is_new_spans(q).len(), 2);
+        assert!(py_space('\u{1c}') && py_space('\u{3000}') && !py_space('\u{200b}'));
+        assert_eq!(py_strip("\u{a0} x \u{2029}"), "x");
     }
 }
