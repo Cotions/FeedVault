@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { getPost, deleteItems, getTags, applyTags } from "../lib/api";
+import { getPost, deleteItems, getTags, applyTags, setDecision } from "../lib/api";
 import { setTagColors } from "../lib/tagColors";
 import { useApi } from "../lib/useApi";
 import { useScan } from "../lib/scan";
@@ -18,13 +18,27 @@ import TagInput from "../components/TagInput";
 import CollectionDialog from "../components/CollectionDialog";
 import PageHeader from "../components/PageHeader";
 import { browseAt, browseMoved } from "../lib/browse";
+import { restoreFocus, trapTab } from "../lib/layout";
 
 // A delete's size, as the post's `disk` gives it beforehand and the delete
 // reports after: every file, metadata included, so both say the same.
 const sizeText = r => `${plural(r.files ?? 0, "file")} including metadata, ${fmtBytes(r.bytes ?? 0)}`;
 
+// Review's keys, where they mean something here (#293): one map for both.
+const SHORTCUTS = [
+  ["K", "Keep"],
+  ["D", "Trash the post (asks first)"],
+  ["T", "Tag this post"],
+  ["C", "Add this post to a collection"],
+  ["J / Shift+←", "Previous post of the list"],
+  ["L / Shift+→", "Next post of the list"],
+  ["← / →", "Previous / next item (a post of one item: post)"],
+  ["Esc", "Back to the list"],
+  ["?", "This help"],
+];
+
 /* The post's tags: remove with ×, add with autocomplete. */
-function PostTags({ post, onChanged }) {
+function PostTags({ post, onChanged, inputRef }) {
   const toast = useToast();
   const tagsApi = useApi(getTags, 0);
   useEffect(() => { if (tagsApi.data) setTagColors(tagsApi.data); }, [tagsApi.data]);
@@ -49,7 +63,7 @@ function PostTags({ post, onChanged }) {
     <div className="card post-tags">
       <div className="card-title"><Icon name="tag" size={13} />Tags</div>
       {tags.length > 0 && <TagChips tags={tags} onRemove={name => change({ remove: [name] })} busy={busy} />}
-      <TagInput tags={tagsApi.data || []} exclude={tags} onAdd={name => change({ add: [name] })} />
+      <TagInput tags={tagsApi.data || []} exclude={tags} onAdd={name => change({ add: [name] })} inputRef={inputRef} />
     </div>
   );
 }
@@ -92,6 +106,10 @@ export default function PostPage() {
   const [delErrors, setDelErrors] = useState(null);
   const [collecting, setCollecting] = useState(false);
   const [shownItem, setShownItem] = useState(0);     // the carousel's item, for File details' Trash item
+  const [decided,   setDecided]   = useState({});    // post id -> decision set here ("keep" or null)
+  const [keeping,   setKeeping]   = useState(false);
+  const [help,      setHelp]      = useState(false);
+  const tagRef = useRef(null);
 
   // Back returns to the feed exactly as it was (filters, scroll) when we came
   // from inside the app; a direct link has no history, so go to the feed.
@@ -107,32 +125,82 @@ export default function PostPage() {
   }, [navigate, location.state]);
   const prevPath = browse?.prev, nextPath = browse?.next;
   const mediaCount = post?.media?.length ?? 0;
+  // A stale post from the previous route must not render under the new URL.
+  const matches = post && post.platform === platform && post.post_id === postId;
+  const decision = matches ? (post.id in decided ? decided[post.id] : post.decision ?? null) : null;
+
+  function ask(c) { setDlgError(null); setConfirm(c); }
+
+  // Keep, or (the button, when kept) back to unreviewed: Review's decision.
+  async function toggleKeep(to = decision === "keep" ? null : "keep") {
+    if (!matches || keeping || to === decision) return;
+    setKeeping(true);
+    try {
+      const r = await setDecision([post.id], to);
+      if (!r?.ok) { toast(r?.error || "Could not change the review status.", "err"); return; }
+      started();   // a kept post is seen: the New count (jobs poll) follows now
+      setDecided(d => ({ ...d, [post.id]: to }));
+    } catch (e) {
+      toast(e.message, "err");
+    } finally {
+      setKeeping(false);
+    }
+  }
+
+  // Review's keys (#293): J / L step along the list (Shift+← / → too, and
+  // the plain arrows when the carousel does not use them), K keeps, D
+  // trashes, T tags, C adds to a collection, ? shows them all.
   useEffect(() => {
     function onKey(e) {
       if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
       const t = e.target;
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable) return;
       if (document.querySelector("dialog[open], [role=alertdialog], [role=dialog]")) return;
-      const key = e.key;
-      // J / K always; the arrows only when the carousel does not use them.
-      const arrows = mediaCount < 2;
-      if (key === "j" || key === "J" || (arrows && key === "ArrowRight")) {
-        if (nextPath) { e.preventDefault(); step(nextPath); }
-      } else if (key === "k" || key === "K" || (arrows && key === "ArrowLeft")) {
-        if (prevPath) { e.preventDefault(); step(prevPath); }
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      const arrows = mediaCount < 2 || e.shiftKey;
+      let handled = true;
+      if (key === "l" || (arrows && key === "ArrowRight")) {
+        if (nextPath) step(nextPath); else handled = false;
+      } else if (key === "j" || (arrows && key === "ArrowLeft")) {
+        if (prevPath) step(prevPath); else handled = false;
       } else if (key === "Escape") {
-        e.preventDefault();
         back();
+      } else if (key === "?") {
+        setHelp(true);
+      } else if (!matches || error?.status === 404) {
+        handled = false;
+      } else if (key === "k") {
+        toggleKeep("keep");
+      } else if (key === "d") {
+        ask({ type: "post" });
+      } else if (key === "t") {
+        tagRef.current?.focus();
+      } else if (key === "c") {
+        setCollecting(true);
+      } else {
+        handled = false;
       }
+      if (handled) e.preventDefault();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  // A stale post from the previous route must not render under the new URL.
-  const matches = post && post.platform === platform && post.post_id === postId;
-
-  function ask(c) { setDlgError(null); setConfirm(c); }
+  // The help keeps Tab inside it and gives focus back on closing.
+  const helpRef = useRef(null);
+  useEffect(() => {
+    if (!help) return;
+    const prev = document.activeElement;
+    function onKey(e) {
+      if (e.key === "Escape" || e.key === "?") { e.preventDefault(); setHelp(false); return; }
+      trapTab(e, helpRef.current);
+    }
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      if (prev && prev !== document.body && document.contains(prev)) restoreFocus(prev);
+    };
+  }, [help]);
 
   async function runDelete() {
     setBusy(true);
@@ -192,23 +260,36 @@ export default function PostPage() {
         {browse && (
           <div className="post-step" role="group" aria-label="Posts of the list">
             <button type="button" className="btn-secondary post-step-btn" onClick={() => step(prevPath)} disabled={!prevPath}
-                    aria-label="Previous post" title={mediaCount < 2 ? "Previous post (K or ←)" : "Previous post (K)"}>
+                    aria-label="Previous post" title={mediaCount < 2 ? "Previous post (J or ←)" : "Previous post (J or Shift+←)"}>
               <Icon name="chevLeft" size={15} />
             </button>
-            <span className="post-step-count mono">{browse.index + 1} / {browse.count}</span>
+            <span className="post-step-count mono" title={`Post ${(browse.index + 1).toLocaleString()} of the list's ${browse.count.toLocaleString()}`}>
+              {(browse.index + 1).toLocaleString()} / {browse.count.toLocaleString()}
+            </span>
             <button type="button" className="btn-secondary post-step-btn" onClick={() => step(nextPath)} disabled={!nextPath}
-                    aria-label="Next post" title={mediaCount < 2 ? "Next post (J or →)" : "Next post (J)"}>
+                    aria-label="Next post"
+                    title={browse.more ? "The next post is not loaded yet: Load more on the list first"
+                      : mediaCount < 2 ? "Next post (L or →)" : "Next post (L or Shift+→)"}>
               <Icon name="chevRight" size={15} />
             </button>
           </div>
         )}
       </>)}
-      actions={shown && (
-        // Neutral: the red is for the confirm it opens.
-        <button type="button" className="btn-secondary" onClick={() => ask({ type: "post" })}>
+      actions={shown && (<>
+        <button type="button" className={`btn-secondary post-keep${decision === "keep" ? " is-on" : ""}`}
+                onClick={() => toggleKeep()} disabled={keeping} aria-pressed={decision === "keep"}
+                title={decision === "keep" ? "Kept: press to mark it unreviewed again" : "Keep (K)"}>
+          <Icon name="check" size={14} />{decision === "keep" ? "Kept" : "Keep"}
+        </button>
+        {/* Neutral: the red is for the confirm it opens. */}
+        <button type="button" className="btn-secondary" onClick={() => ask({ type: "post" })} title="Trash post (D)">
           <Icon name="trash" size={14} />Trash post
         </button>
-      )}
+        <button type="button" className="btn-secondary post-help-btn" onClick={() => setHelp(true)}
+                title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
+          <Icon name="keyboard" size={14} />
+        </button>
+      </>)}
     />
   );
 
@@ -274,6 +355,21 @@ export default function PostPage() {
         </div>
       )}
 
+      {help && (
+        <div className="review-help" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={() => setHelp(false)}>
+          <div className="review-help-box" ref={helpRef} onClick={e => e.stopPropagation()}>
+            <h3 className="modal-title">Keyboard shortcuts</h3>
+            <dl>
+              {SHORTCUTS.map(([k, d]) => (
+                <div key={k}><dt><kbd className="kbd">{k}</kbd></dt><dd>{d}</dd></div>
+              ))}
+            </dl>
+            <p className="dim">The same keys as Review.</p>
+            <button type="button" className="btn-secondary" onClick={() => setHelp(false)} autoFocus>Close</button>
+          </div>
+        </div>
+      )}
+
       <div className={`post-layout${media.length ? "" : " is-text-only"}`}>
         {media.length > 0 && (
           <div className="post-media">
@@ -294,8 +390,12 @@ export default function PostPage() {
                 <Link to={authorFeedPath(post.platform, post.author)} className="post-byline-handle">@{handle}</Link>
                 {post.author?.name && post.author.name !== handle && <span className="post-byline-name">{post.author.name}</span>}
               </div>
-              <span className="chip">{platformLabel(post.platform)}</span>
+              <span className="chip post-platform">{platformLabel(post.platform)}</span>
               <span className="chip">{post.kind}</span>
+              <span className={`chip post-status${decision === "keep" ? " is-kept" : ""}`} title="Review status">
+                {decision === "keep" && <span className="kept-dot" aria-hidden="true" />}
+                {decision === "keep" ? "Kept" : "Unreviewed"}
+              </span>
             </div>
 
             {post.text
@@ -347,7 +447,7 @@ export default function PostPage() {
             </div>
           )}
 
-          <PostTags post={post} onChanged={reload} />
+          <PostTags post={post} onChanged={reload} inputRef={tagRef} />
 
           <div className="card post-collections">
             <div className="card-title"><Icon name="bookmark" size={13} />Collections</div>
