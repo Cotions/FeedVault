@@ -1838,7 +1838,11 @@ def _handle_account(conn, platform, handle, accounts=None):
     if not handle:
         return None
     accounts = accounts if accounts is not None else db._accounts(conn, sizes=False)
-    found = _handle_index(accounts).get((platform, handle.lower()), ())
+    now, before = _handle_index(accounts)
+    key = (platform, handle.lower())
+    # An account using the handle now wins over one that used it before (a
+    # handle another account took after a rename).
+    found = now.get(key) or before.get(key, ())
     return found[0] if len(found) == 1 else None
 
 
@@ -1846,21 +1850,28 @@ _handles = (None, None)                        # (the accounts dict indexed, its
 
 
 def _handle_index(accounts):
-    """{(platform, lowercased handle): [account keys, in ``accounts``' order]}
-    of ``accounts``, made once per accounts dict (db.accounts gives the same
-    one until a write changes it): /api/sources asks for every source not
-    tied to an account yet, and a pass over every account each time cost
-    some 2 ms a source on a library of 6k accounts. The handles looked at
-    are those _handle_account always compared: the strings among the
-    account's handle and its "handles" entries."""
+    """({(platform, lowercased handle): [account keys]} of each account's
+    current handle, the same of the handles it had before), in
+    ``accounts``' order, made once per accounts dict (db.accounts gives the
+    same one until a write changes it): /api/sources asks for every source
+    not tied to an account yet, and a pass over every account each time
+    cost some 2 ms a source on a library of 6k accounts. An account's
+    "handles" are its spans ([{handle, first, last}]), renames and id files
+    included."""
     global _handles
     held, index = _handles
     if held is accounts:
         return index
-    index = {}
+    now, before = {}, {}
     for key, a in accounts.items():
-        for h in {h.lower() for h in [a["handle"], *a["handles"]] if isinstance(h, str)}:
-            index.setdefault((key[0], h), []).append(key)
+        current = a["handle"].lower() if isinstance(a["handle"], str) else None
+        if current:
+            now.setdefault((key[0], current), []).append(key)
+        past = {s["handle"].lower() for s in a["handles"]
+                if isinstance(s, dict) and isinstance(s.get("handle"), str)} - {current}
+        for h in past:
+            before.setdefault((key[0], h), []).append(key)
+    index = (now, before)
     _handles = (accounts, index)
     return index
 
