@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { dismissSuggestion, linkAccounts, setSourcePerson, syncPerson } from "../lib/api";
 import { useToast } from "../lib/toast";
 import { authorFeedPath, fmtAgo, fmtBytes, fmtFullDate, fmtInt, fmtShortDate, platformLabel, plural, safeUrl } from "../lib/fmt";
-import { accountKey, accountRef } from "../lib/people";
+import { accountKey, accountRef, nameKey, REASONS } from "../lib/people";
 import { personProfiles, profileMatches, syncs } from "../lib/personProfiles";
 import { optionsSummary, presetName } from "../lib/sourceOptions";
 import { sourceName } from "../lib/sources";
@@ -18,7 +18,6 @@ import {
   AddSource, NotSyncedChip, ProfileOnlyChip, RemoveSourceDialog, RenamePrompt, ScheduleLine, ScriptWarning, SourceHealth,
   SourcePersonDialog, SourcePreset, SourceStatus, SyncButton, ToolBadge, useSourceActions,
 } from "./Sources";
-import Suggestions from "./Suggestions";
 
 /* What a source shows on a profile's line: the preset it follows, then
    where its sync stands, in one compact state: its badge and a few words
@@ -297,15 +296,34 @@ function AccountProfile({ profile, personName, personOff, busy, jobOf, onSync, o
   );
 }
 
+/* The accounts likely theirs, open under their accounts with one-click
+   Add (#294): the "Also them?" suggestions' accounts linked to nobody,
+   and the accounts linked to nobody whose display name is the person's or
+   one of their accounts'. [{ account, why, suggestion }], one per account. */
+function suggestedAccounts(p, suggestions, authors) {
+  // Theirs already (the authors list may predate an Add): never offered.
+  const out = new Map(p.accounts.map(a => [accountKey(a), null]));
+  for (const s of suggestions) {
+    const why = s.reasons.map(r => `${REASONS[r.reason] || r.reason}${r.detail ? ` ${r.detail}` : ""}`).join(" · ");
+    for (const a of s.accounts) if (!a.person && !out.has(accountKey(a))) out.set(accountKey(a), { account: a, why, suggestion: s });
+  }
+  const names = new Set([nameKey(p.name), ...p.accounts.map(a => nameKey(a.name))].filter(Boolean));
+  for (const a of authors || []) {
+    if (a.person || a.id == null || out.has(accountKey(a)) || !names.has(nameKey(a.name))) continue;
+    out.set(accountKey(a), { account: a, why: `Same name ${a.name}`, suggestion: null });
+  }
+  return [...out.values()].filter(Boolean);
+}
+
 /* A person's profiles (#235), the one list of their page: an account of
    theirs and its source are one row (lib/personProfiles.js), where
    Accounts and Sources showed most of them twice. A row is who it is, one
    quiet line, the preset it follows, where its sync stands, Copy, Sync
    and one ⋯ menu; what it had beside is in the menu or its details.
    Under the list, the one way to add in sight (AddSource: a profile link
-   or an Instagram name); the others (an indexed account, the "Also them?"
-   suggestions, a link-in-bio page) fold behind "More ways to add", which
-   says how many are suggested.
+   or an Instagram name), and the accounts suggested as theirs, each with
+   Add (#294); the others (an indexed account, a link-in-bio page) fold
+   behind "More ways to add".
 
    Props: person; query (the header's search: the rows that match, the
    rest of the section hidden, never unmounted, so what is typed stays);
@@ -331,6 +349,7 @@ export default function PersonProfiles({ person: p, query = "", sources, authors
   const loose = all.filter(s => !s.person && !s.account);
   // Suggestions that would add accounts to this person.
   const suggested = (suggestApi.data?.suggestions || []).filter(s => s.person?.id === p.id);
+  const offered = suggestedAccounts(p, suggested, authors);
 
   function changed() {
     onChanged();
@@ -449,10 +468,38 @@ export default function PersonProfiles({ person: p, query = "", sources, authors
             <AddSource person={p.id} profile onAdded={sources.reload} onDirty={onDirty} />
           </>
         )}
+        {offered.length > 0 && (
+          <section className="person-suggested" aria-label="Suggested accounts">
+            <h4 className="person-profile-add-title">Suggested accounts <span className="page-count">{fmtInt(offered.length)}</span></h4>
+            <ul className="person-suggested-list">
+              {offered.map(({ account: a, why, suggestion }) => {
+                const handle = `@${a.handle || a.id}`;
+                return (
+                  <li key={accountKey(a)} className="person-suggested-item">
+                    <PlatformIcon platform={a.platform} size={14} />
+                    <Link to={authorFeedPath(a.platform, a)} className="text-link person-suggested-handle"
+                          title={`${platformLabel(a.platform)} · ${plural(a.count || 0, "post")}`}>{handle}</Link>
+                    <span className="creator-sub person-suggested-why" title={why}>{why}</span>
+                    <span className="person-suggested-actions">
+                      <button type="button" className="btn-secondary" disabled={busy} aria-label={`Add ${handle}`}
+                              onClick={() => link({ add: [accountRef(a)] }, `${handle} linked.`)}>
+                        <Icon name="plus" size={13} />Add
+                      </button>
+                      {suggestion && (
+                        <button type="button" className="btn-ghost" disabled={busy} onClick={() => dismiss(suggestion)}
+                                title="Not the same person: never suggest these together again">Not them</button>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
         <button type="button" className="btn-link person-profile-more-toggle" aria-expanded={more} aria-controls={moreId}
                 onClick={() => setMore(m => !m)}>
           <Icon name={more ? "chevDown" : "chevRight"} size={12} />
-          More ways to add{suggested.length > 0 && ` · ${fmtInt(suggested.length)} suggested`}
+          More ways to add
         </button>
         {/* Hidden, not gone: what is typed in it stays while it is folded. */}
         <div className="person-profile-more" id={moreId} hidden={!more}>
@@ -476,16 +523,6 @@ export default function PersonProfiles({ person: p, query = "", sources, authors
             />
             <span className="creator-sub">An account FeedVault has indexed, or a source linked to nobody: adding it here takes it from anyone else.</span>
           </div>
-          <Suggestions
-            title="Also them?"
-            data={{ suggestions: suggested }}
-            busy={busy}
-            onLink={s => {
-              const add = s.accounts.filter(a => !a.person).map(accountRef);
-              link({ add }, `${add.length} account${add.length === 1 ? "" : "s"} linked.`);
-            }}
-            onDismiss={dismiss}
-          />
           <BioImport
             key={p.id}
             person={p}
