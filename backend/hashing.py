@@ -79,8 +79,9 @@ def status(conn=None):
     with _lock:
         out = {**_state, "errors": list(_state["errors"])}
     conn = conn or db.connect()
-    out["hashed"], out["fingerprinted"] = conn.execute(
-        "SELECT COUNT(partial), COUNT(dhash) FROM media_hash").fetchone()
+    # Counted again only after a commit (db._memo): the Duplicates page asks every 2 s.
+    out["hashed"], out["fingerprinted"] = db._memo(conn, ("hash_counts",), lambda conn: conn.execute(
+        "SELECT COUNT(partial), COUNT(dhash) FROM media_hash").fetchone())
     return out
 
 
