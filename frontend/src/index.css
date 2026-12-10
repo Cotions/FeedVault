@@ -616,7 +616,8 @@ main {
   /* Nothing wider than a phone: the search box, a page's head and the
      source form shrink or wrap. */
   .header-search-wrap, input[type="text"].header-search { min-width: 0; }
-  input[type="text"].page-filter { min-width: 0; }
+  input[type="text"].page-filter,
+  .page-head .page-head-actions > input[type="text"].page-filter { min-width: 0; }
   .sources-panel > .source-add { flex-basis: 100%; min-width: 0; }
   .source-add .page-filter { flex-basis: 100%; max-width: none; }
   /* No sidebar column, so no divider at its edge either. */
@@ -1193,6 +1194,12 @@ a.chip { min-height: 24px; }
 /* First in its card (Jobs, Scripts, Unmatched): the card's padding is the room above. */
 .card > .page-lede:first-child { margin-top: 0; }
 input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padding: 7px 12px; align-self: center; }
+/* In a head the box is sized from its children's own widths, and an
+   input's is about 20 characters of whatever font is installed, not its
+   220px basis: with a narrow font the box came out too small and the
+   filter dropped under the sort. A set width makes the box ask for 220px
+   whatever the font; it shrinks to 120px before anything wraps. */
+.page-head-actions > input[type="text"].page-filter { width: 220px; min-width: 120px; }
 
 /* ── Sidebar scan ───────────────────────────────────────── */
 .side-scan.is-running { color: var(--accent-hover); }
