@@ -2769,9 +2769,8 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
   position: absolute; top: 4px; right: 4px; padding: 0 5px; border-radius: 4px;
   font-size: 10px; font-weight: 700; color: #fff; background: rgba(6, 8, 12, 0.72);
 }
-/* Rows as the panel has room for (Review.jsx measures): the post's
-   details first. None on a phone. */
-.review-more[data-rows="0"] { display: none; }
+/* Shown only where the panel has room for it under the details. */
+@media (max-height: 900px) { .review-more { display: none; } }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   .review-more { display: none; }
 }

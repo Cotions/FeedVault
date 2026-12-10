@@ -503,42 +503,12 @@ function ReviewSession({ scope, scopeControls, againTo }) {
     if (infoRef.current) infoRef.current.scrollTop = 0;
   }, [curId]);
 
-  // "More from @author" takes what the panel has left under the post's
-  // details: two rows of thumbnails, one, or none, so it never squeezes
-  // the caption, Tag or Collection out of sight. The room is the details'
-  // box (it grows to fill the panel) plus the strip's own, less what the
-  // details hold: the same whether the strip shows or not, so it settles.
+  // "More from @author": under the post's details, at the panel's foot.
+  // CSS shows it only on a screen tall enough to keep the caption, Tag and
+  // Collection in view (no measuring: hiding it resizes the details, and a
+  // measure-then-hide loop never settles).
   const more = useMoreFrom(cur);
   const moreShown = (more?.posts || []).filter(p => p.id !== cur?.id && !status[p.id]).slice(0, MORE_SHOWN);
-  const moreRef = useRef(null);
-  const [moreRows, setMoreRows] = useState(0);
-  const hasMore = moreShown.length > 0;
-  useLayoutEffect(() => {
-    const side = infoRef.current?.parentElement;
-    if (!side || !hasMore) return;
-    function fit() {
-      const info = infoRef.current, strip = moreRef.current;
-      if (!info || !strip) return;
-      let rows = 1;
-      if (!window.matchMedia("(max-width: 1000px)").matches) {
-        const kids = info.children;
-        const content = kids.length ? kids[kids.length - 1].getBoundingClientRect().bottom - kids[0].getBoundingClientRect().top + 6 : 0;
-        const gap = parseFloat(getComputedStyle(side).rowGap) || 0;
-        const shown = strip.offsetHeight ? strip.offsetHeight + gap : 0;
-        const room = info.clientHeight + shown - content;
-        // Its title and spacing, then one row of square thumbnails, a
-        // fifth of the width each.
-        const thumb = (info.clientWidth - 6 - 24) / 5;
-        rows = room >= gap + 42 + thumb ? 1 : 0;
-      }
-      setMoreRows(r => r === rows ? r : rows);
-    }
-    fit();
-    const seen = new ResizeObserver(fit);
-    seen.observe(side);
-    for (const el of infoRef.current?.children || []) seen.observe(el);
-    return () => seen.disconnect();
-  });
 
   // On a phone the decision buttons are a bar fixed at the bottom, and the
   // stage gets what the first screen has left between the page above it and
@@ -843,7 +813,7 @@ function ReviewSession({ scope, scopeControls, againTo }) {
           {/* The author's other posts: one still in this queue is gone to
               here, any other opens on its page. */}
           {cur && moreShown.length > 0 && (
-            <section className="review-more" ref={moreRef} data-rows={moreRows} aria-label={`More from @${handle}`}>
+            <section className="review-more" aria-label={`More from @${handle}`}>
               <h3 className="review-more-title">
                 More from <span className="review-more-handle">@{handle}</span>
                 <span className="dim">{more.unreviewed ? "unreviewed" : "recent"}</span>
