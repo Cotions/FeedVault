@@ -289,3 +289,105 @@ test("Duplicates: trash just the matching pictures of a similar group, or a whol
   expect(sent.threshold).toBe(6);
   await idle(page);
 });
+
+// #287: one creator's duplicates, cleared in one go. Every kind is listed
+// for that creator only (the scope stays in the URL), "Keep one in every
+// group" keeps each group's oldest, sends copies, then similar (with the
+// threshold), then content, and one Undo puts back every trash entry they
+// made. A group's box leaves it out. The groups, the resolve and the
+// restore are made up in the browser: nothing is trashed.
+function fakeGroup(kind, name, n) {
+  const members = Array.from({ length: n }, (_, i) => {
+    const id = kind === "copies" && i > 0 ? `copy:${name}${i}` : `instagram:${name}${i}`;
+    return {
+      id, type: id.startsWith("copy:") ? "copy" : "post", post_id: `instagram:${name}0`,
+      post: id.startsWith("copy:") ? null : { id, platform: "instagram", shortcode: `${name}${i}`, author: { handle: "bulkfan" } },
+      folder: `/vault/bulkfan${i}`, meta_path: `/vault/bulkfan${i}/${name}.json`, thumb_url: null, paths: [],
+      items: [{ idx: 1, kind: "image", size: 1_000_000, path: `/vault/bulkfan${i}/${name}.jpg`, hash: "h", width: 1080,
+        height: 1350, url: null, thumb_url: null }],
+      files: 1, bytes: 1_000_000, saved_at: 1727500000, posted_at: id.startsWith("copy:") ? null : 1727400000 + i,
+      match: kind === "copies" ? null : 1, kept: false,
+    };
+  });
+  return { id: `${kind}-${name}`.padEnd(20, "0"), kind, members, identical: kind !== "similar", pending: false, differs: [],
+    distance: kind === "similar" ? 2 : undefined, suggested: members[0].id, oldest: members[0].id,
+    frees: (n - 1) * 1_000_000, bytes: n * 1_000_000, repost: false };
+}
+
+test("Duplicates: one creator's groups, every kind kept one in one go, and one Undo", async ({ page }) => {
+  const groups = {
+    copies: [fakeGroup("copies", "CA", 2), fakeGroup("copies", "CB", 3)],
+    similar: [fakeGroup("similar", "SA", 2), fakeGroup("similar", "SB", 4)],
+    content: [fakeGroup("content", "TA", 50)],
+  };
+  const asked = [], sent = [];
+  let restored = null;
+  await page.route(url => url.pathname === "/api/duplicates", route => {
+    const url = new URL(route.request().url());
+    const kind = url.searchParams.get("kind") || "copies";
+    asked.push(Object.fromEntries(url.searchParams));
+    const gs = groups[kind];
+    return route.fulfill({ json: { kind, threshold: kind === "similar" ? 6 : null, total: gs.length, reposts: 0,
+      identical: kind === "similar" ? 0 : gs.length, pending: 0, frees: gs.reduce((n, g) => n + g.frees, 0),
+      identical_frees: 0, dismissed: 0, groups: gs.slice(+(url.searchParams.get("offset") || 0)) } });
+  });
+  await page.route(url => url.pathname === "/api/duplicates/resolve", route => {
+    const body = route.request().postDataJSON();
+    sent.push(body);
+    const posts = body.groups.flatMap(c => [...groups.copies, ...groups.similar, ...groups.content]
+      .find(g => g.id === c.group).members.filter(m => m.id !== c.keep).map(m => m.id));
+    return route.fulfill({ json: { ok: true, resolved: body.groups.map(c => c.group), skipped: [],
+      posts: posts.filter(id => !id.startsWith("copy:")), copies: posts.filter(id => id.startsWith("copy:")).map((_, i) => i),
+      media: [], files: posts.length, bytes: posts.length * 1_000_000, errors: [], keys: posts.map(id => `key-${id}`) } });
+  });
+  await page.route(url => url.pathname === "/api/trash/restore", route => {
+    restored = route.request().postDataJSON();
+    return route.fulfill({ json: { ok: true, posts: [], files: 0, errors: [], moved: [], recreated: [], decision_unknown: [] } });
+  });
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/duplicates?platform=instagram&author=bulkfan");
+  await expect(page.getByRole("heading", { level: 2, name: "Duplicates", exact: true })).toBeVisible();
+  await expect(page.locator("section.dup-group")).toHaveCount(2);
+  expect(asked.at(-1)).toMatchObject({ kind: "copies", platform: "instagram", author: "bulkfan" });
+  await expect(page.locator(".dup-scope")).toContainText("own duplicates");
+  // The head holds the picker and the action, inside the window.
+  const action = page.getByRole("button", { name: "Keep one in every group…" });
+  await expect(action).toBeVisible();
+  for (const el of [action, page.getByRole("combobox", { name: "Creator" })]) {
+    const box = await el.boundingBox();
+    expect(box.x + box.width).toBeLessThanOrEqual(1280);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
+
+  // Leave the second copies group out; a tab keeps the creator in the URL.
+  const second = page.locator("section.dup-group").nth(1);
+  await second.getByRole("checkbox", { name: "In Keep one" }).uncheck();
+  await page.getByRole("tab", { name: "Looks the same" }).click();
+  await expect(page).toHaveURL(/kind=similar/);
+  await expect(page).toHaveURL(/author=bulkfan/);
+  await expect(page.locator("section.dup-group")).toHaveCount(2);
+  await expect(page.locator(".dup-scope")).toContainText("1 group left out");
+
+  await action.click();
+  const dialog = page.getByRole("alertdialog");
+  // 1 copy + (1 + 3) similar + 49 content posts, from 4 groups: 54 MB
+  await expect(dialog).toContainText("Trash 54 posts from 4 groups · 51.5 MB?");
+  await expect(dialog).toContainText("1 group left out.");
+  await dialog.getByRole("button", { name: /^Move .* to the trash$/ }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(sent.map(b => [b.groups.map(c => c.group), b.threshold])).toEqual([
+    [[groups.copies[0].id], undefined],
+    [[groups.similar[0].id, groups.similar[1].id], 6],
+    [[groups.content[0].id], undefined],
+  ]);
+  expect(sent.flatMap(b => b.groups.map(c => c.keep))).toEqual(["instagram:CA0", "instagram:SA0", "instagram:SB0", "instagram:TA0"]);
+
+  const toast = page.locator(".toast", { hasText: "Moved 54 duplicates to the trash" });
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => restored).not.toBeNull();
+  expect(restored.from).toBe("undo");
+  expect(restored.keys).toHaveLength(54);
+  await expect(page.locator(".toast", { hasText: "Put back 54 duplicates." })).toBeVisible();
+  await idle(page);
+});

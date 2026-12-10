@@ -4749,3 +4749,15 @@ body:has(.modal-overlay, .review-help) .toasts { z-index: 90; }
 .search-hits-label:not(:first-child) { margin-left: 8px; }
 .search-hit { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-size: var(--fs-sm); text-decoration: none; cursor: pointer; }
 .search-hit:hover { border-color: var(--accent); }
+
+/* One creator's duplicates (#287): the creator picker in the head, the
+   line saying what the scope and Keep one do, a group's "In Keep one" box. */
+.dup-creator .picker-input { width: 220px; }
+.dup-scope { margin: 0 0 12px; font-size: var(--fs-md); color: var(--text-dim); max-width: 80ch; }
+.dup-scope strong { color: var(--text); }
+.dup-bulk-pick {
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; white-space: nowrap;
+  font-size: var(--fs-sm); color: var(--muted); cursor: pointer;
+}
+.dup-bulk-pick.is-on { color: var(--text-dim); }
+.dup-bulk-pick input { width: 16px; height: 16px; margin: 0; accent-color: var(--danger-fill); cursor: pointer; }
