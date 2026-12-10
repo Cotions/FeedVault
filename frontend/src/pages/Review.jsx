@@ -815,7 +815,7 @@ function ReviewSession({ scope, scopeControls, againTo }) {
           {cur && moreShown.length > 0 && (
             <section className="review-more" aria-label={`More from @${handle}`}>
               <h3 className="review-more-title">
-                More from <span className="review-more-handle">@{handle}</span>
+                More from <span className="review-more-handle" title={`@${handle}`}>@{handle}</span>
                 <span className="dim">{more.unreviewed ? "unreviewed" : "recent"}</span>
               </h3>
               <ul className="review-more-grid">
