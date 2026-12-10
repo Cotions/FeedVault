@@ -919,7 +919,7 @@ test("Downloaders: instaloader without browser_cookie3 is warned about, with the
 });
 
 // Accounts linked to nobody become creators from Creators: one card's Make
-// creator (the page stays, for the next card), and "One creator each" on a
+// creator (the page stays, for the next card), and "One person each" on a
 // selection. The people made are deleted after: their accounts are free again.
 async function unlinkedAccounts(request) {
   const authors = await (await request.get("/api/authors", { headers: H })).json();
@@ -934,7 +934,7 @@ async function deletePeopleOf(request, accounts) {
 }
 const isAccount = a => u => u.platform === a.platform && u.id === a.id;
 
-test("Creators: an account's Make creator makes it a person, and the page stays", async ({ page, request }) => {
+test("Creators: an account's Make a person makes it a person, and the page stays", async ({ page, request }) => {
   const [a] = await unlinkedAccounts(request);
   expect(a).toBeTruthy();
   try {
@@ -942,14 +942,14 @@ test("Creators: an account's Make creator makes it a person, and the page stays"
     // In the card's ⋯ menu ("More for @handle"), with Review, Preset… and the switches.
     const label = `More for @${a.handle}`;
     const card = page.locator(".creator-card").filter({ has: page.getByRole("button", { name: label, exact: true }) });
-    await (await menuItem(page, card, label, "Make creator")).click();
+    await (await menuItem(page, card, label, "Make a person")).click();
     const dialog = page.getByRole("alertdialog");
-    await expect(dialog).toContainText(`Make @${a.handle} a creator`);
+    await expect(dialog).toContainText(`Make @${a.handle} a person`);
     const field = dialog.getByRole("textbox", { name: "Name" });
     await expect(field).toBeFocused();
     await expect(field).not.toHaveValue("");
     const name = await field.inputValue();
-    await dialog.getByRole("button", { name: "Create creator" }).click();
+    await dialog.getByRole("button", { name: "Create person" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.locator(".toast", { hasText: new RegExp(`@${a.handle} is now a person|${name} made`) })).toBeVisible();
     await expect(page).toHaveURL(/\/creators$/);
@@ -976,7 +976,7 @@ test("Creators: Make a person offers the same-name accounts, ticked; one left ou
   try {
     await openPage(page, { name: "Creators", path: "/creators" });
     const cardOf = handle => page.locator(".creator-card").filter({ has: page.getByRole("button", { name: `More for @${handle}`, exact: true }) });
-    await (await menuItem(page, cardOf("juniper.makes"), "More for @juniper.makes", "Make creator")).click();
+    await (await menuItem(page, cardOf("juniper.makes"), "More for @juniper.makes", "Make a person")).click();
     const dialog = page.getByRole("alertdialog");
     const also = dialog.getByRole("group", { name: "Same name, also link" });
     for (const h of ["juni.vale", "junipervale"]) await expect(also.getByRole("checkbox", { name: new RegExp(`@${h.replace(".", "\\.")}\\b`) })).toBeChecked();
@@ -984,7 +984,7 @@ test("Creators: Make a person offers the same-name accounts, ticked; one left ou
     await also.getByRole("checkbox", { name: /@junipervale\b/ }).uncheck();
     await expect(dialog).toContainText("2 accounts get linked");
     const name = await dialog.getByRole("textbox", { name: "Name" }).inputValue();
-    await dialog.getByRole("button", { name: "Create creator" }).click();
+    await dialog.getByRole("button", { name: "Create person" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.locator(".toast", { hasText: `${name} made, with 2 accounts` })).toBeVisible();
     await expect(cardOf("juni.vale")).toHaveCount(0);
@@ -1119,29 +1119,29 @@ test("Creators: in Portraits, a click anywhere on a card selects it, shift-click
   }
 });
 
-test("Creators: One creator each makes a person per selected account", async ({ page, request }) => {
+test("Creators: One person each makes a person per selected account", async ({ page, request }) => {
   const chosen = (await unlinkedAccounts(request)).slice(0, 2);
   expect(chosen).toHaveLength(2);
   try {
     await openPage(page, { name: "Creators", path: "/creators" });
     await page.getByRole("button", { name: "Select", exact: true }).click();
     const bar = page.getByRole("toolbar", { name: "Selection" });
-    const each = bar.getByRole("button", { name: "One creator each" });
+    const each = bar.getByRole("button", { name: "One person each" });
     await expect(each).toBeDisabled();
     const cardOf = a => page.locator(".creator-card:not(.person-card)", { hasText: `@${a.handle}` })
       .locator("button.creator-main");
     await cardOf(chosen[0]).click();
     // One account: the merge button says what it does.
-    await expect(bar.getByRole("button", { name: "Make creator" })).toBeEnabled();
+    await expect(bar.getByRole("button", { name: "Make a person" })).toBeEnabled();
     await expect(each).toBeEnabled();
     await cardOf(chosen[1]).click();
     await expect(bar.getByRole("button", { name: "Merge into one person" })).toBeEnabled();
     await each.click();
     const dialog = page.getByRole("alertdialog");
-    await expect(dialog).toContainText("Make 2 creators?");
-    await dialog.getByRole("button", { name: "Create creators" }).click();
+    await expect(dialog).toContainText("Make 2 people?");
+    await dialog.getByRole("button", { name: "Create people" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.locator(".toast", { hasText: "2 creators made." })).toBeVisible();
+    await expect(page.locator(".toast", { hasText: "2 people made." })).toBeVisible();
     await expect(bar).toHaveCount(0);
     const left = await unlinkedAccounts(request);
     const people = await (await request.get("/api/people", { headers: H })).json();
@@ -1230,7 +1230,7 @@ test("Person: gender, country and a label, and Creators filters by them", async 
     await expect(cards).toHaveCount(1);
     await filters.getByLabel("Gender").selectOption("none");
     await expect(cards).toHaveCount(0);
-    await expect(page.locator(".empty", { hasText: "No creator matches." })).toBeVisible();
+    await expect(page.locator(".empty", { hasText: "No person or account matches." })).toBeVisible();
     await filters.getByRole("button", { name: "Clear filters" }).click();
     await expect(page).toHaveURL(/\/creators$/);
     expect(await cards.count()).toBeGreaterThan(1);

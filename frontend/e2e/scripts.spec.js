@@ -309,7 +309,7 @@ test("a source's custom options: a script disables the tool's choices, and chang
     }
     // No full history in the form, nor a choice of whether it downloads.
     await expect(dialog.getByRole("radio", { name: /full history/i })).toHaveCount(0);
-    await expect(dialog.getByRole("group", { name: "Download this profile" })).toHaveCount(0);
+    await expect(dialog.getByRole("group", { name: "Download this account" })).toHaveCount(0);
 
     // Changed: Esc asks, Keep editing keeps the change.
     await page.keyboard.press("Escape");
@@ -380,7 +380,7 @@ test("a source's custom options: a link inside it asks before dropping changed c
     // still asks for it, the dialog open over it.
     await page.goto("/creators");
     await page.locator(".sources-panel-head").getByRole("button", { name: "Add source" }).click();
-    const typed = page.getByRole("textbox", { name: "Profile link, or an Instagram name" });
+    const typed = page.getByRole("textbox", { name: "Account link, or an Instagram name" });
     await typed.fill(`https://x.com/e2e_options_${id}`);
     await (await menuItem(page, row, /^More for /, "Edit custom…")).click();
     await expect(schedule.first()).toBeChecked();

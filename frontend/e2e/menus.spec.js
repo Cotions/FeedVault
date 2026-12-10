@@ -17,7 +17,7 @@ const H = { "X-FeedVault": "1" };
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
-// An account linked to nobody, with an id (it has Review, Make creator,
+// An account linked to nobody, with an id (it has Review, Make a person,
 // Mute, Don't sync); ``synced``: one with a source (Sync, first), else one
 // without.
 async function looseAccount(request, synced = false) {
@@ -68,7 +68,7 @@ test("an account card's ⋯ menu: mouse, keyboard, focus, in the window and on t
   const items = menu.getByRole("menuitem");
   await expect(items.first()).toHaveText("Review");
   await expect(items.first()).toBeFocused();
-  await expect(menu.getByRole("menuitem", { name: "Make creator" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Make a person" })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Mute", exact: true })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Don't sync" })).toBeVisible();
   const at = await placement(menu);
@@ -92,7 +92,7 @@ test("an account card's ⋯ menu: mouse, keyboard, focus, in the window and on t
   await page.keyboard.press("Home");
   await expect(items.first()).toBeFocused();
   await page.keyboard.press("m");
-  expect(await focusedText(page)).toBe("Make creator");
+  expect(await focusedText(page)).toBe("Make a person");
 
   // Escape closes it onto the button.
   await page.keyboard.press("Escape");
@@ -288,13 +288,14 @@ test("a person's ⋯ menu: Rename gives focus back to it, Delete person still as
     await expect(page.locator("h2.page-title")).toHaveText(name);
     await idle(page);
     const head = page.locator(".page-head");
-    // "← Creators" and the ⋯ menu; no Rename, Delete person or Mute in sight.
+    // No back button (#258), only the ⋯ menu; no Rename, Delete person or Mute in sight.
+    await expect(head.locator(".btn-back")).toHaveCount(0);
     await expect(head.getByRole("button", { name: "Rename" })).toHaveCount(0);
     await expect(head.getByRole("button", { name: /Delete person/ })).toHaveCount(0);
     const more = page.getByRole("button", { name: `More for ${name}`, exact: true });
     const menu = await openMenu(page, page, `More for ${name}`);
     // The person's pages first (their shortcuts left the hero for here), then what changes them.
-    await expect(menu.getByRole("menuitem")).toHaveText(["Review", "Re-review", "Overview", "Trash",
+    await expect(menu.getByRole("menuitem")).toHaveText(["Review", "Re-review", "Overview", "Trash", /^Duplicates( \(\d+\))?$/,
       "Rename", "Add picture", "Mute", "Don't sync", "Delete person"]);
     await expect(menu.getByRole("menuitem", { name: "Delete person" })).toHaveClass(/is-danger/);
     const at = await placement(menu);
@@ -309,10 +310,10 @@ test("a person's ⋯ menu: Rename gives focus back to it, Delete person still as
     await expect(field).toHaveCount(0);
     await expect(more).toBeFocused();
     // By the keyboard: Enter opens the menu on its first item, the arrows
-    // go down to Rename (past the four shortcuts), Enter picks it.
+    // go down to Rename (past the five shortcuts), Enter picks it.
     await page.keyboard.press("Enter");
     await expect(page.getByRole("menuitem", { name: "Review", exact: true })).toBeFocused();
-    for (let i = 0; i < 4; i += 1) await page.keyboard.press("ArrowDown");
+    for (let i = 0; i < 5; i += 1) await page.keyboard.press("ArrowDown");
     await expect(page.getByRole("menuitem", { name: "Rename" })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(field).toBeFocused();
@@ -338,7 +339,7 @@ test("a person's ⋯ menu: Rename gives focus back to it, Delete person still as
   }
 });
 
-test("a source's creator: Link to creator…, Move, Unlink, and the person page's Add an account", async ({ page, request }, testInfo) => {
+test("a source's person: Link to person…, Move, Unlink, and the person page's Add an account", async ({ page, request }, testInfo) => {
   const stamp = Date.now();
   const handle = `e2e_link_${stamp}`;
   const name = `E2E link ${stamp}`;
@@ -356,18 +357,18 @@ test("a source's creator: Link to creator…, Move, Unlink, and the person page'
     await expect(row).toBeVisible();
     await idle(page);
     const menu = await openMenu(page, row, label);
-    await expect(menu.getByRole("menuitem", { name: "Unlink from creator" })).toHaveCount(0);
-    await menu.getByRole("menuitem", { name: "Link to creator…" }).click();
+    await expect(menu.getByRole("menuitem", { name: "Unlink from person" })).toHaveCount(0);
+    await menu.getByRole("menuitem", { name: "Link to person…" }).click();
     const dialog = page.getByRole("dialog", { name: `Link x.com/${handle} to…` });
     await expect(dialog).toBeVisible();
-    const field = dialog.getByRole("combobox", { name: "Creator" });
+    const field = dialog.getByRole("combobox", { name: "Person" });
     await expect(field).toBeFocused();
     await dismissToasts(page);
     // Measured at rest: while the dialog still rises (modalRise, scale 0.98
     // to 1), Cancel's 24px are 23.9 and the target rule fails by a hair.
     await page.locator(".modal-overlay").evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished)));
     await settle(page);
-    const found = await checkLayout(page, testInfo, { view: "Link to creator", size: "1280x800", scope: ".modal-overlay" });
+    const found = await checkLayout(page, testInfo, { view: "Link to person", size: "1280x800", scope: ".modal-overlay" });
     await page.screenshot({ path: testInfo.outputPath("link-to-creator.png") });
     expect(found, `layout findings:\n${formatFindings(found)}`).toEqual([]);
     await field.fill(name);
@@ -376,14 +377,14 @@ test("a source's creator: Link to creator…, Move, Unlink, and the person page'
     await expect(row, "it leaves the loose sources").toHaveCount(0);
     expect((await personOf())?.id).toBe(person.id);
 
-    // Their page lists it; Move to a new creator, made by name in the dialog.
+    // Their page lists it; Move to a new person, made by name in the dialog.
     await page.goto(`/people/${person.id}`);
     const mine = page.locator(`.person-profile[data-source-id="${src.id}"]`);
     await expect(mine).toBeVisible();
     await idle(page);
-    await (await menuItem(page, mine, label, "Move to creator…")).click();
+    await (await menuItem(page, mine, label, "Move to person…")).click();
     const move = page.getByRole("dialog", { name: `Move x.com/${handle} to…` });
-    await move.getByRole("textbox", { name: "Or a new creator" }).fill(`${name} new`);
+    await move.getByRole("textbox", { name: "Or a new person" }).fill(`${name} new`);
     await move.getByRole("button", { name: "Create and link" }).click();
     await expect(move).toHaveCount(0);
     await expect(mine, "it leaves this person's page").toHaveCount(0);

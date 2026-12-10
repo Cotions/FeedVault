@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { getAuthors, getConfig, getPeopleAttributes, getPerson, getPosts, getSuggestions, getNew, markSeen, updatePerson,
-  deletePerson } from "../lib/api";
+  deletePerson, getCreatorDuplicateCount } from "../lib/api";
 import { useApi } from "../lib/useApi";
 import { useScan } from "../lib/scan";
 import { useJobs } from "../lib/jobs";
@@ -83,6 +83,9 @@ export default function PersonPage() {
   const suggestApi = useApi(getSuggestions, refreshKey);
   const { data: config } = useApi(getConfig, refreshKey);
   const attrApi = useApi(getPeopleAttributes, refreshKey);
+  // Their own duplicates (every kind), counted for the ⋯ menu's Duplicates.
+  const loadDups = useCallback(() => getCreatorDuplicateCount({ person: id }), [id]);
+  const { data: dupCount } = useApi(loadDups, refreshKey);
   // Their new posts, again whenever the jobs poll's total moves.
   const { newCount, started, refresh } = useJobs();
   const newApi = useApi(getNew, `${refreshKey}:${newCount}`);
@@ -173,11 +176,10 @@ export default function PersonPage() {
 
   // Before the person loads, or when they cannot: the same head, with a
   // stand-in title, so nothing jumps when they come.
-  const back = <Link to="/creators" className="btn-secondary btn-back"><Icon name="back" size={15} />Creators</Link>;
   if (!p) {
     return (
       <>
-        <PageHeader title="Person" back={back} />
+        <PageHeader title="Person" />
         <div className="card">
           <div className="empty">
             {error?.status === 404 ? <>No such person. <Link to="/creators" className="text-link">All creators</Link></>
@@ -213,7 +215,6 @@ export default function PersonPage() {
           </form>
         )}
         sub={`${fmtInt(p.count)} posts · ${fmtBytes(p.bytes)}${p.newest ? ` · newest ${fmtAgo(p.newest)}` : ""}`}
-        back={back}
         actions={(
           <ActionMenu label={`More for ${p.name}`} buttonRef={moreRef} items={[
             { label: "Review", icon: "review", to: scoped("/review"), title: "Their posts not reviewed yet" },
@@ -221,6 +222,8 @@ export default function PersonPage() {
               title: "All their posts again, the kept ones too, which stay kept unless you trash them" },
             { label: "Overview", icon: "chart", to: scoped("/storage"), title: "Their numbers, and what their posts take on disk" },
             { label: "Trash", icon: "trash", to: scoped("/trash"), title: "Their trashed posts" },
+            { label: dupCount ? `Duplicates (${fmtInt(dupCount)})` : "Duplicates", icon: "copy", to: scoped("/duplicates"),
+              title: dupCount ? `${plural(dupCount, "group")} of their own posts, to clear in one go` : "Their own duplicate posts" },
             "separator",
             editName == null && { label: "Rename", icon: "pencil", onSelect: () => setEditName(p.name) },
             { label: p.avatar ? "Change picture" : "Add picture", icon: "image", onSelect: () => setPicture(true) },

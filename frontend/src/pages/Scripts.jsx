@@ -273,14 +273,14 @@ export default function Scripts() {
     <div className="jobs-page" onFocus={onFocus} onBlur={onBlur}>
       <PageHeader
         title="Scripts"
+        help={"Download commands (.json) and shell scripts (.sh), created and edited in a text editor: "
+          + "FeedVault only lists, shows and runs them, and never writes one. A source can sync with one instead of "
+          + "its tool's command (Command, in its preset). Anyone who can reach FeedVault's port can run them: keep it on 127.0.0.1."}
         sub={data ? `${files.length} file${files.length === 1 ? "" : "s"}` : "…"}
         actions={<button type="button" className="btn-secondary" onClick={reload}><Icon name="refresh" size={13} />Read again</button>}
       />
       <div className="card" ref={filesRef} tabIndex={-1} role="region" aria-label="Your scripts">
-        <p className="page-lede script-dir-line"
-           title={"Download commands (.json) and shell scripts (.sh), created and edited in a text editor: "
-             + "FeedVault only lists, shows and runs them, and never writes one. A source can sync with one instead of "
-             + "its tool's command (Command, in its preset). Anyone who can reach FeedVault's port can run them: keep it on 127.0.0.1."}>
+        <p className="page-lede script-dir-line">
           <span>Your own scripts live in</span>
           <code className="script-path">{data?.dir || "…"}</code>
           {data?.dir && <CopyButton text={data.dir} what="folder path" iconOnly />}
@@ -341,9 +341,8 @@ export default function Scripts() {
             </button>
           </div>
           <p className="page-lede">
-            Run as the file itself, its inputs only as environment variables (<code>FV_TARGET</code>,
-            {" "}<code>FV_URL</code>, <code>FV_ROOT</code>, <code>FV_DATA_DIR</code>, <code>FV_ARCHIVE</code>), with
-            a minimal environment otherwise.
+            Its inputs come as environment variables: <code>FV_TARGET</code>, <code>FV_URL</code>,{" "}
+            <code>FV_ROOT</code>, <code>FV_DATA_DIR</code>, <code>FV_ARCHIVE</code>.
           </p>
           {shellOpen && <TemplateFile path={`${data.dir}/my-script.sh`} content={data.shell_template} shell />}
         </div>

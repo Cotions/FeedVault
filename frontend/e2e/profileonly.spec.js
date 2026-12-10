@@ -2,7 +2,7 @@
 // name), at 1024x768, 1280x800, 1440x900 and 1920x1080: a Spotify profile
 // (no downloader takes it) and an X source set to Download: never show among
 // their profiles, marked Profile only, with no preset to pick on the row and
-// never synced; Add profile takes an unrouted link as a profile only and
+// never synced; Add account takes an unrouted link as a profile only and
 // offers "Profile only" in its preset select for a routed one; the Spotify profile's Download
 // options ask for a folder, the X one's Preset… downloads it again;
 // Settings → Sync has the Profile only card. Sources are
@@ -32,7 +32,7 @@ async function checkSizes(page, testInfo, view, scope = null) {
   expect(found, `layout findings:\n${formatFindings(found)}`).toEqual([]);
 }
 
-test("Profile only: shown with the accounts, never synced, Add profile, Download, Settings, no overlap", async ({ page, request, pageErrors }, testInfo) => {
+test("Profile only: shown with the accounts, never synced, Add account, Download, Settings, no overlap", async ({ page, request, pageErrors }, testInfo) => {
   // The backend refuses a profile only source's sync: 409, asked for below.
   pageErrors.allow(/^api: POST \S+\/api\/sources\/\d+\/sync → 409$/);
   pageErrors.allow(/^console: .*status of 409 .*\/api\/sources\/\d+\/sync\)$/);
@@ -70,7 +70,7 @@ test("Profile only: shown with the accounts, never synced, Add profile, Download
     const row = accounts.locator(`.person-profile[data-source-id="${spotify.id}"]`);
     await (await menuItem(page, row, /^More for /, "Download options…")).click();
     const dialog = page.getByRole("alertdialog", { name: /^Download / });
-    await expect(dialog.getByRole("group", { name: "Download this profile" })).toBeVisible();
+    await expect(dialog.getByRole("group", { name: "Download this account" })).toBeVisible();
     await expect(dialog.getByRole("radio", { name: /Never/ })).toBeChecked();
     await dialog.getByRole("radio", { name: /Always/ }).check();
     await expect(dialog.locator(".source-give-tool")).toContainText("not in the routing table");
@@ -101,13 +101,13 @@ test("Profile only: shown with the accounts, never synced, Add profile, Download
     await expect(xRow.getByRole("button", { name: /^Sync / })).toBeVisible();
     await expect(xRow.locator(".profile-only-chip")).toHaveCount(0);
 
-    // Add profile: an unrouted profile link is offered as a profile only.
-    const field = page.getByRole("textbox", { name: "Profile link, or an Instagram name" });
+    // Add account: an unrouted profile link is offered as a profile only.
+    const field = page.getByRole("textbox", { name: "Account link, or an Instagram name" });
     await field.fill("https://letterboxd.com/e2e_profile_only");
-    await expect(page.getByRole("button", { name: "Add profile" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Add account" })).toBeEnabled();
     await expect(page.locator(".source-add .profile-only-chip, .source-resolved .profile-only-chip").first()).toBeVisible();
     await idle(page);
-    await checkSizes(page, testInfo, "Add profile");
+    await checkSizes(page, testInfo, "Add account");
     // A routed one: one resolved line and the preset select, no options
     // form; Profile only picked drops its folder.
     await field.fill("https://x.com/e2e_profile_only_add");
@@ -117,12 +117,12 @@ test("Profile only: shown with the accounts, never synced, Add profile, Download
     const choose = line.getByRole("combobox", { name: "Preset" });
     await expect(choose).toHaveValue("");
     await expect(page.locator(".source-add .source-options")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Add profile" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Add account" })).toBeEnabled();
     await choose.selectOption("only");
     await expect(line.locator(".source-folder")).toHaveCount(0);
     await idle(page);
-    await checkSizes(page, testInfo, "Add profile, a link resolved");
-    await page.getByRole("button", { name: "Add profile" }).click();
+    await checkSizes(page, testInfo, "Add account, a link resolved");
+    await page.getByRole("button", { name: "Add account" }).click();
     await expect(field).toHaveValue("");
     const added = (await (await request.get("/api/sources", { headers: H })).json()).sources
       .find(s => s.target === "https://x.com/e2e_profile_only_add");

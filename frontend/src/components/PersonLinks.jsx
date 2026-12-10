@@ -30,7 +30,7 @@ import { AssignDialog, LinkForm, LinkRow } from "./Links";
    Every row: Copy, and one ⋯ menu (LinkRow) to edit in place, also link
    it to someone else, move it between Links and Downloads, or delete it.
    A link they share with others (a band's account, #215) shows the
-   others; Remove from this creator takes it from this person only, Delete
+   others; Remove from this person takes it from this person only, Delete
    from everyone.
 
    ``query`` (the header's search): both sections show the links it
@@ -238,7 +238,7 @@ export default function PersonLinks({ person: p, query = "", onChanged, onDirty,
       >
         <p className="link-confirm">{removing?.title || removing?.label ? <>{removing.title || removing.label}<br /></> : null}<code>{removing?.url}</code></p>
         {sharedWith.length > 0 && (
-          <p>It is {namesText(sharedWith.map(o => o.name))}&apos;s too: they lose it as well. Remove from this creator takes it from {p.name} only.</p>
+          <p>It is {namesText(sharedWith.map(o => o.name))}&apos;s too: they lose it as well. Remove from this person takes it from {p.name} only.</p>
         )}
       </ConfirmDialog>
       <DiscardDialog open={edit.asking} onDiscard={edit.discard} onKeep={edit.keep}>

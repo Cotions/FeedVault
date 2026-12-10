@@ -77,6 +77,9 @@ const VIEWS = [
   // Link rows: Copy and their ⋯ menu; the person's Links and Downloads sections.
   { name: "Person", open: async page => { await fakeOpenLinks(page); await openUrl(page, `/people/${S.person}`, pg => pg.locator("h2.page-title")); } },
   { name: "Collection", open: page => openUrl(page, `/collections/${S.collection}`, pg => pg.locator("h2.page-title")) },
+  // One person's duplicates (#287): the long-named stress person, their
+  // STRESSpost01 and its copy; the picker and Keep one in the head.
+  { name: "Duplicates, one person", open: page => openUrl(page, `/duplicates?person=${S.person}`, pg => pg.locator("section.dup-group").first()) },
   { name: "Links, Unsorted", open: async page => {
     await fakeOpenLinks(page);
     await openUrl(page, "/links?person=none", pg => pg.locator(".link-menu").first());
@@ -254,7 +257,7 @@ const DIALOGS = [
     scope: ".notif-panel",
   },
   {
-    // An account card's ⋯ menu (Review, Preset…, Make creator, the
+    // An account card's ⋯ menu (Review, Preset…, Make a person, the
     // switches), in the top layer over the cards around it.
     name: "Creators › An account's ⋯ menu",
     open: async page => {
@@ -394,7 +397,7 @@ test("every page's title is in the same place", async ({ page }, testInfo) => {
 //    before it.
 //  - The link-in-bio import, opened (under "More ways to add"), is a box
 //    inside Profiles, as wide as the opened Add a link box, and both have
-//    the sub-heading style of "Add profile".
+//    the sub-heading style of "Add account".
 //  - Add a link's title field and its buttons (Add link, Cancel) end at the
 //    same x (a person's page).
 //  - A long person name on the Links page ends in an ellipsis inside its chip.
@@ -424,7 +427,7 @@ test("the person page and the Links page line up", async ({ page }, testInfo) =>
       const nav = box(document.querySelector(".about-rating-line"));
       const mute = box(document.querySelector(".person-state .state-chip"));
       const sections = [...document.querySelectorAll(".person-section")];
-      const accounts = sections.find(x => x.querySelector(".card-title")?.textContent.startsWith("Profiles"));
+      const accounts = sections.find(x => x.querySelector(".card-title")?.textContent.startsWith("Accounts"));
       const style = e => getComputedStyle(e);
       const bio = document.querySelector(".bio-import"), add = document.querySelector(".person-link-add");
       const title = box(add.querySelector(".link-form-title input")), button = box(add.querySelector(".link-form-actions > :last-child"));
@@ -450,7 +453,7 @@ test("the person page and the Links page line up", async ({ page }, testInfo) =>
     }
     if (m.dashed.some(d => d !== "dashed")) problems.push(`${at}: the import and Add a link boxes are ${m.dashed.join(" and ")}, not dashed`);
     if (new Set(m.heads).size !== 1) problems.push(`${at}: the sub-headings differ: ${[...new Set(m.heads)].join(" | ")}`);
-    if (m.headCount !== 1) problems.push(`${at}: ${m.headCount} "Add profile" sub-headings, not one`);
+    if (m.headCount !== 1) problems.push(`${at}: ${m.headCount} "Add account" sub-headings, not one`);
     if (!near(m.titleRight, m.buttonRight)) problems.push(`${at}: Add a link's title ends at x=${m.titleRight}, its last button (Cancel) at x=${m.buttonRight}`);
   }
 

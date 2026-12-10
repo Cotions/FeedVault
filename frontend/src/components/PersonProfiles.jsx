@@ -186,7 +186,7 @@ function SourceProfile({ profile, personName, personOff, busy, job, jobOf, onSyn
           <SourceSync source={s} job={job} act={act} onSync={onSync} />
           <ActionMenu className="link-menu" label={`More for ${name}`} items={[
             url && { label: "Open profile", icon: "external", href: url, title: `Profile on ${platformLabel(s.platform)} (opens the site)` },
-            a && { label: "Show feed", icon: "feed", to: authorFeedPath(a.platform, a), title: "This profile's posts" },
+            a && { label: "Show feed", icon: "feed", to: authorFeedPath(a.platform, a), title: "This account's posts" },
             details.item,
             "separator",
             items.options, items.preset, items.custom, items.history, a && noSync.item,
@@ -272,12 +272,12 @@ function AccountProfile({ profile, personName, personOff, busy, jobOf, onSync, o
           {url && <CopyAddress url={url} label={name} />}
           <ActionMenu className="link-menu" label={`More for ${name}`} items={[
             url && { label: "Open profile", icon: "external", href: url, title: `Profile on ${platformLabel(a.platform)} (opens the site)` },
-            { label: "Show feed", icon: "feed", to: authorFeedPath(a.platform, a), title: "This profile's posts" },
+            { label: "Show feed", icon: "feed", to: authorFeedPath(a.platform, a), title: "This account's posts" },
             details.item,
             "separator",
             noSync.item,
             "separator",
-            sources.length > 0 && { label: "Move to creator…", icon: "users", onSelect: () => setMoving(true),
+            sources.length > 0 && { label: "Move to person…", icon: "users", onSelect: () => setMoving(true),
                                     title: `Show it with someone else, its ${plural(sources.length, "source")} with it` },
             { label: "Unlink", icon: "close", disabled: busy, onSelect: () => onUnlink(profile),
               title: `${name} is no longer theirs${sources.length ? `, its ${plural(sources.length, "source")} with it` : ""}; no post or file is touched` },
@@ -296,7 +296,7 @@ function AccountProfile({ profile, personName, personOff, busy, jobOf, onSync, o
   );
 }
 
-/* The accounts likely theirs, open under their profiles with one-click
+/* The accounts likely theirs, open under their accounts with one-click
    Add (#294): the "Also them?" suggestions' accounts linked to nobody,
    and the accounts linked to nobody whose display name is the person's or
    one of their accounts'. [{ account, why, suggestion }], one per account. */
@@ -435,25 +435,25 @@ export default function PersonProfiles({ person: p, query = "", sources, authors
     onLinked: changed, onRemove: setRemoving, onUnlink: unlink, onNoSync,
   };
   return (
-    <section className="person-section person-profiles" aria-label="Profiles" hidden={searching && !shown.length}>
+    <section className="person-section person-profiles" aria-label="Accounts" hidden={searching && !shown.length}>
       <div className="person-section-head">
-        <h3 className="card-title">Profiles <span className="page-count">
+        <h3 className="card-title">Accounts <span className="page-count">
           {searching ? `${shown.length} of ${profiles.length}` : profiles.length}
         </span></h3>
         {!searching && live.length > 0 && (
           <button type="button" className="btn-primary" disabled={busy} onClick={syncAll}
-                  title="Sync each profile of this person, one after another">
+                  title="Sync each account of this person, one after another">
             <Icon name="refresh" size={14} /> Sync {live.length > 1 ? `all ${live.length}` : ""}
           </button>
         )}
       </div>
       {p.no_sync && !searching && (
         <p className="creator-sub nosync-note">
-          Don&apos;t sync is on: nothing of theirs is downloaded and no profile can be added, until Sync again in the ⋯ menu at the top.
+          Don&apos;t sync is on: nothing of theirs is downloaded and no account can be added, until Sync again in the ⋯ menu at the top.
         </p>
       )}
       {profiles.length === 0 ? (
-        <div className="empty">{sources.data ? "No profile yet. Add one below." : "Loading…"}</div>
+        <div className="empty">{sources.data ? "No account yet. Add one below." : "Loading…"}</div>
       ) : (
         <ul className="person-profile-list">
           {shown.map(x => (x.sources.length === 1
@@ -464,7 +464,7 @@ export default function PersonProfiles({ person: p, query = "", sources, authors
       <div className="person-profile-add" hidden={searching}>
         {!p.no_sync && (
           <>
-            <h4 className="person-profile-add-title">Add profile</h4>
+            <h4 className="person-profile-add-title">Add account</h4>
             <AddSource person={p.id} profile onAdded={sources.reload} onDirty={onDirty} />
           </>
         )}

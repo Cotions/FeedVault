@@ -48,8 +48,8 @@ test("History: a deleted post shows as in the trash, comes back from there, and 
     const day = page.locator(".trash-day").first();
     await expect(day.locator(".trash-day-head")).toHaveText("Today");
     // Newest first: the deletion just made.
-    const row = page.locator(".trash-event").filter({ hasText: /^Deleted/ }).first();
-    await expect(row.locator(".trash-event-title")).toHaveText("Deleted from its post page");
+    const row = page.locator(".trash-event").filter({ hasText: /^Trashed/ }).first();
+    await expect(row.locator(".trash-event-title")).toHaveText("Trashed from its post page");
     await expect(row.locator(".trash-event-meta")).toContainText(`@${post.author.handle}`);
     // Still where the deletion left it: no "Now:" pill to say so.
     await expect(row.locator(".trash-state")).toHaveCount(0);
@@ -138,7 +138,7 @@ test("History: an undone deletion is one row that opens the post; Check for miss
 
     await page.goto("/trash?view=history");
     const row = page.locator(".trash-event").first();
-    await expect(row.locator(".trash-event-title")).toHaveText("Deleted from the Feed, undone");
+    await expect(row.locator(".trash-event-title")).toHaveText("Trashed from the Feed, undone");
     await expect(row.locator(".trash-state")).toHaveCount(0);
     await expect(row.getByRole("button")).toHaveCount(0);
     await idle(page);
