@@ -54,7 +54,7 @@ def scans(monkeypatch):
         scanner._run(list(roots))
         return True
     monkeypatch.setattr(scanner, "start", start)
-    monkeypatch.setattr(app_module.trash, "warm", lambda roots: None)
+    monkeypatch.setattr(app_module.trash, "warm", lambda roots, data_dir=None: None)
 
 
 def create(client, env, name="Work", data="data-work", roots=("media-work",), **headers):
