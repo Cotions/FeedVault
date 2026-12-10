@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { getAuthors, getConfig, getPeople, getSuggestions, getNew, markSeen, createPerson, mergePeople, linkAccounts, dismissSuggestion, createSource, saveSettings } from "../lib/api";
+import { getAuthors, getConfig, getPeople, getPosts, getSuggestions, getNew, markSeen, createPerson, mergePeople, linkAccounts, dismissSuggestion, createSource, saveSettings } from "../lib/api";
 import { useApi } from "../lib/useApi";
 import { useLiveSearchParams } from "../lib/useLiveSearchParams";
 import { useScan } from "../lib/scan";
@@ -35,8 +35,7 @@ import { useUnsaved } from "../lib/unsaved";
 import { useWindow } from "../lib/windowing";
 import { Gap } from "../components/WinGap";
 import CreatorSearch from "../components/CreatorSearch";
-import { Stars } from "../components/Rating";
-import { byRating, ratingFilter, ratingStyle, starsShort } from "../lib/rating";
+import { byRating, ratingFilter, ratingLabel, ratingStyle, starsShort } from "../lib/rating";
 
 const SUGGESTIONS_SHOWN = 4;
 
@@ -220,29 +219,101 @@ function CardLabels({ labels }) {
   );
 }
 
-// A card's accounts on one line (lib/people accountChips): one chip per
-// platform, its icon, and "×n" when it has several; "+n" counts the accounts
-// of the platforms past the first few. No handles: at a card's width they
-// were cut to "@ju…" (#259). Each chip's title names its accounts; the
-// person page lists them.
+// A card's accounts beside its name (lib/people accountChips): one small
+// icon per platform, and "×n" when it has several; "+n" counts the
+// accounts of the platforms past the first few. No handles: at a card's
+// width they were cut to "@ju…" (#259). Each icon's title names its
+// accounts; the person page lists them. None: nothing here, the stats
+// line says "No profiles yet".
 const accountLine = a => `${platformLabel(a.platform)} @${a.handle || a.id}`;
 function CardAccounts({ accounts }) {
-  if (!accounts.length) return <span className="person-chips"><span className="creator-sub">No account linked</span></span>;
+  if (!accounts.length) return null;
   const { chips, rest } = accountChips(accounts);
   return (
     <span className="person-chips">
       {chips.map(([a, ...more]) => (
-        <span key={a.platform} className={`chip platform-chip is-icon${more.length ? " is-group" : ""}`}
+        <span key={a.platform} className={`platform-chip person-platform${more.length ? " is-group" : ""}`}
               title={more.length ? `${platformLabel(a.platform)}: ${[a, ...more].map(x => `@${x.handle || x.id}`).join(", ")}` : accountLine(a)}>
           <PlatformIcon platform={a.platform} size={12} inChip />
-          {more.length > 0 && <span className="chip-text">×{more.length + 1}</span>}
+          {more.length > 0 && <span className="person-platform-n">×{more.length + 1}</span>}
         </span>
       ))}
       {rest.length > 0 && (
-        <span className="chip platform-chip is-more" title={rest.map(accountLine).join(", ")}>+{rest.length}</span>
+        <span className="platform-chip person-platform is-more" title={rest.map(accountLine).join(", ")}>+{rest.length}</span>
       )}
     </span>
   );
+}
+
+/* A person's numbers, as ChannelVault's artist cards show them: the post
+   count big, in the accent, its unit in small caps; under a hairline, a
+   mono line of their rating and the size of their posts ("★4½ · 195.7 MB").
+   The rating's star takes its band's color (--rating-color) when the card
+   has one. A person with no account yet: one muted line instead, not
+   "0 posts 0 B". */
+function PersonStats({ person: p }) {
+  const stars = p.rating ? (
+    <span className="card-stars" role="img" aria-label={ratingLabel(p.rating)} title={ratingLabel(p.rating)}>
+      ★{starsShort(p.rating)}
+    </span>
+  ) : null;
+  if (!p.accounts.length) {
+    return (
+      <span className="person-stats is-empty">
+        <span className="card-metric">{stars}{stars && <span className="card-metric-sep"> · </span>}No profiles yet</span>
+      </span>
+    );
+  }
+  return (
+    <span className="person-stats">
+      <span className="creator-count card-count">
+        <span className="card-count-n">{fmtInt(p.count || 0)}</span>
+        <span className="card-count-label">{p.count === 1 ? " post" : " posts"}</span>
+      </span>
+      <span className="card-metric">{stars}{stars && <span className="card-metric-sep"> · </span>}{fmtBytes(p.bytes)}</span>
+    </span>
+  );
+}
+
+/* A portrait's picture when the person has none: their newest post's
+   thumbnail (one post asked for, once per card and per newest post: the
+   people list has no post ids), else their initials on a soft gradient
+   of a hue their name picks. */
+const coverCache = new Map();   // "id:newest" → Promise of a thumbnail URL or null
+function newestCover(p) {
+  const key = `${p.id}:${p.newest}`;
+  if (!coverCache.has(key)) {
+    coverCache.set(key, getPosts({ person: p.id, limit: 1 })
+      .then(r => r?.posts?.[0]?.cover?.url || null)
+      .catch(() => null));
+  }
+  return coverCache.get(key);
+}
+const initials = name => (name || "?").trim().split(/\s+/).slice(0, 2).map(w => [...w][0] || "").join("").toUpperCase() || "?";
+function nameHue(name) {
+  let h = 0;
+  for (const c of name || "") h = (h * 31 + c.codePointAt(0)) % 360;
+  return h;
+}
+function PortraitFallback({ person: p }) {
+  const want = !!(p.count && p.newest);
+  const [cover, setCover] = useState(null);           // { key, url }
+  const key = `${p.id}:${p.newest}`;
+  useEffect(() => {
+    if (!want) return undefined;
+    let live = true;
+    newestCover(p).then(url => { if (live) setCover({ key, url }); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [want, key]);
+  const [broken, setBroken] = useState(null);
+  const url = want && cover?.key === key ? cover.url : null;
+  if (url && broken !== url) {
+    return <img className="avatar-img is-portrait is-cover" src={url} alt="" aria-hidden="true" loading="lazy"
+                decoding="async" draggable={false} onError={() => setBroken(url)} />;
+  }
+  return <span className="avatar-letter is-portrait is-initials" aria-hidden="true" data-letter={initials(p.name)}
+               style={{ "--hue": nameHue(p.name) }} />;
 }
 
 function PersonCard({ person: p, index, settled, portrait, selectMode, selected, onToggle, sync, onSync, fresh, onSeen, muted, onMuted,
@@ -258,17 +329,18 @@ function PersonCard({ person: p, index, settled, portrait, selectMode, selected,
       {portrait ? (
         // A fixed 2:3 box, the picture lazy-loaded in it: nothing moves as it comes.
         <span className="portrait-box">
-          <PersonAvatar person={p} size="portrait" />
+          <PersonAvatar person={p} size="portrait" fallback={<PortraitFallback person={p} />} />
           <span className="portrait-badges">{badges}</span>
         </span>
       ) : <PersonAvatar person={p} />}
       <span className="creator-id">
-        <span className="creator-name">
-          {p.country && <span className="person-flag" role="img" aria-label={where} title={where}>{countryFlag(p.country)}</span>}
-          {p.name}
+        <span className="creator-name-row">
+          <span className="creator-name">
+            {p.country && <span className="person-flag" role="img" aria-label={where} title={where}>{countryFlag(p.country)}</span>}
+            {p.name}
+          </span>
+          <CardAccounts accounts={p.accounts} />
         </span>
-        <Stars rating={p.rating} />
-        <CardAccounts accounts={p.accounts} />
         <CardLabels labels={p.labels} />
         <StateChips name={p.name} muted={!!muted} noSync={notSynced(p)}
                     noSyncTitle={p.no_sync ? `${p.name} is set to Don't sync: nothing is downloaded from them. Sync again from their ⋯ menu`
@@ -276,23 +348,17 @@ function PersonCard({ person: p, index, settled, portrait, selectMode, selected,
         <CardSyncMark sync={sync} />
       </span>
       {!portrait && (
-        <span className="person-stats">
-          <PostCount count={p.count} />
-          <span className="creator-sub">{fmtBytes(p.bytes)}</span>
+        <span className="person-side">
+          <PersonStats person={p} />
           {badges}
         </span>
       )}
     </>
   );
-  // A portrait's last line: the count. Under its link, with the card's
-  // buttons at its right; in select mode, inside the card's button, so a
-  // click anywhere on the card toggles it (there are no buttons then).
-  const stats = portrait && (
-    <span className="person-stats">
-      <PostCount count={p.count} />
-      <span className="creator-sub">{fmtBytes(p.bytes)}</span>
-    </span>
-  );
+  // A portrait's numbers (PersonStats): under its link, the ⋯ menu at the
+  // count's right; in select mode, inside the card's button, so a click
+  // anywhere on the card toggles it (there are no buttons then).
+  const stats = portrait && <PersonStats person={p} />;
   // One ⋯ menu, Sync first (when they have a source); none in select
   // mode, where a portrait is one button.
   const actions = !selectMode && (
