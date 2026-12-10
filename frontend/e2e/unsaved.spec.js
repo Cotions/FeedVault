@@ -74,12 +74,12 @@ test("a collection's page keeps nothing of the previous collection (#120)", asyn
   }
   try {
     await page.goto(`/collections/${ids[0]}`);
-    await expect(page.locator("h2.page-title")).toHaveText(`E2E coll one ${stamp}`);
+    await expect(page.locator("h2.page-title")).toHaveText(`Collections/E2E coll one ${stamp}`);
     await idle(page);
     await (await menuItem(page, page, `More for E2E coll one ${stamp}`, "Rename")).click();
     await expect(page.getByRole("textbox", { name: "Collection name" })).toHaveValue(`E2E coll one ${stamp}`);
     await forwardTo(page, `/collections/${ids[1]}`);
-    await expect(page.locator("h2.page-title")).toHaveText(`E2E coll two ${stamp}`);
+    await expect(page.locator("h2.page-title")).toHaveText(`Collections/E2E coll two ${stamp}`);
     await expect(page.getByRole("textbox", { name: "Collection name" }), "the rename stays with collection one").toHaveCount(0);
     await idle(page);
   } finally {

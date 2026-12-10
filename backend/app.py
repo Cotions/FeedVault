@@ -1049,7 +1049,13 @@ def _untie_own_links(conn, pid, cfg=None):
 
 @app.get("/api/people")
 def list_people():
-    return jsonify(people.people(db.connect()))
+    # q: only the people whose name, aliases, accounts (handles old and new,
+    # names), gender, country or labels hold every word of it, any case.
+    q = (request.args.get("q") or "").strip()
+    if len(q) > people.MAX_QUERY:
+        return jsonify({"ok": False, "error": f"q must be at most {people.MAX_QUERY} characters"}), 400
+    found = people.people(db.connect())
+    return jsonify(people.search(found, q) if q else found)
 
 
 @app.get("/api/people/attributes")
@@ -1689,12 +1695,27 @@ def list_links():
                         "downloaded ones), all (both) or none (the links that are not downloads)"}), 400
     if sort not in links.SORTS:
         return jsonify({"ok": False, "error": f"sort must be one of {', '.join(links.SORTS)}"}), 400
+    # A page of them: offset (default 0) and limit (1 to links.MAX_LIMIT; none: every link from offset).
+    page = {}
+    for name, lo, hi in (("offset", 0, 2**53 - 1), ("limit", 1, links.MAX_LIMIT)):
+        raw = request.args.get(name)
+        if raw is None or raw == "":
+            continue
+        if not (raw.isascii() and raw.isdigit() and lo <= int(raw) <= hi):
+            most = "" if name == "offset" else f" and at most {hi}"
+            return jsonify({"ok": False, "error": f"{name} must be a whole number of at least {lo}{most}"}), 400
+        page[name] = int(raw)
     cfg = config.load()
     # person: an id, "none" (the links of no one) or "any" (those of someone, whoever).
     conn = db.connect()
     out = links.listing(conn, person=None if v in ("none", "any") else _person_arg(), no_person=v == "none",
                         any_person=v == "any", kind_=kind, site_=request.args.get("site") or None, q=q or None,
                         q_sites=linklabels.matching(cfg, q) if q else (), download=download, sort=sort)
+    # matched: how many links the filters found, before offset and limit cut a page from them.
+    out["matched"] = len(out["links"])
+    if page:
+        start = page.get("offset", 0)
+        out["links"] = out["links"][start:start + page["limit"] if "limit" in page else None]
     _labelled(out["links"], cfg)
     # A link of no one: the person its address names, if one does (the page's one-click Assign).
     links.suggest(out["links"], people.people(conn))
