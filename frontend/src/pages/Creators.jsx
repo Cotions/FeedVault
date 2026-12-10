@@ -328,7 +328,7 @@ function AccountCard({ account: a, index, settled, query, selectMode, selected, 
   const former = matchedFormer(a, query);
   const sub = `${a.name && a.name !== a.handle ? `${a.name} · ` : ""}${platformLabel(a.platform)}${former ? ` · was @${former}` : ""}`;
   const name = `@${a.handle || a.id}`;
-  const known = a.id != null;                   // one without an id has no Review, Make creator, Mute or Don't sync
+  const known = a.id != null;                   // one without an id has no Review, Make a person, Mute or Don't sync
   const mute = useMute({ muted: !!muted, whom: { account: accountRef(a) }, name, onDone: onMuted });
   const noSync = useNoSync({ on: !!a.no_sync, whom: { account: accountRef(a) }, name, onDone: onNoSync });
   const body = (
@@ -370,7 +370,7 @@ function AccountCard({ account: a, index, settled, query, selectMode, selected, 
             known && { label: "Review", icon: "review", to: `/review?${new URLSearchParams({ platform: a.platform, author: a.id })}`,
                        title: `Review ${name}'s unreviewed posts` },
             ...presetItems(sync, onEdit),
-            known && { label: "Make creator", icon: "userPlus", onSelect: onMake, title: `Make ${name} a creator: a person of its own` },
+            known && { label: "Make a person", icon: "userPlus", onSelect: onMake, title: `Make ${name} a person of its own` },
             seenItem(fresh, name, onSeen),
             "separator",
             known && muted != null && mute,
@@ -573,7 +573,7 @@ export default function Creators() {
   }
   const [busy,   setBusy]   = useState(false);
   const [merge,  setMerge]  = useState(null);                // { name, error, account? } while the dialog is open
-  const [each,   setEach]   = useState(null);                // { error } while "One creator each" asks
+  const [each,   setEach]   = useState(null);                // { error } while "One person each" asks
   const nameRef = useRef(null);
   const [adding, setAdding] = useState(null);                // { name, links, error }: "New person" dialog
   const addRef = useRef(null);
@@ -658,7 +658,7 @@ export default function Creators() {
   const chosenAccounts = chosen.filter(i => i.account).map(i => i.account);
   const canMerge = chosen.length > 0 && !(chosenPeople.length === 1 && chosenAccounts.length === 0);
   const canEach = chosenAccounts.length > 0 && !chosenPeople.length;
-  // What the name dialog is about: one card's account (its Make creator
+  // What the name dialog is about: one card's account (its Make a person
   // button), else the selection.
   const mergePeopleList = merge?.account ? [] : chosenPeople;
   const mergeAccounts = merge?.account ? [merge.account] : chosenAccounts;
@@ -772,7 +772,7 @@ export default function Creators() {
         const r = await createPerson(name, accounts);
         if (!r?.ok) { setMerge(m => ({ ...m, error: r?.error || "Could not create them." })); return; }
         setMerge(null);
-        toast(`@${merge.account.handle || merge.account.id} is now a creator: ${r.person.name}.`);
+        toast(`@${merge.account.handle || merge.account.id} is now a person: ${r.person.name}.`);
         reload();
         return;
       }
@@ -793,7 +793,7 @@ export default function Creators() {
     }
   }
 
-  // "One creator each": a person per selected account, named from it. A
+  // "One person each": a person per selected account, named from it. A
   // name taken already, or by one made earlier in the run, gets " 2"…
   async function runEach() {
     const taken = [...peopleAll];
@@ -813,7 +813,7 @@ export default function Creators() {
     setEach(null);
     sel.exit();
     reload();
-    if (made) toast(`${plural(made, "creator")} made.`);
+    if (made) toast(`${plural(made, "person", "people")} made.`);
     if (failed) toast(failed, "err");
   }
 
@@ -934,7 +934,7 @@ export default function Creators() {
         ) : empty && searching ? (
           <CreatorSearch query={q} refreshKey={key} found={0} />
         ) : empty ? (
-          <div className="empty">{filtering ? "No creator matches." : "No creators yet. They appear once posts are indexed."}</div>
+          <div className="empty">{filtering ? "No person or account matches." : "No creators yet. They appear once posts are indexed."}</div>
         ) : (
           <>
             {people.length > 0 && (
@@ -1101,12 +1101,12 @@ export default function Creators() {
           <SelectionBar selection={sel} loaded={items.filter(i => i.id).length}>
             <button type="button" className="btn-secondary" disabled={!canEach || busy} onClick={() => setEach({ error: null })}
                     title={canEach ? "A person for each selected account, named from it" : "Select accounts only"}>
-              <Icon name="userPlus" size={14} /> One creator each
+              <Icon name="userPlus" size={14} /> One person each
             </button>
             <button type="button" className="btn-primary" disabled={!canMerge || busy} onClick={askMerge}
                     title={canMerge ? "" : "Select accounts, or two people"}>
               <Icon name={chosen.length === 1 && chosenAccounts.length === 1 ? "userPlus" : "users"} size={14} />
-              {chosen.length === 1 && chosenAccounts.length === 1 ? " Make creator" : " Merge into one person"}
+              {chosen.length === 1 && chosenAccounts.length === 1 ? " Make a person" : " Merge into one person"}
             </button>
           </SelectionBar>
         )}
@@ -1155,7 +1155,7 @@ export default function Creators() {
             />
           </label>
           <label className="dialog-field">
-            <span>Profile links, one per line</span>
+            <span>Account links, one per line</span>
             <textarea
               className="person-notes"
               rows={4}
@@ -1187,8 +1187,8 @@ export default function Creators() {
 
         <ConfirmDialog
           open={!!each}
-          title={`Make ${plural(chosenAccounts.length, "creator")}?`}
-          confirmLabel="Create creators"
+          title={`Make ${plural(chosenAccounts.length, "person", "people")}?`}
+          confirmLabel="Create people"
           busy={busy}
           error={each?.error}
           onConfirm={runEach}
@@ -1202,9 +1202,9 @@ export default function Creators() {
 
         <ConfirmDialog
           open={!!merge}
-          title={merge?.account ? `Make @${merge.account.handle || merge.account.id} a creator`
+          title={merge?.account ? `Make @${merge.account.handle || merge.account.id} a person`
             : mergePeopleList.length > 1 ? "Merge people" : mergePeopleList.length ? `Add to ${mergePeopleList[0].name}` : "New person"}
-          confirmLabel={mergePeopleList.length ? "Merge" : "Create creator"}
+          confirmLabel={mergePeopleList.length ? "Merge" : "Create person"}
           busy={busy}
           error={merge?.error}
           onConfirm={runMerge}

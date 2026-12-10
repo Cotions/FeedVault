@@ -2510,7 +2510,7 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
 .creator-card { padding: 0; gap: 0; }
 .creator-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; padding: 11px 10px 11px 14px; }
 /* An account's or a person's buttons, on the card's one row: Sync when it
-   has a source, then its ⋯ menu (Review, Options, Make creator, Mark seen,
+   has a source, then its ⋯ menu (Review, Options, Make a person, Mark seen,
    Mute, Don't sync), so the name keeps its room. */
 .card-actions { display: flex; align-items: center; gap: 4px; margin-right: 10px; flex-shrink: 0; }
 
@@ -3001,6 +3001,7 @@ a.big-file-author:hover { color: var(--accent-hover); text-decoration: underline
 
 /* ── Duplicates page ────────────────────────────────────── */
 .dup-kinds { align-items: center; }
+.dup-kinds > .links-tabs { margin-bottom: 0; }
 .dup-status { font-family: var(--body); font-variant-numeric: tabular-nums; font-size: var(--fs-sm); color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
 .dup-status.is-running { color: #ffd59a; }
 .dup-summary { margin: 0 0 12px; font-size: var(--fs-md); color: var(--text-dim); }
@@ -3066,7 +3067,6 @@ a.big-file-author:hover { color: var(--accent-hover); text-decoration: underline
 .lede-help { display: inline-flex; color: var(--muted); cursor: help; border-radius: 50%; }
 .lede-help:hover { color: var(--text); }
 .lede-help:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
-.dup-kept { color: var(--glow); }
 .dup-member { cursor: pointer; }
 /* Marked for the trash: red, a whole post more so than a lone picture. */
 .dup-member.is-picture { border-color: rgba(229, 72, 77, 0.6); }
@@ -4159,7 +4159,7 @@ button.side-add:hover, a.side-unsorted:hover { background: rgba(var(--accent-rgb
 .assign-modal .modal-title .icon { color: var(--accent-hover); }
 .assign-modal .link-assign-pick { padding: 0; }
 .assign-modal .person-pick-input, .assign-modal .person-pick-list, .assign-modal .link-assign-foot { max-width: none; }
-/* A source's "Link to creator…": or a new person, by name, under the list. */
+/* A source's "Link to person…": or a new person, by name, under the list. */
 .source-person-new { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .source-person-new label { flex: none; }
 .source-person-new input[type="text"] { flex: 1 1 auto; min-width: 0; padding: 7px 11px; height: 34px; font-family: var(--body); }
@@ -4363,7 +4363,7 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
 .source-message { color: #ffb3b5; }
 .source-setup { display: inline-flex; align-items: center; min-height: 24px; white-space: nowrap; }   /* a 24px target */
 .source-badge { flex-shrink: 0; }
-.source-sync { font-size: var(--fs-sm); padding: 6px 11px; flex-shrink: 0; }
+.source-sync { flex-shrink: 0; }
 /* On a card the sync and schedule lines wrap inside their column: never under
    the count and "N new" chip beside it, however narrow the card. */
 .creator-id .source-status { font-size: var(--fs-xs); flex-wrap: wrap; max-width: 100%; }
@@ -4786,3 +4786,23 @@ body:has(.modal-overlay, .review-help) .toasts { z-index: 90; }
 .search-hits-label:not(:first-child) { margin-left: 8px; }
 .search-hit { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-size: var(--fs-sm); text-decoration: none; cursor: pointer; }
 .search-hit:hover { border-color: var(--accent); }
+/* A page's or card's "?" (HelpTip, #258): beside its title, the long text on hover. */
+.page-head-text > .help-tip { align-self: center; margin-left: -6px; }
+.card-title-row { display: flex; align-items: center; gap: 6px; margin-bottom: 14px; }
+.card-title-row > .card-title { margin-bottom: 0; }
+/* Breadcrumb title (Collections / name): the parent a quiet link. */
+.page-crumb { color: var(--muted); text-decoration: none; }
+.page-crumb:hover { color: var(--text); text-decoration: underline; }
+.page-crumb-sep { color: var(--muted); margin: 0 8px; font-weight: 400; }
+
+/* One creator's duplicates (#287): the creator picker in the head, the
+   line saying what the scope and Keep one do, a group's "In Keep one" box. */
+.dup-creator .picker-input { width: 220px; }
+.dup-scope { margin: 0 0 12px; font-size: var(--fs-md); color: var(--text-dim); max-width: 80ch; }
+.dup-scope strong { color: var(--text); }
+.dup-bulk-pick {
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; white-space: nowrap;
+  font-size: var(--fs-sm); color: var(--muted); cursor: pointer;
+}
+.dup-bulk-pick.is-on { color: var(--text-dim); }
+.dup-bulk-pick input { width: 16px; height: 16px; margin: 0; accent-color: var(--danger-fill); cursor: pointer; }

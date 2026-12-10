@@ -17,9 +17,7 @@ import PageHeader from "../components/PageHeader";
 
 // Where deleted files go, in the title's tooltip (#268: Settings no longer
 // has a Trash card saying so).
-const TRASH_HEADING = (
-  <h2 className="page-title" title="Deleted files wait in a .feedvault-trash folder inside the media root they came from.">Trash</h2>
-);
+const TRASH_HELP = "Trashed posts wait here until you delete them for good, in a .feedvault-trash folder inside the media root they came from. Restoring puts the files back where they were.";
 
 const PAGE = 60;
 const MAX_PAGE = 500;      // the backend's limit; a reload refetches what was loaded
@@ -58,7 +56,7 @@ function filterText(authors, author, when, person) {
     parts.push(a ? `from @${a.handle || a.id}` : "from this creator");
   }
   const w = WHEN.find(x => x.value === when);
-  if (when && w) parts.push(`deleted ${w.label.toLowerCase()}`);
+  if (when && w) parts.push(`trashed ${w.label.toLowerCase()}`);
   return parts.join(", ");
 }
 
@@ -91,14 +89,14 @@ const VIEWS = [
 function ViewTabs({ view }) {
   const [, setParams] = useSearchParams();
   return (
-    <div className="feed-filters trash-views" role="tablist" aria-label="Trash view">
+    <div className="links-tabs trash-views" role="tablist" aria-label="Trash view">
       {VIEWS.map(v => (
         <button
           key={v.value}
           type="button"
           role="tab"
           aria-selected={view === v.value}
-          className={`btn-secondary select-toggle${view === v.value ? " is-on" : ""}`}
+          className={`links-tab${view === v.value ? " is-on" : ""}`}
           // The other view's filters mean nothing here: each starts clean.
           onClick={() => view !== v.value && setParams(v.value ? { view: v.value } : {}, { replace: true })}
         >
@@ -127,7 +125,7 @@ function TrashEntry({ entry: e, index, selectMode, selected, onToggle, onRestore
   const [broken, setBroken] = useState(false);
   const who = whoOf(e);
   const partial = itemsLabel(e);
-  const deleted = `deleted ${fmtAgo(e.at)}`;
+  const deleted = `trashed ${fmtAgo(e.at)}`;
   const label = `${who}, ${partial ? `${partial}, ` : ""}${deleted}, ${fmtBytes(e.bytes)}`;
   const selectable = selectMode && !state;
   // A tap on the tile opens the post when there is one to open: the rest of
@@ -160,7 +158,7 @@ function TrashEntry({ entry: e, index, selectMode, selected, onToggle, onRestore
           </button>
         )}
         <span className="trash-badges">
-          {partial && <span className="trash-badge" title="Only part of the post was deleted; the rest is still in the feed">{partial}</span>}
+          {partial && <span className="trash-badge" title="Only part of the post was trashed; the rest is still in the feed">{partial}</span>}
           {e.copy && <span className="trash-badge" title="An extra copy of a post, trashed from Duplicates; restoring puts it back as a copy">copy</span>}
           {e.missing && (
             <span className="trash-badge trash-badge-missing" title="A file of this entry is no longer in the trash folder (moved or deleted by hand)">
@@ -424,7 +422,8 @@ function TrashContents({ tabs }) {
   const trash = result?.trash;
   const head = (
     <PageHeader
-      heading={TRASH_HEADING}
+      title="Trash"
+      help={TRASH_HELP}
       sub={trash && (
         <span className="page-count" title="Everything in the trash folders, whatever the filters">
           {plural(trash.entries, "entry", "entries")} · {plural(trash.files, "file")} · {fmtBytes(trash.bytes)}
@@ -436,7 +435,7 @@ function TrashContents({ tabs }) {
             <Icon name="check" size={14} />Select
           </button>
         )}
-        {/* With filters, the bar's "Delete all n forever…" does it for what they match. */}
+        {/* With filters, the bar's "Delete all n for good…" does it for what they match. */}
         {trash?.entries > 0 && !sel.active && !(author || person || when) && current && (
           <button type="button" className="btn-danger-soft" onClick={askBulk} disabled={busy || restoring}
             title="Permanently delete everything in the trash">
@@ -485,16 +484,14 @@ function TrashContents({ tabs }) {
     <div className="trash-page">
       {head}
       {tabs}
-      <p className="page-lede">
-        Deleted posts wait here until you delete them for good. Restoring puts the files back where they were.
-      </p>
+      {/* No lede: the empty state says what the trash is, the title's "?" otherwise (#258). */}
       {error && <div className="msg err" role="alert">Could not refresh: {error.message}</div>}
 
       {trash.entries === 0 && entries.length === 0 ? (
         <div className="card">
           <DeleteErrors errors={errors?.list} summary={errors?.summary} onDismiss={() => setErrors(null)} />
           <div className="empty">
-            The trash is empty. Posts you delete from the <Link to="/" className="text-link">Feed</Link>,{" "}
+            The trash is empty. Posts you trash from the <Link to="/" className="text-link">Feed</Link>,{" "}
             <Link to="/review" className="text-link">Review</Link> or <Link to="/storage" className="text-link">Overview</Link> wait
             here until you delete them for good.
           </div>
@@ -530,7 +527,7 @@ function TrashContents({ tabs }) {
               </select>
             </label>
             <label className="filter">
-              <span>Deleted</span>
+              <span>Trashed</span>
               <select className="sort-select" value={when} onChange={e => setParam({ when: e.target.value })}>
                 {WHEN.map(w => <option key={w.value} value={w.value}>{w.label}</option>)}
               </select>
@@ -549,7 +546,7 @@ function TrashContents({ tabs }) {
             {current && anyFilter && result.total > 0 && (
               <button type="button" className="btn-danger-soft" onClick={askBulk} disabled={busy || restoring}
                 title="Permanently delete every entry these filters match, loaded or not">
-                <Icon name="trash" size={14} />Delete all {fmtInt(result.total)} forever…
+                <Icon name="trash" size={14} />Delete all {fmtInt(result.total)} for good…
               </button>
             )}
           </div>
@@ -595,7 +592,7 @@ function TrashContents({ tabs }) {
                 <Icon name="undo" size={14} />Restore
               </button>
               <button type="button" className="btn-danger" onClick={() => { setDlgError(null); setConfirm(true); }} disabled={!sel.count || busy}>
-                <Icon name="trash" size={14} />Delete forever…
+                <Icon name="trash" size={14} />Delete for good…
               </button>
             </SelectionBar>
           )}
@@ -607,8 +604,8 @@ function TrashContents({ tabs }) {
         danger
         busy={busy}
         error={dlgError}
-        title={`Delete ${plural(bulk ? bulk.total : sel.count, "entry", "entries")} forever?`}
-        confirmLabel={`Delete ${fmtBytes(bulk ? bulk.bytes : selBytes)} forever`}
+        title={`Delete ${plural(bulk ? bulk.total : sel.count, "entry", "entries")} for good?`}
+        confirmLabel={`Delete ${fmtBytes(bulk ? bulk.bytes : selBytes)} for good`}
         onConfirm={runPurge}
         onCancel={() => { setConfirm(false); setBulk(null); }}
       >
@@ -628,18 +625,18 @@ function TrashContents({ tabs }) {
 
 // Where a deletion was asked from, and what put a post back.
 const DELETED_FROM = {
-  review: "Deleted from Review", feed: "Deleted from the Feed", post: "Deleted from its post page",
-  storage: "Deleted from Storage", duplicates: "Deleted from Duplicates",
+  review: "Trashed from Review", feed: "Trashed from the Feed", post: "Trashed from its post page",
+  storage: "Trashed from Storage", duplicates: "Trashed from Duplicates",
 };
 const RESTORED_BY = {
   trash: "Restored from the trash", undo: "Restored by Undo", scan: "Restore finished by a scan",
 };
 
 function whatHappened(e) {
-  if (e.action === "deleted")  return DELETED_FROM[e.from] || "Deleted";
+  if (e.action === "deleted")  return DELETED_FROM[e.from] || "Trashed";
   if (e.action === "restored") return RESTORED_BY[e.from] || "Restored";
   if (e.action === "emptied")  return "Emptied the trash";
-  return e.entries != null ? `Deleted ${plural(e.entries, "entry", "entries")} forever` : "Deleted forever";
+  return e.entries != null ? `Deleted ${plural(e.entries, "entry", "entries")} for good` : "Deleted for good";
 }
 
 const STATE = {
@@ -816,7 +813,8 @@ function TrashHistory({ tabs }) {
   return (
     <div className="trash-page">
       <PageHeader
-        heading={TRASH_HEADING}
+        title="Trash"
+        help={TRASH_HELP}
         sub={data && (
           <span className="page-count" title="Kept for 90 days, at most 10,000 events">
             {plural(data.total, "event")} · last 90 days
@@ -825,7 +823,7 @@ function TrashHistory({ tabs }) {
       />
       {tabs}
       <p className="page-lede">
-        Everything deleted, restored or purged, newest first.
+        Everything trashed, restored or deleted for good, newest first.
       </p>
       <div className="card">
         <DeleteErrors errors={errors?.list} summary={errors?.summary} onDismiss={() => setErrors(null)} />
@@ -838,7 +836,7 @@ function TrashHistory({ tabs }) {
           ) : <div className="empty">Loading…</div>
         ) : events.length === 0 ? (
           <div className="empty">
-            Nothing deleted in the last 90 days. What you delete from the <Link to="/" className="text-link">Feed</Link>,{" "}
+            Nothing trashed in the last 90 days. What you trash from the <Link to="/" className="text-link">Feed</Link>,{" "}
             <Link to="/review" className="text-link">Review</Link> or <Link to="/storage" className="text-link">Overview</Link> shows
             up here, with whether it was restored.
           </div>

@@ -687,9 +687,20 @@ def list_duplicates():
     threshold = _threshold(request.args.get("threshold"))
     if threshold is None:
         return jsonify({"ok": False, "error": THRESHOLD_ERROR}), 400
-    return jsonify(duplicates.listing(db.connect(), kind,
+    conn = db.connect()
+    # One creator's duplicates: a person's, or one account's (as the Feed filters them).
+    person, author = _person_arg(), request.args.get("author") or None
+    if person is not None and author:
+        return jsonify({"ok": False, "error": "send person or platform and author, not both"}), 400
+    if author and not request.args.get("platform"):
+        return jsonify({"ok": False, "error": "author needs its platform"}), 400
+    posts = None
+    if person is not None or author:
+        posts = duplicates.creator_posts(conn, person=person, author=author,
+                                         platform=request.args.get("platform") if author else None)
+    return jsonify(duplicates.listing(conn, kind,
                                       offset=_int_arg("offset", 0, 0, 10**9),
-                                      limit=_int_arg("limit", 50, 1, 500), threshold=threshold))
+                                      limit=_int_arg("limit", 50, 1, 500), threshold=threshold, posts=posts))
 
 
 @app.get("/api/duplicates/status")
@@ -735,7 +746,9 @@ def duplicates_resolve():
     if threshold is None:
         return jsonify({"ok": False, "error": THRESHOLD_ERROR}), 400
     cfg = config.load()
-    report = duplicates.resolve(choices, cfg["media_roots"], cfg["data_directory"], threshold=threshold)
+    # Similar groups go together only when the call names the threshold they were listed at.
+    report = duplicates.resolve(choices, cfg["media_roots"], cfg["data_directory"], threshold=threshold,
+                                similar_bulk=body.get("threshold") is not None)
     if report.get("posts"):
         userdata.changed("decisions")          # a trashed post takes its decision along, or hands it on
     for name in report.pop("carried", []):

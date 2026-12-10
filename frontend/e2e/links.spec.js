@@ -1439,7 +1439,7 @@ test("Links: a link shared by two people, on both, each one removable alone", as
     await page.goto(`/people/${mid}`);
     const theirs = page.locator(".person-links-section .link-row", { hasText: "Shared account" });
     await expect(theirs.locator(".link-person")).toHaveText([band]);
-    await linkAct(page, theirs, "Remove from this creator");
+    await linkAct(page, theirs, "Remove from this person");
     const toast = page.locator(".toast", { hasText: `Shared account: no longer ${member}'s` });
     await expect(toast).toBeVisible();
     await expect(theirs).toHaveCount(0);
@@ -1526,11 +1526,11 @@ test("Downloads: moved from Unsorted, kept by an assign; marked downloaded with 
     await expect(rows).toHaveCount(3);
     await expect(rows.nth(1).locator(".link-person")).toHaveText([name]);
     await expect(rows.locator(".link-dl-mark")).toHaveCount(0);
-    // Status and Creator are in Filters (#261), To download and Anyone by default.
+    // Status and Has a person are in Filters (#261), To download and Anyone by default.
     await openFilters(page);
     const filters = page.locator(".links-filters");
     const shown = filters.getByRole("combobox", { name: "Status", exact: true });
-    const whose = filters.getByRole("combobox", { name: "Creator", exact: true });
+    const whose = filters.getByRole("combobox", { name: "Has a person", exact: true });
     await expect(shown).toHaveValue("todo");
     await whose.selectOption("any");
     await expect(page).toHaveURL(/person=any/);

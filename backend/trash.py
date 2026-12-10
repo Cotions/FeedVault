@@ -176,7 +176,7 @@ def _move_all(files, roots, post_id, info, report, data_dir):
     return ok
 
 
-def delete(post_ids, media_ids, roots, data_dir, copy_ids=(), pick=None, source=None, history=True):
+def delete(post_ids, media_ids, roots, data_dir, copy_ids=(), pick=None, source=None, history=True, keys=False):
     """Move posts, media items and extra copies (db.save_copies) to the trash.
 
     ``pick(conn)``, when given, runs under the write lock before anything
@@ -185,7 +185,9 @@ def delete(post_ids, media_ids, roots, data_dir, copy_ids=(), pick=None, source=
     in the same lock as the move.
 
     Each trash entry it makes is a "deleted" event of the history
-    (trash_history), ``source`` its ``from``; none with ``history`` False."""
+    (trash_history), ``source`` its ``from``; none with ``history`` False.
+    ``keys``: the report lists those entries' keys too (what restore takes),
+    for an Undo that puts back exactly what this call moved."""
     report = {"ok": True, "posts": [], "media": [], "copies": [], "files": 0, "bytes": 0, "errors": [],
               "batch": uuid.uuid4().hex, "lines": []}
     if not db.write_lock.acquire(timeout=30):
@@ -240,6 +242,8 @@ def delete(post_ids, media_ids, roots, data_dir, copy_ids=(), pick=None, source=
                 _log(data_dir, "deleted", source, _entries_of(roots, report["lines"]))
         finally:
             db.write_lock.release()
+    if keys:
+        report["keys"] = [g["key"] for g in _entries_of(roots, report["lines"])]
     report.pop("batch")
     report.pop("lines")
     return report

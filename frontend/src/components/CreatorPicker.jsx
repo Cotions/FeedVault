@@ -27,7 +27,7 @@ function accountSub(a, query) {
    so none is an account listed too), matched by target. */
 export default function CreatorPicker({
   people = null, accounts = [], sources = [], value = null, onChange, platform = "", exclude,
-  allLabel = "All", label = "Creator", placeholder = "Search name or handle…", className = "",
+  allLabel = "All", label = "Creator", placeholder = "Search people and accounts…", className = "",
 }) {
   const [open,   setOpen]   = useState(false);
   const [query,  setQuery]  = useState("");

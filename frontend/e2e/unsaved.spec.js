@@ -74,12 +74,12 @@ test("a collection's page keeps nothing of the previous collection (#120)", asyn
   }
   try {
     await page.goto(`/collections/${ids[0]}`);
-    await expect(page.locator("h2.page-title")).toHaveText(`E2E coll one ${stamp}`);
+    await expect(page.locator("h2.page-title")).toHaveText(`Collections/E2E coll one ${stamp}`);
     await idle(page);
     await (await menuItem(page, page, `More for E2E coll one ${stamp}`, "Rename")).click();
     await expect(page.getByRole("textbox", { name: "Collection name" })).toHaveValue(`E2E coll one ${stamp}`);
     await forwardTo(page, `/collections/${ids[1]}`);
-    await expect(page.locator("h2.page-title")).toHaveText(`E2E coll two ${stamp}`);
+    await expect(page.locator("h2.page-title")).toHaveText(`Collections/E2E coll two ${stamp}`);
     await expect(page.getByRole("textbox", { name: "Collection name" }), "the rename stays with collection one").toHaveCount(0);
     await idle(page);
   } finally {
@@ -295,7 +295,7 @@ test("a person's page asks before dropping a half-filled new link or source (#13
     await page.goto(`/people/${pid}`);
     await expect(page.locator("h2.page-title")).toHaveText(`E2E adds ${stamp}`);
     const url = page.locator("#person-link-add-url");
-    const source = page.getByRole("textbox", { name: "Profile link, or an Instagram name" });
+    const source = page.getByRole("textbox", { name: "Account link, or an Instagram name" });
     const dialog = page.getByRole("alertdialog");
     const back = async () => { await page.goBack(); await expect(page.locator("h2.page-title")).toHaveText(`E2E adds ${stamp}`); };
     await idle(page);
@@ -344,7 +344,7 @@ test("a person's page asks before dropping a half-filled new link or source (#13
     await expect(url).toHaveValue("");
     await expect(page.locator(".person-links-section .link-row")).toHaveCount(1);
     await source.fill(`https://x.com/e2e_person_${stamp}`);
-    const add = page.getByRole("button", { name: "Add profile" });
+    const add = page.getByRole("button", { name: "Add account" });
     await expect(add).toBeEnabled();
     await add.click();
     await expect(source).toHaveValue("");
@@ -363,7 +363,7 @@ test("Creators: a half-typed new source is asked about before it goes (#132)", a
   const stamp = Date.now();
   try {
     await page.goto("/creators");
-    const source = page.getByRole("textbox", { name: "Profile link, or an Instagram name" });
+    const source = page.getByRole("textbox", { name: "Account link, or an Instagram name" });
     const dialog = page.getByRole("alertdialog");
     // The field folds behind Sources' Add source until asked for (#259).
     const openField = () => page.locator(".sources-panel-head").getByRole("button", { name: "Add source" }).click();

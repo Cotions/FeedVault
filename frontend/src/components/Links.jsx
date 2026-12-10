@@ -143,7 +143,7 @@ export function LinkForm({
             value={null}
             label={chosen.length ? "Add a person" : "Person"}
             allLabel={chosen.length ? "Add another…" : "No one"}
-            placeholder="Search people…"
+            placeholder="Search people and accounts…"
             onChange={v => { if (v?.person) setChosen(c => [...c, v.person.id]); }}
           />
         </div>
@@ -233,7 +233,7 @@ const PEOPLE_SHOWN = 2;
    one that has people), Move to Downloads or Not a download
    (``onDownload(link, on)``), Mark downloaded or Mark to download
    (``onDone(link, on)``), Move up and Move down (``onUp``, ``onDown``:
-   { ok, run }, a person's page), Remove from this creator (``onRemove``,
+   { ok, run }, a person's page), Remove from this person (``onRemove``,
    a shared link, taken from them only) and Delete (``onDelete``).
    Without any of them (a search's results) the row is read only: Copy,
    and the menu only when there is another browser to open it in.
@@ -333,7 +333,7 @@ export function LinkRow({
     onDown && { label: "Move down", icon: "arrowDown", disabled: busy || !onDown.ok, onSelect: onDown.run },
     "separator",
     onRemove && others.length > 0 && {
-      label: "Remove from this creator", icon: "close", disabled: busy, onSelect: () => onRemove(l),
+      label: "Remove from this person", icon: "close", disabled: busy, onSelect: () => onRemove(l),
       title: `Not theirs any more: it stays ${namesText(others.map(p => p.name))}'s`,
     },
     onDelete && { label: "Delete", icon: "trash", danger: true, disabled: busy, onSelect: () => onDelete(l) },

@@ -241,6 +241,14 @@ export function getDuplicatesStatus() { return get("/api/duplicates/status"); }
 // → { ok, resolved, skipped: [{ group, error }], posts, copies, files, bytes, errors }
 // A similar group goes alone, with the threshold it was listed at.
 export function resolveDuplicates(groups, threshold) { return post("/api/duplicates/resolve", { groups, threshold }); }
+// One creator's duplicate groups of every kind, for the person page's menu:
+// scope { person } or { platform, author } → the number of groups.
+export async function getCreatorDuplicateCount(scope) {
+  const all = await Promise.all(["copies", "content", "similar"].map(kind => getDuplicates({ kind, ...scope, limit: 1 })));
+  return all.reduce((n, r) => n + (r.total || 0), 0);
+}
+// Puts back exactly the trash entries a resolve made (its `keys`): an Undo.
+export function restoreTrashKeys(keys) { return post("/api/trash/restore", { keys, from: "undo" }); }
 // "Not a duplicate", stored until restored → { ok }
 export function dismissDuplicate(group, threshold) { return post("/api/duplicates/dismiss", { group, threshold }); }
 // Forgets a dismissal (Undo, Restore): the group shows again → { ok }

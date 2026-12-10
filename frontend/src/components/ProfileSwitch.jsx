@@ -48,13 +48,13 @@ export default function ProfileSwitch() {
       <button type="button" ref={btn} className={`profile-switch-btn${open ? " is-open" : ""}`}
               onClick={() => { setOpen(o => !o); setErr(null); }}
               aria-haspopup="menu" aria-expanded={open}
-              aria-label={`Profile: ${active.name}. Switch profile`} title={`Profile: ${active.name}`}>
+              aria-label={`Library: ${active.name}. Switch library`} title={`Library: ${active.name}`}>
         <Icon name="vault" size={14} />
         <span className="profile-switch-name">{active.name}</span>
         <span className="profile-switch-caret" aria-hidden="true" />
       </button>
       {open && (
-        <div className="profile-menu" role="menu" aria-label="Profiles">
+        <div className="profile-menu" role="menu" aria-label="Libraries">
           {profiles.map(p => (
             <button type="button" key={p.id} role="menuitemradio" aria-checked={p.active}
                     className={`profile-option${p.active ? " is-on" : ""}`}
@@ -66,7 +66,7 @@ export default function ProfileSwitch() {
           ))}
           {err && <div className="profile-menu-err" role="alert">{err}</div>}
           <Link to="/settings#profiles" className="profile-menu-manage" role="menuitem" onClick={() => setOpen(false)}>
-            <Icon name="settings" size={13} />Manage profiles
+            <Icon name="settings" size={13} />Manage libraries
           </Link>
         </div>
       )}

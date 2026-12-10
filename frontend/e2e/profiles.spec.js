@@ -50,10 +50,10 @@ test("a second profile is made, switched to from the header and back, and remove
     await expect(page.locator("#profiles-card .profile-row")).toHaveCount(1);
     await expect(page.locator(".profile-switch")).toHaveCount(0);
 
-    await page.getByRole("button", { name: "New profile…" }).click();
+    await page.getByRole("button", { name: "New library…" }).click();
     await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
     await page.getByRole("textbox", { name: "Data directory" }).fill(data);
-    await page.getByRole("button", { name: "Create profile" }).click();
+    await page.getByRole("button", { name: "Create library" }).click();
     await expect(page.getByRole("status").filter({ hasText: `Created ${name}` })).toBeVisible();
     await expect(page.locator("#profiles-card .profile-row")).toHaveCount(2);
     // Made, not switched to: the header now shows the profile the page is in.
@@ -63,7 +63,7 @@ test("a second profile is made, switched to from the header and back, and remove
 
     // Switch from the header: the app starts again at the feed, in an empty library.
     await button.click();
-    const menu = page.getByRole("menu", { name: "Profiles" });
+    const menu = page.getByRole("menu", { name: "Libraries" });
     await expect(menu.getByRole("menuitemradio")).toHaveCount(2);
     await expect(menu.getByRole("menuitemradio", { name: home.name })).toHaveAttribute("aria-checked", "true");
     await Promise.all([page.waitForURL(u => u.pathname === "/"), menu.getByRole("menuitemradio", { name }).click()]);
@@ -84,7 +84,7 @@ test("a second profile is made, switched to from the header and back, and remove
       await expect(button).toContainText(LONG);
       const boxes = await headerFits(page, `${size.width} wide`);
       expect(boxes.cut, `${size.width} wide: the long name is cut`).toBe(true);
-      expect(boxes.title).toBe(`Profile: ${LONG}`);
+      expect(boxes.title).toBe(`Library: ${LONG}`);
     }
     await page.setViewportSize({ width: 1440, height: 900 });
     await idle(page);
@@ -101,13 +101,13 @@ test("a second profile is made, switched to from the header and back, and remove
 
     // Removed in Settings: forgotten, its files left where they are.
     await button.click();
-    await menu.getByRole("menuitem", { name: "Manage profiles" }).click();
+    await menu.getByRole("menuitem", { name: "Manage libraries" }).click();
     await expect(page).toHaveURL(/\/settings#profiles$/);
     await page.getByRole("button", { name: `Remove ${LONG}` }).click();
     const dialog = page.getByRole("alertdialog");
     await expect(dialog).toContainText("Its files stay on disk");
     await expect(dialog).toContainText(data);
-    await dialog.getByRole("button", { name: "Remove profile" }).click();
+    await dialog.getByRole("button", { name: "Remove library" }).click();
     await expect(page.locator("#profiles-card .profile-row")).toHaveCount(1);
     await expect(page.locator(".profile-switch")).toHaveCount(0);
     expect(fs.existsSync(`${data}/feedvault.db`), "its database is still on disk").toBe(true);
