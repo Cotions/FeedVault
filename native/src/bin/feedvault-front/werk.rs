@@ -67,7 +67,8 @@ pub fn adler32(data: &[u8]) -> u32 {
 
 /// email.utils.formatdate(t, usegmt=True) of a whole number of seconds.
 pub fn http_date(secs: i64) -> Option<String> {
-    if secs < 0 {
+    // httpdate panics from the year 10000 on (an mtime can be set there).
+    if !(0..253_402_300_800).contains(&secs) {
         return None;
     }
     Some(httpdate::fmt_http_date(UNIX_EPOCH + Duration::from_secs(secs as u64)))
@@ -339,6 +340,15 @@ mod tests {
         assert_eq!(simple_range("bytes=10-", 10), None);
         assert_eq!(simple_range("bytes=0-1,3-4", 10), None);
         assert_eq!(simple_range("bytes= 0-1", 10), None);
+    }
+
+    #[test]
+    fn dates_past_year_9999_are_not_printed() {
+        assert_eq!(http_date(0).unwrap(), "Thu, 01 Jan 1970 00:00:00 GMT");
+        assert_eq!(http_date(253_402_300_799).unwrap(), "Fri, 31 Dec 9999 23:59:59 GMT");
+        assert_eq!(http_date(253_402_300_800), None);
+        assert_eq!(http_date(i64::MAX), None);
+        assert_eq!(http_date(-1), None);
     }
 
     #[test]

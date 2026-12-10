@@ -282,3 +282,52 @@ def test_a_front_that_dies_is_reported(front):
             break
         time.sleep(0.02)
     assert front["stopped"] and front["stopped"][0] != 0
+
+
+def raw(port, request):
+    """The status line of a request sent as these bytes."""
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as s:
+        s.sendall(request.encode())
+        return s.makefile("rb").readline()
+
+
+def test_headers_the_backend_checks_reach_it_unchanged(front):
+    """A request whose Connection header names Origin and Sec-Fetch-Site,
+    or whose target is absolute-form with another host: the backend reached
+    through the front refuses it, as it does reached directly."""
+    img = front["ids"]["img"]
+    named = ("GET {path} HTTP/1.1\r\nHost: localhost\r\nX-FeedVault: 1\r\nOrigin: https://elsewhere.example\r\n"
+             "Sec-Fetch-Site: cross-site\r\nConnection: close, origin, sec-fetch-site\r\n\r\n")
+    absolute = "GET http://evil.example{path} HTTP/1.1\r\nHost: localhost\r\nX-FeedVault: 1\r\nConnection: close\r\n\r\n"
+    for request in (named, absolute):
+        for path in ("/api/stats", f"/media/{img}"):
+            direct = raw(front["flask"], request.format(path=path))
+            through = raw(front["front"], request.format(path=path))
+            assert direct.startswith(b"HTTP/1.1 403"), (request, path, direct)
+            assert through.startswith(b"HTTP/1.1 403"), (request, path, through)
+    # An absolute-form target on this machine still works.
+    ok = raw(front["front"], f"GET http://localhost{f'/media/{img}'} HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n")
+    assert ok.startswith(b"HTTP/1.1 200"), ok
+
+
+def test_a_library_message_it_cannot_read_serves_nothing_here(front):
+    """The old library's roots may be the ones just removed: after a message
+    the front cannot read (a root that is not UTF-8), media go to the
+    backend, until a message it reads."""
+    img = front["ids"]["img"]
+    assert same(front, "GET", f"/media/{img}")[3] == "native"
+    state = native.library_state()
+    front["handle"].publish({**state, "roots": ["/nowhere/\udc80"]})
+    for _ in range(100):
+        side = ask(front["front"], "GET", f"/media/{img}")[1].get("x-feedvault-front")
+        if side == "proxy":
+            break
+        time.sleep(0.02)
+    assert side == "proxy"
+    front["handle"].publish(state)
+    for _ in range(100):
+        side = ask(front["front"], "GET", f"/media/{img}")[1].get("x-feedvault-front")
+        if side == "native":
+            break
+        time.sleep(0.02)
+    assert side == "native"
