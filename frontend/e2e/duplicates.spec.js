@@ -292,7 +292,7 @@ test("Duplicates: trash just the matching pictures of a similar group, or a whol
 
 // #287: one creator's duplicates, cleared in one go. Every kind is listed
 // for that creator only (the scope stays in the URL), "Keep one in every
-// group" keeps each group's oldest, sends copies, then similar (with the
+// group" keeps each group's suggested member, sends copies, then similar (with the
 // threshold), then content, and one Undo puts back every trash entry they
 // made. A group's box leaves it out. The groups, the resolve and the
 // restore are made up in the browser: nothing is trashed.
@@ -310,7 +310,7 @@ function fakeGroup(kind, name, n) {
     };
   });
   return { id: `${kind}-${name}`.padEnd(20, "0"), kind, members, identical: kind !== "similar", pending: false, differs: [],
-    distance: kind === "similar" ? 2 : undefined, suggested: members[0].id, oldest: members[0].id,
+    distance: kind === "similar" ? 2 : undefined, suggested: members[0].id,
     frees: (n - 1) * 1_000_000, bytes: n * 1_000_000, repost: false };
 }
 

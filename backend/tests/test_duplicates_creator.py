@@ -100,17 +100,6 @@ def member(id, posted_at=None, bytes=100, match=None, size=None, first_seen=0):
             "first_seen": first_seen}
 
 
-def test_oldest_keeper_rule():
-    assert duplicates.oldest([member("b", 20), member("a", 10), member("c", None)])["id"] == "a"
-    # same date: the largest matching file, not the largest post
-    assert duplicates.oldest([member("a", 10, bytes=900, match=1, size=5),
-                              member("b", 10, bytes=10, match=1, size=8)])["id"] == "b"
-    # then the first indexed, then the id
-    assert duplicates.oldest([member("a", 10, first_seen=5), member("b", 10, first_seen=2)])["id"] == "b"
-    assert duplicates.oldest([member("b", 10), member("a", 10)])["id"] == "a"
-    # a copies group: the post (it has a date) before its extra copy
-    assert duplicates.oldest([member("copy:1", None, bytes=999), member("p", 10)])["id"] == "p"
-
 
 def own_reposts(env, n=2):
     """Alice posts ``n`` pictures, then a smaller repost of each."""
@@ -133,8 +122,8 @@ def test_similar_groups_resolve_together_with_their_threshold(env, client):
     acc = account(client, "alice.example")
     r = get(client, f"/api/duplicates?kind=similar&threshold=8&platform={acc['platform']}&author={acc['id']}")
     assert r["total"] == 2
-    assert all(g["oldest"] == g["suggested"] and g["oldest"].startswith("instagram:P") for g in r["groups"])
-    choices = [{"group": g["id"], "keep": g["oldest"]} for g in r["groups"]]
+    assert all(g["suggested"].startswith("instagram:P") for g in r["groups"])
+    choices = [{"group": g["id"], "keep": g["suggested"]} for g in r["groups"]]
     # without the threshold, still one at a time
     no = client.post("/api/duplicates/resolve", json={"groups": choices}, headers=H).get_json()
     assert no["ok"] is False and all("one at a time" in s["error"] for s in no["skipped"])
@@ -155,10 +144,10 @@ def test_bulk_keys_cover_copies_and_posts(env, client):
     scope = f"platform={acc['platform']}&author={acc['id']}"
     cg = get(client, f"/api/duplicates?kind=copies&{scope}")["groups"][0]
     tg = get(client, f"/api/duplicates?kind=content&{scope}")["groups"][0]
-    assert (cg["oldest"], tg["oldest"]) == ("instagram:P1", "instagram:P1")
-    r = client.post("/api/duplicates/resolve", json={"groups": [{"group": cg["id"], "keep": cg["oldest"]}]},
+    assert (cg["suggested"], tg["suggested"]) == ("instagram:P1", "instagram:P1")
+    r = client.post("/api/duplicates/resolve", json={"groups": [{"group": cg["id"], "keep": cg["suggested"]}]},
                     headers=H).get_json()
-    r2 = client.post("/api/duplicates/resolve", json={"groups": [{"group": tg["id"], "keep": tg["oldest"]}]},
+    r2 = client.post("/api/duplicates/resolve", json={"groups": [{"group": tg["id"], "keep": tg["suggested"]}]},
                      headers=H).get_json()
     assert r["resolved"] == [cg["id"]] and r2["resolved"] == [tg["id"]] and r2["posts"] == ["instagram:P2"]
     keys = r["keys"] + r2["keys"]

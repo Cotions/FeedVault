@@ -3051,7 +3051,6 @@ a.big-file-author:hover { color: var(--accent-hover); text-decoration: underline
 .lede-help { display: inline-flex; color: var(--muted); cursor: help; border-radius: 50%; }
 .lede-help:hover { color: var(--text); }
 .lede-help:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
-.dup-kept { color: var(--glow); }
 .dup-member { cursor: pointer; }
 /* Marked for the trash: red, a whole post more so than a lone picture. */
 .dup-member.is-picture { border-color: rgba(229, 72, 77, 0.6); }

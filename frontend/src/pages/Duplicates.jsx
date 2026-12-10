@@ -32,8 +32,8 @@ const BULK_ORDER = ["copies", "similar", "content"];
 const chunks = (list, n) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, (i + 1) * n));
 
 /* What "Keep one in every group" does with one creator's groups of every
-   kind ({ kind: [group] }): in each, the backend's `oldest` member stays
-   (the earliest posted; see docs/API.md) and every other goes whole.
+   kind ({ kind: [group] }): in each, the backend's `suggested` member stays
+   (the one each group already marks Keep; see docs/API.md) and every other goes whole.
    Groups left out with their box, and those still being hashed, are not
    sent. */
 function keepOnePlan(byKind, leftOut, threshold) {
@@ -44,10 +44,10 @@ function keepOnePlan(byKind, leftOut, threshold) {
     for (const g of byKind[kind] || []) {
       if (leftOut.has(g.id)) { left += 1; continue; }
       if (g.pending) { pending += 1; continue; }
-      choices.push({ group: g.id, keep: g.oldest });
+      choices.push({ group: g.id, keep: g.suggested });
       groups += 1;
       posts += g.members.length - 1;
-      bytes += g.members.reduce((n, m) => n + (m.id === g.oldest ? 0 : m.bytes), 0);
+      bytes += g.members.reduce((n, m) => n + (m.id === g.suggested ? 0 : m.bytes), 0);
     }
     if (choices.length) batches.push({ kind, choices });
   }
@@ -159,7 +159,7 @@ function planWords(g, md) {
 const matchOf = m => m.items.find(i => i.idx === m.match) || m.items[0];
 const resolution = i => (i?.width && i?.height ? `${i.width}×${i.height}` : null);
 
-function Member({ m, group, md, picture, onTrash, onMode, onView, disabled, keepOne }) {
+function Member({ m, group, md, picture, onTrash, onMode, onView, disabled }) {
   const [broken, setBroken] = useState(false);
   const { mode, items } = md;
   const unit = m.type === "copy" ? "copy" : "post";
@@ -221,7 +221,6 @@ function Member({ m, group, md, picture, onTrash, onMode, onView, disabled, keep
           <span title={sameWhen ? (posts ? `Posted ${fmtFullDate(m.posted_at)} · saved ${fmtFullDate(m.saved_at)}` : `Saved ${fmtFullDate(m.saved_at)}`) : undefined}>{files}</span>
           {m.type === "copy" && <> · <span title="An extra copy of the post: only the first copy is in the feed">not in the feed</span></>}
           {m.kept && <> · <span className="dup-kept" title="Marked kept in Review">kept in Review</span></>}
-          {keepOne && <> · <span className="dup-kept" title="Keep one in every group keeps this one: the earliest posted">Keep one keeps this</span></>}
         </span>
         {match && (
           <span className="dup-member-sub mono" title="The picture that matched: its resolution and file size">
@@ -361,7 +360,6 @@ function Group({ g, index, busy, selectMode, selectable: canSelect, selected, on
         {g.members.map((m, i) => (
           <Member key={m.id} m={m} group={g} md={md[m.id]} picture={pictureItems(g, m, plan).length}
             onTrash={setTrash} onMode={setMode} disabled={busy || selectMode}
-            keepOne={!!bulk && bulk.on && g.oldest === m.id}
             onView={g.kind === "similar" && !selectMode ? () => setViewing(i) : undefined} />
         ))}
       </div>
@@ -1074,9 +1072,9 @@ export default function Duplicates() {
         {confirm?.keepOne ? (
           <>
             <p>
-              In each of <strong>{who}</strong>&rsquo;s {plural(confirm.keepOne.groups, "group")}, every kind, the earliest
-              posted is kept (same date: the largest file, then the first saved) and the others move to the trash
-              whole, <strong>{fmtBytes(confirm.keepOne.bytes)}</strong> in all.
+              In each of <strong>{who}</strong>&rsquo;s {plural(confirm.keepOne.groups, "group")}, every kind, the
+              suggested one is kept (a post you kept, else the original: the earliest posted, then the best quality)
+              and the others move to the trash whole, <strong>{fmtBytes(confirm.keepOne.bytes)}</strong> in all.
               {confirm.keepOne.batches.some(b => b.kind === "similar") && <> Similar groups are included: their posts only
                 look alike.</>}
             </p>

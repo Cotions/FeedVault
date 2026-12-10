@@ -210,18 +210,6 @@ def suggest_original(members):
                                        len(m["meta_path"]), m["meta_path"]))
 
 
-def oldest(members):
-    """The member "Keep one in every group" keeps (a creator's own
-    duplicates, every kind at once): the earliest posted, then the largest
-    file (the matching one, else all of the member's), then the first
-    indexed, then the id."""
-    def size(m):
-        i = _matched(m)
-        return (i or {}).get("size") or 0 if m["match"] is not None else m["bytes"]
-    return min(members, key=lambda m: (m["posted_at"] is None, m["posted_at"] or 0, -size(m),
-                                       m["first_seen"] or 0, m["id"]))
-
-
 def _finish(kind, members, differs, pending, hashes, **extra):
     keep = suggest(members, hashes) if kind == "copies" else suggest_original(members)
     key = _key(members)
@@ -232,7 +220,6 @@ def _finish(kind, members, differs, pending, hashes, **extra):
         "pending": pending,
         "differs": differs,
         "suggested": keep["id"],
-        "oldest": oldest(members)["id"],
         "frees": sum(m["bytes"] for m in members if m is not keep),
         "bytes": sum(m["bytes"] for m in members),
         # Posts by different accounts: one is likely a repost of the other.

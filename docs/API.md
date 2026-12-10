@@ -1038,11 +1038,6 @@ group at the threshold they are given, so send the one it was listed at.
     first), then the highest resolution of the `match` item (when known
     for every member), then the largest `match` file, then the shortest
     path.
-- `oldest`: the member the dashboard's "Keep one in every group" keeps
-  (one creator's duplicates, every kind): the earliest `posted_at` (a copy
-  has none, so a `copies` group keeps its post), then the largest file (the
-  `match` item, else all the member's files), then the first indexed, then
-  the id.
 - `frees`: the bytes of every member but the suggested one.
 - Top level: `threshold` the similar kind's (`null` for the others);
   `total`, `reposts`, `identical`, `pending` count groups; `frees` and
