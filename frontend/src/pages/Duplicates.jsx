@@ -225,7 +225,7 @@ function Member({ m, group, md, picture, onTrash, onMode, onView, disabled }) {
       <span className="dup-member-foot">
         <span className="dup-folder" title={m.meta_path}>{distinctTail(m.folder, group.members.map(x => x.folder))}/</span>
         <span className="dup-member-sub is-meta">
-          {m.post && who && <><Link to={postPath(m.post)} className="text-link" onClick={e => e.stopPropagation()}>{who}</Link> · </>}
+          {m.post && who && <><Link to={postPath(m.post)} className="text-link" title={who} onClick={e => e.stopPropagation()}>{who}</Link> · </>}
           {!sameWhen && <><span title={posts ? `Posted ${fmtFullDate(m.posted_at)} · saved ${fmtFullDate(m.saved_at)}` : `Saved ${fmtFullDate(m.saved_at)}`}>{when}</span> · </>}
           <span title={sameWhen ? (posts ? `Posted ${fmtFullDate(m.posted_at)} · saved ${fmtFullDate(m.saved_at)}` : `Saved ${fmtFullDate(m.saved_at)}`) : undefined}>{files}</span>
           {m.type === "copy" && <> · <span title="An extra copy of the post: only the first copy is in the feed">not in the feed</span></>}
@@ -233,7 +233,7 @@ function Member({ m, group, md, picture, onTrash, onMode, onView, disabled }) {
         </span>
         {match && (
           <span className="dup-member-sub mono"
-            title={match.kind === "video" ? "The video that matched: its length, resolution and file size" : "The picture that matched: its resolution and file size"}>
+            title={`${measures(match)}: ${match.kind === "video" ? "the video that matched, its length, resolution and file size" : "the picture that matched, its resolution and file size"}`}>
             {measures(match)}
           </span>
         )}

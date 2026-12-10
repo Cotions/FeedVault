@@ -849,6 +849,11 @@ button:disabled, button[aria-disabled="true"] { opacity: 0.4; cursor: default; }
   gap: 10px 16px;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--border-soft);
+  /* As tall without buttons as with them: a head whose actions come with
+     its data (Tags, Trash, a person, a collection, Overview) no longer
+     grows 8px once it loads, and the cards start at the same place on
+     every page. 34px of buttons, the padding and the rule. */
+  min-height: 49px;
 }
 .page-head-text {
   flex: 1 1 260px;
@@ -1899,7 +1904,9 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
   margin-bottom: 3px;
 }
 .post-dates dd { font-family: var(--body); font-variant-numeric: tabular-nums; font-size: var(--fs-sm); color: var(--text-dim); }
-.post-location { display: flex; align-items: center; gap: 5px; font-family: var(--body) !important; }
+/* The pin on the first line of a place that wraps, not halfway down it. */
+.post-location { display: flex; align-items: flex-start; gap: 5px; font-family: var(--body) !important; }
+.post-location > .icon { flex: none; margin-top: 3px; }
 .btn-original { align-self: flex-start; }
 .post-trash-item { margin-top: 12px; }
 .vp-stat-label { display: inline-flex; align-items: center; gap: 5px; }
@@ -3152,7 +3159,7 @@ a.trash-event-title { line-height: 24px; }
 /* Who, when, how many files, what else: wraps to a second line, never cut. */
 .dup-member-sub.is-meta { white-space: normal; overflow-wrap: anywhere; }
 /* A long handle is cut inside its own link, whose ring then fits the line. */
-.dup-member-sub > .text-link { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
+.dup-member-sub > .text-link { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
 .dup-diff { font-family: var(--mono); font-size: var(--fs-2xs); color: #ffd59a; }
 .dup-state.is-similar { color: #9fd8ff; background: rgba(90, 170, 255, 0.1); border: 1px solid rgba(120, 190, 255, 0.32); }
 .dup-member .big-file-link.is-viewable { cursor: zoom-in; }
@@ -3702,8 +3709,11 @@ button.creator-main { background: none; border: 0; color: inherit; font: inherit
   border-radius: 12px;
   background: rgba(var(--accent-rgb), 0.05);
 }
-.suggestions-head { display: flex; align-items: baseline; gap: 8px; }
-.suggestions-head .card-title { margin-bottom: 8px; }
+/* The gap under the head is the head's own: the title's margin left Add
+   all (taller than the title) 2px above the first row. */
+.suggestions-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.suggestions-head .card-title { margin-bottom: 0; }
+.suggestions-head > button { align-self: center; }
 .suggestion-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .suggestion {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: 12px;
@@ -4393,7 +4403,10 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
 .source-script-warn svg { flex: none; align-self: center; }
 .source-script-warn > span { min-width: 0; }
 /* The same line on a Creators card, under its name and buttons (#149). */
-.creator-card:has(> .creator-card-warn) { flex-wrap: wrap; }
+/* Every row card wraps from the top: one beside a card with a warning
+   line (as tall as it, in the grid's row) keeps its name on the line of
+   its neighbours' instead of centring it in the taller box. */
+.creator-card:not(.is-portrait) { flex-wrap: wrap; align-content: flex-start; }
 .creator-card-warn { flex-basis: 100%; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 0 14px 10px; }
 .source-folder {
   font-size: var(--fs-xs); color: var(--muted);
@@ -4521,8 +4534,10 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
   border: 1px solid var(--border); border-radius: 12px;
   box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.9);
 }
-.notif-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 0 16px; }
-.notif-head .card-title { margin-bottom: 8px; }
+/* The gap under the title is the head's padding, not the title's margin:
+   the close button centres on the title, not 4px below it. */
+.notif-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 8px 16px; }
+.notif-head .card-title { margin-bottom: 0; }
 .notif-close { padding: 4px; min-width: 24px; min-height: 24px; justify-content: center; }
 .notif-empty { margin: 0; padding: 4px 16px 16px; color: var(--muted); font-size: var(--fs-md); }
 .notif-list { list-style: none; margin: 0; padding: 0 8px 8px; overflow-y: auto; }
@@ -4751,7 +4766,7 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
 /* A phone: the title and the head's buttons share one row while they fit;
    the count wraps under the title instead of the buttons under it all. */
 @media (max-width: 640px) {
-  .page-head { flex-wrap: wrap; align-items: center; }
+  .page-head { flex-wrap: wrap; align-items: center; min-height: 0; }
   /* 160px: under that the title and count would wrap line by line; the
      buttons go to a row of their own instead. */
   .page-head-text { flex: 1 1 160px; flex-direction: column; align-items: flex-start; gap: 0; padding-top: 0; margin-bottom: 0; }
