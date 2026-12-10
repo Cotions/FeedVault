@@ -2,7 +2,8 @@
 //! SQLite (api_posts.rs, api_accounts.rs) instead of waiting for Python's
 //! lock: GET /api/posts, /api/posts/summary, /api/posts/<platform>/<id>,
 //! /api/stats, /api/authors, /api/new, /api/people, /api/tags,
-//! /api/collections and /api/collections/<id> (api_people.rs).
+//! /api/collections and /api/collections/<id> (api_people.rs), and
+//! /api/storage (api_storage.rs).
 //!
 //! The answer is the one app.py gives, byte for byte: the same JSON
 //! (api_json.rs), the same ETag (the SHA-1 of the body, weak), 304 for a
@@ -108,6 +109,7 @@ enum Route {
     Tags,
     Collections,
     Collection(i64),
+    Storage,
 }
 
 fn route(path: &str) -> Option<Route> {
@@ -120,6 +122,7 @@ fn route(path: &str) -> Option<Route> {
         "/api/people" => Route::People,
         "/api/tags" => Route::Tags,
         "/api/collections" => Route::Collections,
+        "/api/storage" => Route::Storage,
         _ if path.starts_with("/api/collections/") => {
             // <int:cid>: ASCII digits only here (Werkzeug's \d takes any
             // decimal digit), and a number SQLite can hold.
@@ -273,6 +276,7 @@ fn answer(api: &ApiDb, lib: &Library, route: &Route, query: &Query) -> R<(Status
         Route::People => ok(crate::api_people::people(api, &r, query)?),
         Route::Tags => ok(crate::api_people::tags(api, &r)?),
         Route::Collections => ok(crate::api_people::collections(api, &r, env)?),
+        Route::Storage => ok(crate::api_storage::storage(api, &r, lib, query, env)?),
         Route::Collection(cid) => match crate::api_people::collection(&r, *cid, query, env)? {
             Some(j) => ok(j),
             None => Ok((

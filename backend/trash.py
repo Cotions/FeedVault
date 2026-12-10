@@ -356,19 +356,85 @@ def usage(roots):
     """What the trash folders hold, per root, as the Trash list counts it:
     each entry as last measured, or as its manifest lines recorded it (see
     MEASURE_TTL), so no trashed file is looked at (#54). "Check for missing
-    files" (check) measures every one."""
-    now = time.monotonic()
-    out = {"files": 0, "bytes": 0, "roots": []}
-    for root in roots:
-        files = size = 0
-        for g in _load(root)[1]:
-            b, n, _ = _measured_now(g, False, now)
-            files += n
-            size += b
-        out["roots"].append({"root": root, "path": trash_dir(root), "files": files, "bytes": size})
-        out["files"] += files
-        out["bytes"] += size
-    return out
+    files" (check) measures every one.
+
+    With a front listening (on_usage), the totals go to it too, with the
+    manifests they were read from (see _publish)."""
+    global _measures_changed
+    with _usage_lock:
+        _measures_changed = False              # a measure taken from now on is seen by the next call
+        now = time.monotonic()
+        out = {"files": 0, "bytes": 0, "roots": []}
+        manifests = []
+        for root in roots:
+            files = size = 0
+            sig, _, entries, _ = _load_sig(root)
+            manifests.append([_manifest_path(root), list(sig) if sig else None])
+            for g in entries:
+                b, n, _ = _measured_now(g, False, now)
+                files += n
+                size += b
+            out["roots"].append({"root": root, "path": trash_dir(root), "files": files, "bytes": size})
+            out["files"] += files
+            out["bytes"] += size
+        listener = _listener
+        if listener is not None:
+            _publish(listener, roots, manifests, out)
+        return out
+
+
+# The front (native.py) answers GET /api/storage itself (api_storage.rs), the
+# trash total included: it is told what usage() last found, with the
+# signature (mtime_ns, size, inode) of each manifest it read, which is all
+# _load reads them by. It answers only while every manifest is unchanged on
+# disk and its roots are these, and hands the request to the backend
+# otherwise. What else changes a total, a measure (_measured_now), is taken
+# by a Trash request: republish() sends usage() again before that request is
+# answered, and the front forgets what it was told once that answer comes.
+_listener = None                # called with {roots, manifests, files, bytes}, or None
+_usage_lock = threading.Lock()  # one usage() at a time: what the front is told last is the newest
+_published = None               # (roots, manifests) last sent
+_measures_changed = False       # a measure changed what usage() would count since it last ran
+
+
+def on_usage(listener, was=None):
+    """Tell ``listener`` usage()'s totals from now on (None: nobody). With
+    ``was``, only if that is the one listening (a front stopping)."""
+    global _listener, _published
+    with _usage_lock:
+        if was is None or _listener is was:
+            _listener, _published = listener, None
+
+
+def _publish(listener, roots, manifests, out):
+    global _published
+    _published = (list(roots), manifests)
+    try:
+        listener({"roots": list(roots), "manifests": manifests, "files": out["files"], "bytes": out["bytes"]})
+    except Exception as e:                     # the front then asks the backend: nothing is wrong here
+        print(f"[trash] could not tell the front: {type(e).__name__}: {e}")
+
+
+def _stat_sig(path):
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return [st.st_mtime_ns, st.st_size, st.st_ino]
+
+
+def republish(get_roots):
+    """After a request that may have changed a manifest or a measure: tell
+    the front usage() again when it changed, before the request is answered.
+    ``get_roots()``: the media roots (read only with a front listening)."""
+    if _listener is None:
+        return
+    roots = get_roots()
+    published = _published
+    if not _measures_changed and published is not None and published[0] == list(roots) \
+            and all(sig == _stat_sig(path) for path, sig in published[1]):
+        return
+    usage(roots)
 
 
 def warm(roots, data_dir=None):
@@ -545,7 +611,13 @@ def _rebased(lines, root):
 
 def _load(root):
     """(lines, entries, entries by key) of one root's manifest, parsed once per
-    version of the file. Shared between callers: never mutate them.
+    version of the file. Shared between callers: never mutate them."""
+    return _load_sig(root)[1:]
+
+
+def _load_sig(root):
+    """_load, and first the signature (mtime_ns, size, inode) of the
+    manifest it read, or None for none.
 
     A manifest that only grew (a delete appends to it: same file, the bytes
     read before unchanged) is read from where the last read stopped, and
@@ -558,19 +630,19 @@ def _load(root):
     try:
         st = os.stat(path)
     except OSError:
-        return [], [], {}
+        return None, [], [], {}
     if hit and hit[0] == (st.st_mtime_ns, st.st_size, st.st_ino):
-        return hit[1:4]                        # unchanged: not even read
+        return hit[0:4]                        # unchanged: not even read
     try:
         with open(path, "rb") as f:
             data = f.read()
             st = os.fstat(f.fileno())
     except OSError:
-        return [], [], {}
+        return None, [], [], {}
     end = data.rfind(b"\n") + 1                # a line being appended is read next time
     sig = (st.st_mtime_ns, len(data), st.st_ino)
     if hit and hit[0] == sig:
-        return hit[1:4]
+        return hit[0:4]
     view = memoryview(data)
     h = hashlib.sha1(view[:hit[4]] if hit and hit[4] <= end else b"")
     if hit and hit[0][2] == st.st_ino and hit[4] <= end and h.digest() == hit[5]:
@@ -594,7 +666,7 @@ def _load(root):
         _last_stamp = max(_last_stamp or 0, max((g["stamp"] for g in entries), default=0))
     with _cache_lock:
         _cache[path] = (sig, lines, entries, by_key, end, digest, texts, keys)
-    return lines, entries, by_key
+    return sig, lines, entries, by_key
 
 
 def _read_manifest(root):
@@ -832,6 +904,7 @@ def _measured_now(g, fresh, now, force=False):
     younger than MEASURE_TTL, else any as long as the entry lists the same
     files (``force``: none). Never measured and not ``fresh``: as its lines
     say, when each recorded its size (old lines did not: measured once then)."""
+    global _measures_changed
     paths = g["paths"]
     hit = None if force else _measured.get(g["key"])
     if hit and hit[0] == paths and (not fresh or now - hit[1] < MEASURE_TTL):
@@ -840,6 +913,8 @@ def _measured_now(g, fresh, now, force=False):
         return g["recorded"]
     m = _measure(g)
     _measured[g["key"]] = (paths, now, m)
+    if m[:2] != (hit[2][:2] if hit and hit[0] == paths else g["recorded"][:2] if g["recorded"] else None):
+        _measures_changed = True               # usage() counts it differently now (republish)
     return m
 
 

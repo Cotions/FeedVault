@@ -885,3 +885,145 @@ def test_a_write_to_one_table_drops_what_read_it(api_front):
     other.commit()
     other.close()
     assert {p: native_same(f, p)[2] for p in before} == before
+
+
+# ---------------------------------------------------------------------------
+# /api/storage (api_storage.rs): the sizes from the database, the trash total
+# as the backend last said it, while the manifests it read are unchanged.
+# ---------------------------------------------------------------------------
+
+def storage_native(f, path, headers=API):
+    """``path`` through the front, Flask's own, once the front answers it:
+    it has the trash total once the backend told it (with an answer of its
+    own, a moment before), so the first one may be the backend's."""
+    for _ in range(200):
+        status, h, body, side = same(f, "GET", path, headers)
+        if side == "native":
+            return status, h, body
+        time.sleep(0.005)
+    raise AssertionError(f"{path}: never answered by the front")
+
+
+def _storage_paths():
+    people = [r[0] for r in db.connect().execute("SELECT id FROM people ORDER BY id")]
+    return (["/api/storage"] + [f"/api/storage?person={p}" for p in people]
+            + ["/api/storage?person=", "/api/storage?person=x", "/api/storage?person=0001",
+               "/api/storage?person=99", "/api/storage?person=-1", "/api/storage?person=1&person=2",
+               "/api/storage?other=1&person=2", "/api/storage?person=" + "9" * 20])
+
+
+def test_storage_is_flasks(api_front):
+    f = api_front
+    for headers in (API, GZ):
+        for path in _storage_paths():
+            status, _, body = storage_native(f, path, headers)
+            assert status == 200, path
+    s = _json.loads(storage_native(f, "/api/storage")[2])
+    assert s["by_author"] and s["largest"] and s["by_year"][-1]["year"] is None
+    status, h, _ = native_same(f, "/api/storage")
+    for inm in (h["etag"], f'"x", {h["etag"]}', "*"):
+        assert native_same(f, "/api/storage", {**GZ, "If-None-Match": inm})[0] == 304
+    # What the front leaves to the backend.
+    for headers in ({}, {**API, "Host": "evil.example"}, {**API, "Range": "bytes=0-1"}):
+        native_same(f, "/api/storage", headers, side="proxy")
+    for path in ("/api/storage?person=%FF", "/api/storage/"):
+        assert same(f, "GET", path, API)[3] == "proxy", path
+    assert same(f, "HEAD", "/api/storage", API)[3] == "proxy"
+
+
+def test_storage_follows_every_write(api_front):
+    """Decisions, a person linked, and writes from outside to the posts and
+    their media: the next answer is Flask's, still the front's own."""
+    f = api_front
+    paths = _storage_paths()[:7]
+    for path in paths:
+        storage_native(f, path)
+    (plat, post_id), (plat2, post_id2) = f["posts"][5], f["posts"][40]
+    conn = http.client.HTTPConnection("127.0.0.1", f["flask"], timeout=10)
+
+    def post(path, body):
+        conn.request("POST", path, body=_json.dumps(body), headers={
+            "Host": f"localhost:{f['flask']}", "Content-Type": "application/json", **API})
+        r = conn.getresponse()
+        r.read()
+        assert r.status == 200, (path, r.status)
+
+    sqlite3 = __import__("sqlite3")
+
+    def outside(sql):
+        other = sqlite3.connect(db._path)
+        other.execute(sql)
+        other.commit()
+        other.close()
+
+    acct = f["accounts"][9]
+    steps = [
+        lambda: post("/api/review", {"posts": [f"{plat}:{post_id}", f"{plat2}:{post_id2}"], "decision": "keep"}),
+        lambda: post("/api/review", {"posts": [f"{plat}:{post_id}"], "decision": None}),
+        lambda: post("/api/people", {"name": "Linked", "accounts": [{"platform": acct[0], "id": acct[1]}]}),
+        lambda: outside(f"UPDATE posts SET posted_at = COALESCE(posted_at, {NOW}) - 400 * 86400 "
+                        f"WHERE id = '{plat2}:{post_id2}'"),
+        lambda: outside(f"UPDATE posts SET kind = 'text', author_id = NULL WHERE id = '{plat}:{post_id}'"),
+        lambda: outside("UPDATE media SET missing = 1 WHERE id IN (SELECT id FROM media ORDER BY size DESC LIMIT 3)"),
+        lambda: outside("UPDATE media SET size = COALESCE(size, 0) + 100000, missing = 0 WHERE id = 7"),
+        lambda: outside(f"INSERT INTO account_aliases(platform, alias_id, author_id) "
+                        f"VALUES ('{f['accounts'][4][0]}', '{f['accounts'][9][1]}', '{f['accounts'][4][1]}')"),
+        lambda: outside(f"DELETE FROM posts WHERE platform = '{acct[0]}' AND author_id = '{acct[1]}'"),
+    ]
+    for k, step in enumerate(steps):
+        before = {p: native_same(f, p)[2] for p in paths}
+        step()
+        after = {p: native_same(f, p)[2] for p in paths + ["/api/storage?person=6"]}
+        assert {p: after[p] for p in paths} != before, k
+    # One that changes nothing here: the same answers, still the front's.
+    before = {p: native_same(f, p)[2] for p in paths}
+    post("/api/new/mute", {"person": 1, "muted": True})
+    assert {p: native_same(f, p)[2] for p in paths} == before
+    conn.close()
+
+
+def test_storage_follows_the_trash(front):
+    """The trash total: right after a delete, a restore, a file gone from the
+    trash by hand (seen by the Trash page) and an empty, the front's answer
+    is Flask's."""
+    f = front
+    conn = http.client.HTTPConnection("127.0.0.1", f["flask"], timeout=10)
+
+    def call(method, path, body=None, port=None):
+        c = http.client.HTTPConnection("127.0.0.1", port or f["flask"], timeout=10)
+        c.request(method, path, body=_json.dumps(body) if body is not None else None, headers={
+            "Host": f"localhost:{port or f['flask']}", "Content-Type": "application/json", **API})
+        r = c.getresponse()
+        data = r.read()
+        c.close()
+        assert r.status == 200, (path, r.status, data[:200])
+        return _json.loads(data)
+
+    def trash_of():
+        return _json.loads(same(f, "GET", "/api/storage", API)[2])["trash"]
+
+    storage_native(f, "/api/storage")
+    posts = [r[0] for r in db.connect().execute("SELECT id FROM posts ORDER BY id")]
+    call("POST", "/api/delete", {"posts": posts[:2]})
+    after_delete = trash_of()                      # either side: the front's only if told already
+    assert after_delete["files"] > 0
+    storage_native(f, "/api/storage")
+    # A file taken out of the trash by hand: the Trash page measures it, and
+    # the next Storage counts it without, through the front too.
+    os.remove(__import__("trash")._load(f["env"]["roots"][0])[0][0]["to"])
+    assert trash_of() == after_delete              # not measured yet: as the manifest recorded it
+    call("GET", "/api/trash/items", port=f["front"])
+    assert trash_of()["files"] == after_delete["files"] - 1
+    storage_native(f, "/api/storage")
+    os.remove(__import__("trash")._load(f["env"]["roots"][0])[0][1]["to"])
+    call("POST", "/api/trash/check", {}, port=f["front"])
+    assert trash_of()["files"] == after_delete["files"] - 2
+    storage_native(f, "/api/storage")
+    keys = [e["key"] for e in call("GET", "/api/trash/items")["entries"]]
+    call("POST", "/api/trash/restore", {"keys": keys[-1:]})
+    trash_of()
+    storage_native(f, "/api/storage")
+    call("POST", "/api/trash/empty", {})
+    assert trash_of() == {"files": 0, "bytes": 0}
+    assert _json.loads(storage_native(f, "/api/storage")[2])["trash"] == {"files": 0, "bytes": 0}
+    conn.close()
