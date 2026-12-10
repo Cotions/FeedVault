@@ -212,7 +212,11 @@ pub fn loads(text: &str) -> Result<J, Unsupported> {
             }
             serde_json::Value::String(s) => J::Str(s),
             serde_json::Value::Array(a) => J::Arr(a.into_iter().map(conv).collect::<Result<_, _>>()?),
-            serde_json::Value::Object(o) => J::Obj(o.into_iter().map(|(k, v)| Ok((k, conv(v)?))).collect::<Result<_, _>>()?),
+            serde_json::Value::Object(o) => J::Obj(
+                o.into_iter()
+                    .map(|(k, v)| Ok((k, conv(v)?)))
+                    .collect::<Result<_, _>>()?,
+            ),
         })
     }
     let v: serde_json::Value = serde_json::from_str(text).map_err(|_| Unsupported)?;

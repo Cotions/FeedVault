@@ -146,6 +146,15 @@ browser from reading or changing the library; they are not a login.
   sends `Accept-Encoding: gzip` (with `Vary: Accept-Encoding`); one that
   does not gets it as before. Media files (`/media/...`, ranges included)
   are never compressed.
+- **Who answers.** `GET /api/posts`, `/api/posts/summary`,
+  `/api/posts/<platform>/<post_id>`, `/api/stats`, `/api/authors` and
+  `/api/new` are answered by the front server (`native/`, Rust) straight
+  from the database, so they do not wait for the Python backend; every
+  other route, and any of these with a case the front leaves to the backend
+  (a `HEAD`, a validator other than `If-None-Match`, search text beyond
+  plain ASCII, a number written oddly), is answered by the backend. The
+  answer is the same either way, body, `ETag` and headers included, and
+  never older than the last write (`backend/tests/test_front.py`).
 
 ## Post
 

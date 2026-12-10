@@ -186,7 +186,9 @@ pub struct Accounts {
 }
 
 fn profile_url(platform: &str, handle: Option<&str>) -> J {
-    let Some(h) = handle.filter(|h| !h.is_empty()) else { return J::Null };
+    let Some(h) = handle.filter(|h| !h.is_empty()) else {
+        return J::Null;
+    };
     match platform {
         "instagram" => format!("https://www.instagram.com/{h}/").into(),
         "twitter" => format!("https://x.com/{h}").into(),
@@ -206,7 +208,10 @@ impl Account {
             ("count", J::Int(self.count)),
             ("bytes", J::Int(self.bytes)),
             ("newest", self.newest.into()),
-            ("aliases", J::Arr(self.aliases.iter().map(|a| J::Str(a.clone())).collect())),
+            (
+                "aliases",
+                J::Arr(self.aliases.iter().map(|a| J::Str(a.clone())).collect()),
+            ),
             (
                 "person",
                 match &self.person {
@@ -234,7 +239,10 @@ fn compute_accounts(r: &Reader<'_>) -> R<Accounts> {
         while let Some(row) = q.next()? {
             people.insert(
                 (col::text(row, 0)?.ok_or(Bail)?, col::text(row, 1)?.ok_or(Bail)?),
-                Person { id: col::int(row, 2)?.ok_or(Bail)?, name: col::any(row, 3)? },
+                Person {
+                    id: col::int(row, 2)?.ok_or(Bail)?,
+                    name: col::any(row, 3)?,
+                },
             );
         }
     }
@@ -248,13 +256,19 @@ fn compute_accounts(r: &Reader<'_>) -> R<Accounts> {
         )?;
         let mut q = st.query([])?;
         while let Some(row) = q.next()? {
-            size.insert((col::text(row, 0)?.ok_or(Bail)?, col::text(row, 1)?.ok_or(Bail)?), col::int(row, 2)?);
+            size.insert(
+                (col::text(row, 0)?.ok_or(Bail)?, col::text(row, 1)?.ok_or(Bail)?),
+                col::int(row, 2)?,
+            );
         }
     }
     let mut order: Vec<Key> = vec![];
     let mut out: HashMap<Key, Account> = HashMap::new();
     // Own ids first (a stable sort on "is an alias").
-    let keys = horder.iter().filter(|k| !alias.contains_key(*k)).chain(horder.iter().filter(|k| alias.contains_key(*k)));
+    let keys = horder
+        .iter()
+        .filter(|k| !alias.contains_key(*k))
+        .chain(horder.iter().filter(|k| alias.contains_key(*k)));
     for key in keys {
         let h = &hist[key];
         let canon = match alias.get(key) {
@@ -317,7 +331,13 @@ fn compute_accounts(r: &Reader<'_>) -> R<Accounts> {
             let key = (platform, to);
             let Some(a) = out.get_mut(&key) else { continue };
             let lh = lower(&handle);
-            let handle = a.handles.0.iter().find(|(h, _)| lower(h) == lh).map(|(h, _)| h.clone()).unwrap_or(handle);
+            let handle = a
+                .handles
+                .0
+                .iter()
+                .find(|(h, _)| lower(h) == lh)
+                .map(|(h, _)| h.clone())
+                .unwrap_or(handle);
             a.handles.seen(Some(&handle), first, last);
             if new {
                 match renamed.iter_mut().find(|(k, _, _)| *k == key) {
@@ -333,7 +353,12 @@ fn compute_accounts(r: &Reader<'_>) -> R<Accounts> {
     for (key, handle, at) in renamed {
         let a = out.get_mut(&key).unwrap();
         let at = at.ok_or(Bail)?;
-        let current = a.handle.as_deref().and_then(|h| a.handles.get(h)).and_then(|s| s[1]).unwrap_or(0);
+        let current = a
+            .handle
+            .as_deref()
+            .and_then(|h| a.handles.get(h))
+            .and_then(|s| s[1])
+            .unwrap_or(0);
         if at >= current {
             a.handle = Some(handle);
         }
@@ -344,7 +369,13 @@ fn compute_accounts(r: &Reader<'_>) -> R<Accounts> {
         while let Some(row) = q.next()? {
             let platform = col::text(row, 0)?.ok_or(Bail)?;
             let aid = col::text(row, 1)?.ok_or(Bail)?;
-            let via = (platform.clone(), alias.get(&(platform.clone(), aid.clone())).cloned().unwrap_or(aid.clone()));
+            let via = (
+                platform.clone(),
+                alias
+                    .get(&(platform.clone(), aid.clone()))
+                    .cloned()
+                    .unwrap_or(aid.clone()),
+            );
             let key = if out.contains_key(&via) { via } else { (platform, aid) };
             if let Some(a) = out.get_mut(&key) {
                 a.no_sync = true;
@@ -356,7 +387,11 @@ fn compute_accounts(r: &Reader<'_>) -> R<Accounts> {
             a.handle = a.handles.0.first().map(|(h, _)| h.clone());
         }
     }
-    Ok(Accounts { order, by_key: out, alias })
+    Ok(Accounts {
+        order,
+        by_key: out,
+        alias,
+    })
 }
 
 /// db.accounts(), cached until the next write.
@@ -369,7 +404,10 @@ pub fn authors(db: &ApiDb, r: &Reader<'_>) -> R<J> {
     let v = db.memo(r, "authors", |r| {
         let acc = accounts(db, r)?;
         let mut rows: Vec<&Account> = acc.order.iter().map(|k| &acc.by_key[k]).collect();
-        rows.sort_by(|a, b| (-(a.count as i128), a.handle.as_deref().unwrap_or("")).cmp(&(-(b.count as i128), b.handle.as_deref().unwrap_or(""))));
+        rows.sort_by(|a, b| {
+            (-(a.count as i128), a.handle.as_deref().unwrap_or(""))
+                .cmp(&(-(b.count as i128), b.handle.as_deref().unwrap_or("")))
+        });
         Ok(J::Arr(rows.into_iter().map(Account::json).collect()))
     })?;
     Ok((*v).clone())
@@ -382,13 +420,15 @@ pub fn new_posts(db: &ApiDb, r: &Reader<'_>) -> R<J> {
 }
 
 fn news_summary(db: &ApiDb, r: &Reader<'_>) -> R<J> {
-    let since = r.query_row("SELECT at FROM seen_at WHERE id = 1", [], |row| Ok(col::any(row, 0))).map_or_else(
-        |e| match e {
-            rusqlite::Error::QueryReturnedNoRows => Ok(J::Null),
-            e => Err(Bail::from(e)),
-        },
-        |v| v,
-    )?;
+    let since = r
+        .query_row("SELECT at FROM seen_at WHERE id = 1", [], |row| Ok(col::any(row, 0)))
+        .map_or_else(
+            |e| match e {
+                rusqlite::Error::QueryReturnedNoRows => Ok(J::Null),
+                e => Err(Bail::from(e)),
+            },
+            |v| v,
+        )?;
     let mut silenced: HashSet<(String, String)> = HashSet::new();
     {
         let mut st = r.prepare(MUTED)?;
@@ -451,8 +491,16 @@ fn news_summary(db: &ApiDb, r: &Reader<'_>) -> R<J> {
             count += n;
         }
         let Some(aid) = aid else { continue };
-        let to = acc.alias.get(&(platform.clone(), aid.clone())).cloned().unwrap_or(aid.clone());
-        let Some(a) = acc.by_key.get(&(platform.clone(), to)).or_else(|| acc.by_key.get(&(platform.clone(), aid))) else {
+        let to = acc
+            .alias
+            .get(&(platform.clone(), aid.clone()))
+            .cloned()
+            .unwrap_or(aid.clone());
+        let Some(a) = acc
+            .by_key
+            .get(&(platform.clone(), to))
+            .or_else(|| acc.by_key.get(&(platform.clone(), aid)))
+        else {
             continue;
         };
         let key = (a.platform.clone(), a.id.clone());
@@ -492,7 +540,11 @@ fn news_summary(db: &ApiDb, r: &Reader<'_>) -> R<J> {
                     by_person.push((
                         p.id,
                         Row {
-                            json: obj([("id", J::Int(p.id)), ("name", p.name.clone()), ("muted", J::Bool(quiet_people.contains(&p.id)))]),
+                            json: obj([
+                                ("id", J::Int(p.id)),
+                                ("name", p.name.clone()),
+                                ("muted", J::Bool(quiet_people.contains(&p.id))),
+                            ]),
                             count: 0,
                             until: 0,
                             sort,

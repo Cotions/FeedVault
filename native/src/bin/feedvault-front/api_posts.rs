@@ -89,13 +89,19 @@ pub fn person_arg(q: &Query, name: &str) -> Option<i64> {
     if v.is_empty() {
         return None;
     }
-    Some(if v.len() < 16 && v.bytes().all(|c| c.is_ascii_digit()) { v.parse().unwrap() } else { -1 })
+    Some(if v.len() < 16 && v.bytes().all(|c| c.is_ascii_digit()) {
+        v.parse().unwrap()
+    } else {
+        -1
+    })
 }
 
 /// Bail on whitespace Python's str.split() reads and ASCII splitting does
 /// not (\x1c-\x1f, and the non-ASCII kinds).
 fn plain_spaces(s: &str) -> R<()> {
-    if s.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c) || (!c.is_ascii() && c.is_whitespace())) {
+    if s.chars()
+        .any(|c| ('\u{1c}'..='\u{1f}').contains(&c) || (!c.is_ascii() && c.is_whitespace()))
+    {
         return Err(Bail);
     }
     Ok(())
@@ -104,7 +110,9 @@ fn plain_spaces(s: &str) -> R<()> {
 /// Python's whitespace check for ASCII-only text (split_ascii_whitespace
 /// leaves out \x0b, which Python splits on).
 fn py_split(s: &str) -> Vec<&str> {
-    s.split(|c: char| matches!(c, ' ' | '\t' | '\n' | '\r' | '\u{b}' | '\u{c}')).filter(|w| !w.is_empty()).collect()
+    s.split(|c: char| matches!(c, ' ' | '\t' | '\n' | '\r' | '\u{b}' | '\u{c}'))
+        .filter(|w| !w.is_empty())
+        .collect()
 }
 
 pub fn filters(q: &Query) -> R<Filters> {
@@ -165,7 +173,10 @@ pub fn int_arg(q: &Query, name: &str, default: i64, lo: i64, hi: i64) -> R<i64> 
                 n
             }
         }
-    } else if v.chars().all(|c| c.is_ascii_graphic() && !c.is_ascii_digit() && c != '_') {
+    } else if v
+        .chars()
+        .all(|c| c.is_ascii_graphic() && !c.is_ascii_digit() && c != '_')
+    {
         default // no digit at all: not a number for Python either
     } else {
         return Err(Bail);
@@ -248,7 +259,10 @@ fn is_new_spans(q: &str) -> Vec<(usize, usize)> {
 
 /// db.fts_query.
 fn fts_query(q: &str) -> Option<String> {
-    let cleaned: String = q.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { ' ' }).collect();
+    let cleaned: String = q
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { ' ' })
+        .collect();
     let words: Vec<&str> = cleaned.split(' ').filter(|w| !w.is_empty()).collect();
     if words.is_empty() {
         return None;
@@ -319,11 +333,17 @@ fn post_filter(f: &Filters) -> Option<Clause> {
         wh.push("NOT EXISTS (SELECT 1 FROM post_tags pt WHERE pt.post_id = p.id)".into());
     }
     if let Some(c) = f.collection {
-        wh.push(format!("{col} IN (SELECT post_id FROM collection_posts WHERE collection_id = ?)"));
+        wh.push(format!(
+            "{col} IN (SELECT post_id FROM collection_posts WHERE collection_id = ?)"
+        ));
         args.push(Value::Integer(c));
     }
     if new {
-        wh.push(if f.author.is_some() || f.person.is_some() { NEW.to_string() } else { new_unmuted() });
+        wh.push(if f.author.is_some() || f.person.is_some() {
+            NEW.to_string()
+        } else {
+            new_unmuted()
+        });
     }
     if let Some(n) = f.notification {
         wh.push(NOTIFIED.into());
@@ -360,7 +380,11 @@ fn post_filter(f: &Filters) -> Option<Clause> {
         Some("kept") => wh.push("d.decision = 'keep'".into()),
         _ => {}
     }
-    let sql = if wh.is_empty() { String::new() } else { format!("WHERE {}", wh.join(" AND ")) };
+    let sql = if wh.is_empty() {
+        String::new()
+    } else {
+        format!("WHERE {}", wh.join(" AND "))
+    };
     Some(Clause { sql, args })
 }
 
@@ -387,6 +411,7 @@ struct First {
     poster: bool,
     width: Option<i64>,
     height: Option<i64>,
+    duration: J,
 }
 
 fn first_of(row: &Row, at: usize) -> R<First> {
@@ -396,6 +421,33 @@ fn first_of(row: &Row, at: usize) -> R<First> {
         poster: col::truth(row, at + 2)?,
         width: col::int(row, at + 3)?,
         height: col::int(row, at + 4)?,
+        duration: duration(row, at + 1, at + 5)?,
+    })
+}
+
+/// db._duration: a video's length in seconds (a float), None for an image
+/// or while not known (NULL, or 0 once probed).
+fn duration(row: &Row, kind: usize, seconds: usize) -> R<J> {
+    if col::text(row, kind)?.as_deref() != Some("video") {
+        return Ok(J::Null);
+    }
+    Ok(match row.get_ref(seconds)? {
+        rusqlite::types::ValueRef::Null => J::Null,
+        rusqlite::types::ValueRef::Integer(n) => {
+            if n > 0 {
+                J::Float(n as f64)
+            } else {
+                J::Null
+            }
+        }
+        rusqlite::types::ValueRef::Real(x) => {
+            if x != 0.0 && x > 0.0 {
+                J::Float(x)
+            } else {
+                J::Null
+            }
+        }
+        _ => return Err(Bail),
     })
 }
 
@@ -413,6 +465,7 @@ fn cover_of(m: Option<&First>, env: Env) -> R<J> {
                 ("poster", true.into()),
                 ("width", w),
                 ("height", h),
+                ("duration", m.duration.clone()),
             ])
         } else {
             obj([
@@ -421,10 +474,17 @@ fn cover_of(m: Option<&First>, env: Env) -> R<J> {
                 ("poster", false.into()),
                 ("width", w),
                 ("height", h),
+                ("duration", m.duration.clone()),
             ])
         }
     } else {
-        obj([("kind", "image".into()), ("url", format!("/media/{}/thumb", m.id).into()), ("width", w), ("height", h)])
+        obj([
+            ("kind", "image".into()),
+            ("url", format!("/media/{}/thumb", m.id).into()),
+            ("width", w),
+            ("height", h),
+            ("duration", m.duration.clone()),
+        ])
     })
 }
 
@@ -436,11 +496,25 @@ fn summary(row: &Row, tags: Vec<J>, counts: (J, J), cover: J) -> R<J> {
         ("post_id", col::any(row, 2)?),
         ("url", col::any(row, 3)?),
         ("kind", col::any(row, 4)?),
-        ("author", obj([("id", col::any(row, 5)?), ("handle", col::any(row, 6)?), ("name", col::any(row, 7)?)])),
+        (
+            "author",
+            obj([
+                ("id", col::any(row, 5)?),
+                ("handle", col::any(row, 6)?),
+                ("name", col::any(row, 7)?),
+            ]),
+        ),
         ("posted_at", col::any(row, 8)?),
         ("saved_at", col::any(row, 9)?),
         ("text", col::any(row, 10)?),
-        ("stats", obj([("likes", col::any(row, 11)?), ("comments", col::any(row, 12)?), ("views", col::any(row, 13)?)])),
+        (
+            "stats",
+            obj([
+                ("likes", col::any(row, 11)?),
+                ("comments", col::any(row, 12)?),
+                ("views", col::any(row, 13)?),
+            ]),
+        ),
         ("media_count", counts.0),
         ("bytes", counts.1),
         ("cover", cover),
@@ -478,7 +552,9 @@ fn summaries(r: &Reader<'_>, sql: &str, args: &[Value], env: Env) -> R<Vec<J>> {
         ))?;
         let mut q = st.query(params_from_iter(ids.iter()))?;
         while let Some(row) = q.next()? {
-            tags.entry(col::text(row, 0)?.ok_or(Bail)?).or_default().push(col::any(row, 1)?);
+            tags.entry(col::text(row, 0)?.ok_or(Bail)?)
+                .or_default()
+                .push(col::any(row, 1)?);
         }
         drop(q);
         let mut st = r.prepare(&format!(
@@ -491,7 +567,7 @@ fn summaries(r: &Reader<'_>, sql: &str, args: &[Value], env: Env) -> R<Vec<J>> {
         }
         drop(q);
         let mut st = r.prepare(&format!(
-            "SELECT f.post_id, f.id, f.kind, f.poster_path, h.width, h.height FROM (\
+            "SELECT f.post_id, f.id, f.kind, f.poster_path, h.width, h.height, h.duration FROM (\
              SELECT post_id, id, kind, poster_path, path, \
              ROW_NUMBER() OVER (PARTITION BY post_id ORDER BY idx, missing, size, id) AS n \
              FROM media WHERE post_id IN ({m})) f \
@@ -522,7 +598,11 @@ fn summaries(r: &Reader<'_>, sql: &str, args: &[Value], env: Env) -> R<Vec<J>> {
 /// GET /api/posts.
 pub fn list_posts(db: &ApiDb, r: &Reader<'_>, q: &Query, env: Env) -> R<J> {
     let f = filters(q)?;
-    let sort = if q.get("sort").unwrap_or("posted") == "saved" { "saved" } else { "posted" };
+    let sort = if q.get("sort").unwrap_or("posted") == "saved" {
+        "saved"
+    } else {
+        "posted"
+    };
     let order = if q.get("order") == Some("asc") { "asc" } else { "desc" };
     let offset = int_arg(q, "offset", 0, 0, 1_000_000_000)?;
     let limit = int_arg(q, "limit", 60, 1, 200)?;
@@ -530,28 +610,58 @@ pub fn list_posts(db: &ApiDb, r: &Reader<'_>, q: &Query, env: Env) -> R<J> {
         return Ok(obj([("total", J::Int(0)), ("posts", J::Arr(vec![]))]));
     };
     let direction = if order == "asc" { "ASC" } else { "DESC" };
-    let (first, second) = if sort == "saved" { ("saved_at", "posted_at") } else { ("posted_at", "saved_at") };
+    let (first, second) = if sort == "saved" {
+        ("saved_at", "posted_at")
+    } else {
+        ("posted_at", "saved_at")
+    };
     let plus = if clause.sql.contains("p.first_seen") { "+" } else { "" };
     let order_by = format!("{plus}p.{first} {direction}, p.{second} {direction}, p.id {direction}");
     let total = if f.untagged
-        && !(f.q.is_some() || f.platform.is_some() || f.author.is_some() || f.kind.is_some() || f.person.is_some() || f.new || f.notification.is_some())
+        && !(f.q.is_some()
+            || f.platform.is_some()
+            || f.author.is_some()
+            || f.kind.is_some()
+            || f.person.is_some()
+            || f.new
+            || f.notification.is_some())
     {
-        let bare = Filters { review: f.review, tags: f.tags.clone(), collection: f.collection, ..Default::default() };
+        let bare = Filters {
+            review: f.review,
+            tags: f.tags.clone(),
+            collection: f.collection,
+            ..Default::default()
+        };
         let c = post_filter(&bare).ok_or(Bail)?;
         let key = format!("untagged-count|{:?}|{}", f.review, c.key());
         *db.memo(r, &key, |r| {
-            let every = count(r, &format!("SELECT COUNT(*) {} {}", if f.review.is_some() { FROM } else { POSTS }, c.sql), &c.args)?;
+            let every = count(
+                r,
+                &format!(
+                    "SELECT COUNT(*) {} {}",
+                    if f.review.is_some() { FROM } else { POSTS },
+                    c.sql
+                ),
+                &c.args,
+            )?;
             Ok(every - count(r, &format!("SELECT COUNT(*) {TAGGED} {}", c.sql), &c.args)?)
         })?
     } else {
         let frm = if f.review.is_some() { FROM } else { POSTS };
         let key = format!("count|{frm}|{}", clause.key());
-        *db.memo(r, &key, |r| count(r, &format!("SELECT COUNT(*) {frm} {}", clause.sql), &clause.args))?
+        *db.memo(r, &key, |r| {
+            count(r, &format!("SELECT COUNT(*) {frm} {}", clause.sql), &clause.args)
+        })?
     };
     let mut args = clause.args.clone();
     args.push(Value::Integer(limit));
     args.push(Value::Integer(offset));
-    let posts = summaries(r, &format!("{SELECT} {} ORDER BY {order_by} LIMIT ? OFFSET ?", clause.sql), &args, env)?;
+    let posts = summaries(
+        r,
+        &format!("{SELECT} {} ORDER BY {order_by} LIMIT ? OFFSET ?", clause.sql),
+        &args,
+        env,
+    )?;
     Ok(obj([("total", J::Int(total)), ("posts", J::Arr(posts))]))
 }
 
@@ -589,7 +699,7 @@ pub fn get_post(r: &Reader<'_>, platform: &str, post_id: &str, env: Env) -> R<Op
     let counts = (counts.0?, counts.1?);
     let first = {
         let mut st = r.prepare(
-            "SELECT m.id, m.kind, m.poster_path, h.width, h.height FROM media m \
+            "SELECT m.id, m.kind, m.poster_path, h.width, h.height, h.duration FROM media m \
              LEFT JOIN media_hash h ON h.path = m.path WHERE m.post_id = ? ORDER BY m.idx LIMIT 1",
         )?;
         let mut q = st.query([&id])?;
@@ -613,7 +723,10 @@ pub fn get_post(r: &Reader<'_>, platform: &str, post_id: &str, env: Env) -> R<Op
     let mut out = summary(row, tags, counts, cover_of(first.as_ref(), env)?)?;
     let mut media = vec![];
     {
-        let mut st = r.prepare("SELECT id, idx, kind, poster_path, size, missing FROM media WHERE post_id = ? ORDER BY idx")?;
+        let mut st = r.prepare(
+            "SELECT m.id, m.idx, m.kind, m.poster_path, m.size, m.missing, h.duration FROM media m \
+             LEFT JOIN media_hash h ON h.path = m.path WHERE m.post_id = ? ORDER BY m.idx",
+        )?;
         let mut q = st.query([&id])?;
         while let Some(m) = q.next()? {
             let mid = col::int(m, 0)?.ok_or(Bail)?;
@@ -622,17 +735,27 @@ pub fn get_post(r: &Reader<'_>, platform: &str, post_id: &str, env: Env) -> R<Op
                 ("idx", col::any(m, 1)?),
                 ("kind", col::any(m, 2)?),
                 ("url", format!("/media/{mid}").into()),
-                ("poster_url", if col::truth(m, 3)? { format!("/media/{mid}/poster").into() } else { J::Null }),
+                (
+                    "poster_url",
+                    if col::truth(m, 3)? {
+                        format!("/media/{mid}/poster").into()
+                    } else {
+                        J::Null
+                    },
+                ),
                 ("thumb_url", format!("/media/{mid}/thumb").into()),
                 ("size", col::any(m, 4)?),
                 ("missing", col::truth(m, 5)?.into()),
+                ("duration", duration(m, 2, 6)?),
             ]));
         }
     }
     out.set("media", J::Arr(media));
     out.set("location", col::any(row, 16)?);
     out.set("album", col::any(row, 17)?);
-    let hashtags = col::text(row, 18)?.filter(|t| !t.is_empty()).unwrap_or_else(|| "[]".into());
+    let hashtags = col::text(row, 18)?
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| "[]".into());
     out.set("hashtags", strings(loads(&hashtags)?)?);
     let mut collections = vec![];
     {
@@ -646,7 +769,14 @@ pub fn get_post(r: &Reader<'_>, platform: &str, post_id: &str, env: Env) -> R<Op
         }
     }
     out.set("collections", J::Arr(collections));
-    out.set("source", obj([("tool", col::any(row, 19)?), ("version", col::any(row, 20)?), ("meta_path", col::any(row, 21)?)]));
+    out.set(
+        "source",
+        obj([
+            ("tool", col::any(row, 19)?),
+            ("version", col::any(row, 20)?),
+            ("meta_path", col::any(row, 21)?),
+        ]),
+    );
     drop(rows);
     drop(stmt);
     out.set("disk", post_size(r, &id)?);
@@ -665,8 +795,9 @@ const SIDE_SUFFIXES: [&str; 3] = [".txt", "_location.txt", "_comments.json"]; //
 
 /// trash.post_size: the files a delete would move that exist now (lstat).
 fn post_size(r: &Reader<'_>, id: &str) -> R<J> {
-    let (meta, sides) =
-        r.query_row("SELECT meta_path, side_files FROM posts WHERE id = ?", [id], |row| Ok((col::text(row, 0), col::text(row, 1))))?;
+    let (meta, sides) = r.query_row("SELECT meta_path, side_files FROM posts WHERE id = ?", [id], |row| {
+        Ok((col::text(row, 0), col::text(row, 1)))
+    })?;
     let (meta, sides) = (meta?.ok_or(Bail)?, sides?.ok_or(Bail)?);
     let mut files: Vec<String> = vec![];
     {
@@ -680,7 +811,9 @@ fn post_size(r: &Reader<'_>, id: &str) -> R<J> {
         }
     }
     files.push(meta.clone());
-    let J::Arr(sides) = strings(loads(&sides)?)? else { return Err(Bail) };
+    let J::Arr(sides) = strings(loads(&sides)?)? else {
+        return Err(Bail);
+    };
     for s in sides {
         let J::Str(s) = s else { return Err(Bail) };
         files.push(s);
@@ -741,31 +874,96 @@ fn stats_of(r: &Reader<'_>, person: Option<i64>) -> R<J> {
         return Ok(obj([
             ("posts", one(r, "SELECT COUNT(*) FROM posts", &[])?),
             ("media", one(r, "SELECT COUNT(*) FROM media", &[])?),
-            ("authors", one(r, "SELECT COUNT(DISTINCT platform || ':' || author_id) FROM posts WHERE author_id IS NOT NULL", &[])?),
-            ("bytes", one(r, "SELECT COALESCE(SUM(size), 0) FROM media WHERE missing = 0", &[])?),
+            (
+                "authors",
+                one(
+                    r,
+                    "SELECT COUNT(DISTINCT platform || ':' || author_id) FROM posts WHERE author_id IS NOT NULL",
+                    &[],
+                )?,
+            ),
+            (
+                "bytes",
+                one(r, "SELECT COALESCE(SUM(size), 0) FROM media WHERE missing = 0", &[])?,
+            ),
             ("missing", one(r, "SELECT COUNT(*) FROM posts WHERE missing = 1", &[])?),
-            ("kept", one(r, "SELECT COUNT(*) FROM decisions d JOIN posts p ON p.id = d.post_id WHERE d.decision = 'keep'", &[])?),
-            ("unreviewed", one(r, "SELECT COUNT(*) FROM posts p LEFT JOIN decisions d ON d.post_id = p.id WHERE d.post_id IS NULL", &[])?),
+            (
+                "kept",
+                one(
+                    r,
+                    "SELECT COUNT(*) FROM decisions d JOIN posts p ON p.id = d.post_id WHERE d.decision = 'keep'",
+                    &[],
+                )?,
+            ),
+            (
+                "unreviewed",
+                one(
+                    r,
+                    "SELECT COUNT(*) FROM posts p LEFT JOIN decisions d ON d.post_id = p.id WHERE d.post_id IS NULL",
+                    &[],
+                )?,
+            ),
             ("unmatched", one(r, "SELECT COUNT(*) FROM unmatched", &[])?),
-            ("by_platform", by(r, "SELECT platform, COUNT(*) FROM posts GROUP BY platform", &[])?),
+            (
+                "by_platform",
+                by(r, "SELECT platform, COUNT(*) FROM posts GROUP BY platform", &[])?,
+            ),
             ("by_kind", by(r, "SELECT kind, COUNT(*) FROM posts GROUP BY kind", &[])?),
         ]));
     };
-    let c = post_filter(&Filters { person: Some(person), ..Default::default() }).ok_or(Bail)?;
+    let c = post_filter(&Filters {
+        person: Some(person),
+        ..Default::default()
+    })
+    .ok_or(Bail)?;
     let (clause, a) = (&c.sql, &c.args[..]);
     let wh = clause.replacen("WHERE", "AND", 1);
     let posts = format!("SELECT p.id {FROM} {clause}");
     Ok(obj([
         ("posts", one(r, &format!("SELECT COUNT(*) {FROM} {clause}"), a)?),
-        ("media", one(r, &format!("SELECT COUNT(*) FROM media WHERE post_id IN ({posts})"), a)?),
-        ("authors", one(r, &format!("SELECT COUNT(DISTINCT p.platform || ':' || p.author_id) {FROM} WHERE p.author_id IS NOT NULL {wh}"), a)?),
-        ("bytes", one(r, &format!("SELECT COALESCE(SUM(size), 0) FROM media WHERE missing = 0 AND post_id IN ({posts})"), a)?),
-        ("missing", one(r, &format!("SELECT COUNT(*) {FROM} WHERE p.missing = 1 {wh}"), a)?),
-        ("kept", one(r, &format!("SELECT COUNT(*) {FROM} WHERE d.decision = 'keep' {wh}"), a)?),
-        ("unreviewed", one(r, &format!("SELECT COUNT(*) {FROM} WHERE d.post_id IS NULL {wh}"), a)?),
+        (
+            "media",
+            one(r, &format!("SELECT COUNT(*) FROM media WHERE post_id IN ({posts})"), a)?,
+        ),
+        (
+            "authors",
+            one(
+                r,
+                &format!(
+                    "SELECT COUNT(DISTINCT p.platform || ':' || p.author_id) {FROM} WHERE p.author_id IS NOT NULL {wh}"
+                ),
+                a,
+            )?,
+        ),
+        (
+            "bytes",
+            one(
+                r,
+                &format!("SELECT COALESCE(SUM(size), 0) FROM media WHERE missing = 0 AND post_id IN ({posts})"),
+                a,
+            )?,
+        ),
+        (
+            "missing",
+            one(r, &format!("SELECT COUNT(*) {FROM} WHERE p.missing = 1 {wh}"), a)?,
+        ),
+        (
+            "kept",
+            one(r, &format!("SELECT COUNT(*) {FROM} WHERE d.decision = 'keep' {wh}"), a)?,
+        ),
+        (
+            "unreviewed",
+            one(r, &format!("SELECT COUNT(*) {FROM} WHERE d.post_id IS NULL {wh}"), a)?,
+        ),
         ("unmatched", one(r, "SELECT COUNT(*) FROM unmatched", &[])?),
-        ("by_platform", by(r, &format!("SELECT p.platform, COUNT(*) {FROM} {clause} GROUP BY 1"), a)?),
-        ("by_kind", by(r, &format!("SELECT p.kind, COUNT(*) {FROM} {clause} GROUP BY 1"), a)?),
+        (
+            "by_platform",
+            by(r, &format!("SELECT p.platform, COUNT(*) {FROM} {clause} GROUP BY 1"), a)?,
+        ),
+        (
+            "by_kind",
+            by(r, &format!("SELECT p.kind, COUNT(*) {FROM} {clause} GROUP BY 1"), a)?,
+        ),
     ]))
 }
 
@@ -787,7 +985,11 @@ mod tests {
         ];
         for (q, rest, tags) in cases {
             let (r, t) = parse_search(q);
-            assert_eq!((r.as_str(), t.iter().map(String::as_str).collect::<Vec<_>>()), (rest, tags.to_vec()), "{q}");
+            assert_eq!(
+                (r.as_str(), t.iter().map(String::as_str).collect::<Vec<_>>()),
+                (rest, tags.to_vec()),
+                "{q}"
+            );
         }
         assert_eq!(fts_query("a-b c"), Some("\"a\" AND \"b\" AND \"c\"*".into()));
         assert_eq!(fts_query("--"), None);

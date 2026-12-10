@@ -219,7 +219,7 @@ def test_other_methods_go_to_the_backend(front):
 def test_the_api_is_flasks(front):
     gz = {"Accept-Encoding": "gzip", "X-FeedVault": "1"}
     status, headers, body, side = same(front, "GET", "/api/posts?limit=50", gz)
-    assert status == 200 and side == "proxy"
+    assert status == 200 and side == "native"                          # answered by the front (api.rs)
     # A small body is not gzipped: the rule is the backend's either way.
     etag = headers["etag"]
     status, _, body, _ = same(front, "GET", "/api/posts?limit=50", {**gz, "If-None-Match": etag})
@@ -282,3 +282,322 @@ def test_a_front_that_dies_is_reported(front):
             break
         time.sleep(0.02)
     assert front["stopped"] and front["stopped"][0] != 0
+
+
+# ---------------------------------------------------------------------------
+# The API routes the front answers itself (native/, api*.rs): on a generated
+# library, every answer must be Flask's own, byte for byte, through every
+# filter and sort, and fresh after every write.
+# ---------------------------------------------------------------------------
+
+import json as _json
+import random
+
+NATIVE_API = ("/api/posts", "/api/posts/summary", "/api/stats", "/api/authors", "/api/new")
+PLATFORMS = ("instagram", "twitter", "tiktok", "youtube", "elsewhere")
+KINDS = ("image", "video", "carousel", "text")
+WORDS = ("plants", "kiln", "Café", "über", "night", "sea", "ceramics", "tea", "rain", "glaze", "x_y", "émoji")
+TAGS = ("ceramics", "Ceramics2", "two words", "plants", "été", "tag:odd", "a\"quote")
+NOW = 1_700_000_000
+
+
+def _fill(conn, media, rng):
+    """A library of every shape the routes read, written straight to the
+    database (the scanner's own paths are tested elsewhere): accounts on
+    several platforms with handles and names that changed, folder-name
+    aliases, people (one muted), muted and Don't sync accounts, renames and
+    id files, tags and collections, decisions, new and seen posts, a
+    notification, posts without an author or a date, media missing, posters,
+    sizes and durations known or not, and files that exist or not."""
+    q = conn.execute
+    accounts = []
+    for k in range(14):
+        platform = PLATFORMS[k % len(PLATFORMS)]
+        accounts.append((platform, f"{1000 + k}", f"acct.{k}", rng.choice(("Ann", "Zoë 🌿", "Bob \"B\"", None, "李"))))
+    # Aliases: folder names standing for an account id (posts rebuilt from file names).
+    aliases = [(accounts[0][0], "acct.0", accounts[0][1]), (accounts[1][0], "Old.Name", accounts[1][1]),
+               (accounts[2][0], "gone.folder", "999999")]           # its account has no posts: not merged
+    for a in aliases:
+        q("INSERT INTO account_aliases(platform, alias_id, author_id) VALUES (?, ?, ?)", a)
+    people = [(1, "Alice"), (2, "Zoë"), (3, "muted one"), (4, "Ünïcode 😀"), (5, "nobody's")]
+    for pid, name in people:
+        q("INSERT INTO people(id, name, created_at) VALUES (?, ?, ?)", (pid, name, NOW))
+    for (platform, aid, _, _), pid in zip(accounts, (1, 1, 2, 3, 3, 4, 2, None, None, 4, None, 1, None, None)):
+        if pid:
+            q("INSERT INTO person_accounts(person_id, platform, author_id, at) VALUES (?, ?, ?, ?)",
+              (pid, platform, aid, NOW))
+    q("INSERT INTO muted_people(person_id, at) VALUES (3, ?)", (NOW,))
+    q("INSERT INTO muted_accounts(platform, author_id, at) VALUES (?, ?, ?)", (accounts[7][0], accounts[7][1], NOW))
+    q("INSERT INTO muted_accounts(platform, author_id, at) VALUES (?, ?, ?)", (aliases[0][0], aliases[0][1], NOW))
+    q("INSERT INTO no_sync_accounts(platform, author_id, at) VALUES (?, ?, ?)", (accounts[8][0], accounts[8][1], NOW))
+    q("INSERT INTO no_sync_accounts(platform, author_id, at) VALUES (?, ?, ?)", (aliases[1][0], "Old.Name", NOW))
+    q("INSERT INTO account_files(path, platform, author_id, handle, at) VALUES (?, ?, ?, ?, ?)",
+      ("/x/id", accounts[3][0], accounts[3][1], "acct.3.file", NOW - 50))
+    q("INSERT INTO account_files(path, platform, author_id, handle, at) VALUES (?, ?, ?, ?, ?)",
+      ("/x/id2", accounts[4][0], accounts[4][1], "ACCT.4", None))
+    q("INSERT INTO handle_renames(platform, author_id, old, new, at) VALUES (?, ?, ?, ?, ?)",
+      (accounts[5][0], accounts[5][1], "acct.5", "acct.5.new", NOW + 10))
+    q("INSERT INTO handle_renames(platform, author_id, old, new, at) VALUES (?, ?, ?, ?, ?)",
+      (accounts[6][0], accounts[6][1], "acct.6", "acct.6.renamed", 5))
+    for k, name in enumerate(TAGS):
+        q("INSERT INTO tags(id, name, created_at) VALUES (?, ?, ?)", (k + 1, name, NOW))
+    for k in range(3):
+        q("INSERT INTO collections(id, name, created_at, position) VALUES (?, ?, ?, ?)", (k + 1, f"Coll {k}", NOW, k))
+    q("INSERT INTO seen_at(id, at) VALUES (1, ?)", (NOW - 1000,))
+    q("INSERT INTO seen_marks(platform, author_id, at) VALUES (?, ?, ?)", (accounts[2][0], accounts[2][1], NOW - 500))
+    q("INSERT INTO seen_marks(platform, author_id, at) VALUES (?, ?, ?)", (accounts[7][0], accounts[7][1], NOW - 3000))
+    folder = str(media / "acct.1")
+    q("INSERT INTO notifications(id, at, kind, text, folder, seen_from, seen_to) VALUES (1, ?, 'sync', 'x', ?, ?, ?)",
+      (NOW, folder, NOW - 900, NOW + 900))
+    q("INSERT INTO notifications(id, at, kind, text) VALUES (2, ?, 'other', 'y')", (NOW,))
+    q("INSERT INTO unmatched(path, size, mtime, reason) VALUES ('/u/a', 1, 2.5, 'x')")
+    mid = 0
+    for n in range(1, 321):
+        if rng.random() < 0.08:
+            platform, aid, handle, name = rng.choice(PLATFORMS), None, None, None
+        else:
+            platform, aid, handle, name = rng.choice(accounts)
+            if rng.random() < 0.2:
+                handle, name = handle + rng.choice(("", ".old", "X")), rng.choice((name, "Renamed", None))
+            if (platform, aid) == accounts[0][:2] and rng.random() < 0.4:
+                aid, handle = "acct.0", "Acct.0"                     # the folder alias
+            elif (platform, aid) == accounts[1][:2] and rng.random() < 0.3:
+                aid = "Old.Name"
+        post_id = f"{n:05d}{rng.choice(('', 'abc'))}"
+        pid = f"{platform}:{post_id}"
+        sub = media / (handle or "none")
+        sub.mkdir(exist_ok=True)
+        meta = str(sub / f"{post_id}{rng.choice(('.json', '.json.xz', '.jpg'))}")
+        if rng.random() < 0.6:
+            with open(meta, "w") as f:
+                f.write("{}" * rng.randint(1, 50))
+        sides = rng.choice(([], [str(sub / f"{post_id}.extra.json")], [meta]))
+        for s in sides:
+            if rng.random() < 0.5:
+                with open(s, "w") as f:
+                    f.write("side")
+        if meta.endswith(".json") and rng.random() < 0.5:
+            with open(meta[:-5] + ".txt", "w") as f:
+                f.write("caption")
+        text = " ".join(rng.choice(WORDS) for _ in range(rng.randint(0, 6))) + rng.choice(("", " 🌿", " \"q\" \\ \n"))
+        first_seen = NOW + rng.randint(-2000, 1000)
+        tool = "instaloader (filenames)" if aid == "acct.0" else rng.choice(("instaloader", "gallery-dl", "yt-dlp"))
+        posted = None if rng.random() < 0.05 else NOW - rng.randint(0, 10**7)
+        q("INSERT INTO posts(n, id, platform, post_id, url, kind, author_id, author_handle, author_name, posted_at, "
+          "saved_at, text, likes, comments, views, location, album, hashtags, tool, tool_version, meta_path, "
+          "missing, indexed_at, side_files, first_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+          "?, ?, ?, ?, ?, ?, ?)",
+          (n, pid, platform, post_id, rng.choice((None, f"https://example.com/{n}")), rng.choice(KINDS), aid, handle,
+           name, posted, NOW - rng.randint(0, 10**6) if rng.random() < 0.9 else NOW - 77, text,
+           rng.choice((None, 0, 5, 10**12)), rng.choice((None, 3)), rng.choice((None, 7)),
+           rng.choice((None, "Lisboa", "Zürich")), rng.choice((None, "Highlights")),
+           _json.dumps(rng.sample(["#a", "#é", "#b"], rng.randint(0, 3))), tool, rng.choice((None, "4.10")),
+           meta, int(rng.random() < 0.05), NOW, _json.dumps(sides), first_seen))
+        q("INSERT INTO posts_fts(rowid, id, text, author_handle, author_name, album) VALUES (?, ?, ?, ?, ?, ?)",
+          (n, pid, text, handle, name, None))
+        for idx in range(rng.choice((0, 1, 1, 1, 2, 3))):
+            mid += 1
+            kind = rng.choice(("image", "video"))
+            path = str(sub / f"{post_id}_{idx}.{'mp4' if kind == 'video' else 'jpg'}")
+            size = rng.choice((None, rng.randint(0, 5000)))
+            if rng.random() < 0.7:
+                with open(path, "wb") as f:
+                    f.write(b"x" * (size or 3))
+            poster = None
+            if kind == "video" and rng.random() < 0.5:
+                poster = path + ".jpg"
+                with open(poster, "wb") as f:
+                    f.write(b"p")
+            q("INSERT INTO media(id, post_id, idx, kind, path, poster_path, size, missing) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+              (mid, pid, idx if rng.random() < 0.95 else 0, kind, path, poster or rng.choice((None, "")), size,
+               int(rng.random() < 0.1)))
+            if rng.random() < 0.7:
+                q("INSERT OR REPLACE INTO media_hash(path, size, mtime_ns, width, height, hashed_at, duration) "
+                  "VALUES (?, 1, 1, ?, ?, 1, ?)",
+                  (path, rng.choice((None, 0, 1080, 640)), rng.choice((None, 0, 1920, 480)),
+                   rng.choice((None, 0, 0.0, 12.5, 3, 61.04))))
+        if rng.random() < 0.3:
+            q("INSERT INTO decisions(post_id, decision, at) VALUES (?, 'keep', ?)", (pid, NOW))
+        for tag in rng.sample(range(1, len(TAGS) + 1), rng.choice((0, 0, 1, 2))):
+            q("INSERT INTO post_tags(post_id, tag_id, at) VALUES (?, ?, ?)", (pid, tag, NOW))
+        if rng.random() < 0.15:
+            q("INSERT INTO collection_posts(collection_id, post_id, position, at) VALUES (?, ?, ?, ?)",
+              (rng.randint(1, 3), pid, n, NOW))
+    conn.commit()
+    return accounts, aliases
+
+
+def _serve(env, monkeypatch, tool_guard):
+    exe = native.path(native.FRONT)
+    tool_guard.allow(exe, "FeedVault's own front server (native/), built from this repo")
+    monkeypatch.setenv("FEEDVAULT_FRONT_TRACE", "1")
+    monkeypatch.setattr(config, "_library_listeners", [])
+    server = make_server("127.0.0.1", 0, app_module.app, threaded=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    public = app_module._listen(0)
+    stopped = []
+    handle = native.start_front(public, server.server_port, stopped.append)
+    public_port = public.getsockname()[1]
+    public.close()
+    return {"front": public_port, "flask": server.server_port, "handle": handle, "stopped": stopped,
+            "env": env, "server": server}
+
+
+@pytest.fixture(params=[False, True], ids=["no-ffmpeg", "ffmpeg"])
+def api_front(request, env, monkeypatch, tool_guard):
+    """A generated library behind Flask and the front: {front, flask, posts,
+    accounts, aliases}. With and without an ffmpeg (a video's cover URL
+    depends on it)."""
+    if request.param:
+        request.getfixturevalue("ffmpeg")
+    conn = db.connect()
+    accounts, aliases = _fill(conn, env["media"], random.Random(309))
+    f = _serve(env, monkeypatch, tool_guard)
+    f["posts"] = [tuple(r) for r in conn.execute("SELECT platform, post_id FROM posts ORDER BY n")]
+    f["accounts"], f["aliases"] = accounts, aliases
+    yield f
+    f["handle"].stop()
+    f["server"].shutdown()
+
+
+API = {"X-FeedVault": "1"}
+GZ = {"X-FeedVault": "1", "Accept-Encoding": "gzip"}
+
+
+def native_same(f, path, headers=API, side="native"):
+    status, h, body, got = same(f, "GET", path, headers)
+    assert got == side, (path, headers, got)
+    return status, h, body
+
+
+def _queries(f, rng):
+    """/api/posts parameter sets: every filter and sort alone, their edges,
+    and random mixes of them."""
+    plat, aid = f["accounts"][0][:2]
+    one = [
+        "", "sort=saved", "sort=bogus", "order=asc", "sort=saved&order=asc", "order=ASC",
+        "offset=0&limit=1", "offset=7&limit=13", "offset=315&limit=60", "offset=320", "offset=999999999999",
+        "offset=-3", "offset=abc", "offset=", "limit=0", "limit=200", "limit=500", "limit=-1", "limit=%2B5",
+        "limit=007", "limit=-", "offset=99999999999999999999999",
+        f"platform={plat}", "platform=nowhere", "platform=", f"author={aid}", "author=acct.0", "author=Old.Name",
+        f"platform={plat}&author=acct.0", "author=gone.folder", "author=", "kind=video", "kind=text", "kind=",
+        "review=unreviewed", "review=kept", "review=bogus",
+        "tag=ceramics", "tag=CERAMICS", "tag=ceramics&tag=plants", "tag=two%20%20words", "tag=+two+words+",
+        "tag=%C3%A9t%C3%A9", "tag=%C3%89T%C3%89", "tag=nothing", "tag=%20", "tag=tag:odd", "tag=a%22quote",
+        "tag=ceramics&tag=Ceramics",
+        "untagged=1", "untagged=1&review=kept", "untagged=1&review=unreviewed", "untagged=1&tag=ceramics",
+        "untagged=1&collection=2", f"untagged=1&platform={plat}", "untagged=0", "untagged=1&new=1",
+        "person=1", "person=2", "person=3", "person=99", "person=abc", "person=", "person=0001",
+        "person=12345678901234567", "new=1", f"new=1&author={aid}", "new=1&person=3", "new=1&person=2", "new=0",
+        "collection=1", "collection=3", "collection=x", "notification=1", "notification=2", "notification=9",
+        "q=plants", "q=pla", "q=Caf", "q=night%20sea", "q=tag:ceramics", "q=tag:%22two%20words%22%20rain",
+        "q=tag:%22open", "q=is:new", "q=IS:NEW%20tea", "q=is:newer", "q=---", "q=%20%20", "q=x_y",
+        "q=tag:ceramics%20tag:plants&tag=ceramics", "q=atag:x", "q=tag:", "q=plants&untagged=1",
+        "q=plants&sort=saved&order=asc&limit=5", "q=%22quoted%22", "q=a*b",
+    ]
+    mixes = []
+    pieces = ["sort=saved", "order=asc", f"platform={plat}", "kind=image", "kind=video", "review=kept",
+              "review=unreviewed", "tag=plants", "tag=ceramics", "untagged=1", "person=1", "person=2", "new=1",
+              "collection=1", f"author={aid}", "q=tea", "q=is:new", "offset=3", "limit=7"]
+    for _ in range(60):
+        mixes.append("&".join(rng.sample(pieces, rng.randint(2, 5))))
+    return one + mixes
+
+
+def test_the_native_routes_are_flasks_on_every_filter(api_front):
+    f = api_front
+    rng = random.Random(7)
+    for qs in _queries(f, rng):
+        for headers in (API, GZ):
+            status, _, body = native_same(f, f"/api/posts?{qs}", headers)
+            assert status == 200, qs
+            status, _, _ = native_same(f, f"/api/posts/summary?{qs}", headers)
+            assert status == 200, qs
+    for person in ("", "1", "3", "99", "abc", "0007"):
+        assert native_same(f, f"/api/stats?person={person}")[0] == 200
+    assert native_same(f, "/api/stats")[0] == 200
+    for path in ("/api/authors", "/api/new"):
+        for headers in (API, GZ):
+            status, h, body = native_same(f, path, headers)
+            assert status == 200 and h.get("content-encoding") == ("gzip" if headers is GZ else None)
+
+
+def test_every_post_page_is_flasks(api_front):
+    f = api_front
+    for platform, post_id in f["posts"]:
+        status, _, body = native_same(f, f"/api/posts/{platform}/{post_id}", GZ)
+        assert status == 200
+    for path in ("/api/posts/nowhere/1", "/api/posts/instagram/none", "/api/posts/summary/x",
+                 "/api/posts/%69nstagram/00001"):
+        status, _, _ = native_same(f, path)
+        assert status in (200, 404), path
+
+
+def test_validators_and_what_goes_to_the_backend(api_front):
+    f = api_front
+    for path in NATIVE_API + ("/api/posts?person=1&limit=3",):
+        status, h, body = native_same(f, path)
+        etag = h["etag"]
+        assert etag.startswith('W/"') and h["cache-control"] == "no-cache"
+        for inm in (etag, etag[2:], f'"x", {etag}', "*"):
+            status, h2, body2 = native_same(f, path, {**GZ, "If-None-Match": inm})
+            assert status == 304 and body2 == b""
+        assert native_same(f, path, {**API, "If-None-Match": '"other"'})[0] == 200
+        # What the front leaves to the backend: answered there, the same way.
+        for headers in ({}, {"X-FeedVault": ""}, {**API, "Host": "evil.example"},
+                        {**API, "Origin": "https://elsewhere.example"}, {**API, "Sec-Fetch-Site": "cross-site"},
+                        {**API, "If-Modified-Since": "Thu, 01 Jan 1970 00:00:00 GMT"}, {**API, "Range": "bytes=0-1"},
+                        {**API, "Accept-Encoding": "gzip;level=9"}, {**API, "If-Match": "*"}):
+            native_same(f, path, headers, side="proxy")
+    for qs in ("q=caf%C3%A9", "limit=%205", "limit=+5", "limit=1_0", "tag=a%E2%80%83b", "q=%FF", "offset=%"):
+        native_same(f, f"/api/posts?{qs}", side="proxy")
+    for method in ("HEAD", "POST"):
+        assert same(f, method, "/api/stats", API)[3] == "proxy"
+    for path in ("/api/posts/", "/api/posts/a/b/c", "/api/posts/a%2Fb/c", "/api/stats/", "/api/authors?x=%FF"):
+        assert same(f, "GET", path, API)[3] == "proxy", path
+
+
+def test_a_write_shows_in_the_next_answer(api_front):
+    """Nothing the front keeps outlives a write through the backend: each
+    route read (and cached), then a write, then read again."""
+    f = api_front
+    paths = ("/api/stats", "/api/stats?person=1", "/api/authors", "/api/new", "/api/posts?review=kept",
+             "/api/posts/summary?review=kept", "/api/posts?untagged=1", "/api/posts?tag=ceramics")
+    plat, post_id = f["posts"][5]
+    pid = f"{plat}:{post_id}"
+    conn = http.client.HTTPConnection("127.0.0.1", f["flask"], timeout=10)
+
+    def post(path, body):
+        conn.request("POST", path, body=_json.dumps(body), headers={
+            "Host": f"localhost:{f['flask']}", "Content-Type": "application/json", **API})
+        r = conn.getresponse()
+        r.read()
+        assert r.status == 200, (path, r.status)
+
+    writes = [
+        ("/api/review", {"posts": [pid], "decision": "keep"}),
+        ("/api/review", {"posts": [pid], "decision": None}),
+        ("/api/tags/apply", {"posts": [pid], "add": ["ceramics", "brand new"], "remove": []}),
+        ("/api/new/mute", {"person": 1, "muted": True}),
+        ("/api/new/seen", {}),
+    ]
+    for write in writes:
+        before = {p: native_same(f, p)[2] for p in paths}
+        native_same(f, f"/api/posts/{plat}/{post_id}")
+        post(*write)
+        after = {p: native_same(f, p)[2] for p in paths}   # each one Flask's, just after the write
+        native_same(f, f"/api/posts/{plat}/{post_id}")
+        assert before != after, write
+    conn.close()
+
+
+def test_a_write_from_outside_the_backend_shows_too(api_front):
+    """Any commit to the file counts (SQLite's data_version), whichever
+    connection or process made it."""
+    f = api_front
+    first = native_same(f, "/api/stats")[2]
+    other = __import__("sqlite3").connect(db._path)
+    other.execute("DELETE FROM unmatched")
+    other.commit()
+    other.close()
+    assert native_same(f, "/api/stats")[2] != first

@@ -121,11 +121,17 @@ impl ApiDb {
         conn.execute_batch("BEGIN")?;
         // A read transaction starts at its first read: make it now, so the
         // snapshot is no older than the version above.
-        conn.query_row("SELECT 1 FROM sqlite_master LIMIT 1", [], |_| Ok(())).or_else(|e| match e {
-            rusqlite::Error::QueryReturnedNoRows => Ok(()),
-            e => Err(e),
-        })?;
-        Ok(Reader { owner: self, db: db.to_path_buf(), conn: Some(conn), version })
+        conn.query_row("SELECT 1 FROM sqlite_master LIMIT 1", [], |_| Ok(()))
+            .or_else(|e| match e {
+                rusqlite::Error::QueryReturnedNoRows => Ok(()),
+                e => Err(e),
+            })?;
+        Ok(Reader {
+            owner: self,
+            db: db.to_path_buf(),
+            conn: Some(conn),
+            version,
+        })
     }
 
     /// ``compute(reader)``, cached under ``key`` until the next write.

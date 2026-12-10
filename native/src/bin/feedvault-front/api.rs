@@ -151,7 +151,11 @@ fn takes_gzip(value: Option<&str>) -> Option<bool> {
         }
         let mut parts = item.split(';');
         let name = parts.next()?.trim_matches([' ', '\t']);
-        if name.is_empty() || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'*') {
+        if name.is_empty()
+            || !name
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'*')
+        {
             return None;
         }
         let mut q = 1.0;
@@ -163,7 +167,12 @@ fn takes_gzip(value: Option<&str>) -> Option<bool> {
             // Werkzeug's _q_value_re: 0(.ddd)? or 1(.000)?
             let ok = match v.split_once('.') {
                 None => v == "0" || v == "1",
-                Some((i, f)) => (i == "0" || i == "1") && f.len() <= 3 && f.bytes().all(|c| c.is_ascii_digit()) && (i == "0" || f.bytes().all(|c| c == b'0')),
+                Some((i, f)) => {
+                    (i == "0" || i == "1")
+                        && f.len() <= 3
+                        && f.bytes().all(|c| c.is_ascii_digit())
+                        && (i == "0" || f.bytes().all(|c| c == b'0'))
+                }
             };
             if !ok {
                 return None;
@@ -200,7 +209,15 @@ fn asked(req: &Request<Incoming>) -> Option<(Option<String>, bool)> {
         return None;
     }
     let h = req.headers();
-    for name in ["if-match", "if-unmodified-since", "if-modified-since", "if-range", "range", "content-length", "transfer-encoding"] {
+    for name in [
+        "if-match",
+        "if-unmodified-since",
+        "if-modified-since",
+        "if-range",
+        "range",
+        "content-length",
+        "transfer-encoding",
+    ] {
         if h.contains_key(name) {
             return None;
         }
@@ -220,12 +237,19 @@ fn answer(api: &ApiDb, lib: &Library, route: &Route, query: &Query) -> R<(Status
     match route {
         Route::Posts => ok(crate::api_posts::list_posts(api, &r, query, env)?),
         Route::Summary => ok(crate::api_posts::posts_summary(api, &r, query)?),
-        Route::Stats => ok(crate::api_posts::stats(api, &r, crate::api_posts::person_arg(query, "person"))?),
+        Route::Stats => ok(crate::api_posts::stats(
+            api,
+            &r,
+            crate::api_posts::person_arg(query, "person"),
+        )?),
         Route::Authors => ok(crate::api_accounts::authors(api, &r)?),
         Route::New => ok(crate::api_accounts::new_posts(api, &r)?),
         Route::Post(p, id) => match crate::api_posts::get_post(&r, p, id, env)? {
             Some(j) => ok(j),
-            None => Ok((StatusCode::NOT_FOUND, obj([("ok", J::Bool(false)), ("error", "not found".into())]))),
+            None => Ok((
+                StatusCode::NOT_FOUND,
+                obj([("ok", J::Bool(false)), ("error", "not found".into())]),
+            )),
         },
     }
 }
@@ -256,7 +280,9 @@ fn respond(status: StatusCode, body: Vec<u8>, inm: Option<&str>, takes_gzip: boo
         .header("content-security-policy", "frame-ancestors 'none'; font-src 'self'");
     if status == StatusCode::OK {
         let tag = sha1_smol::Sha1::from(&body).digest().to_string();
-        b = b.header("cache-control", "no-cache").header("etag", hv(&format!("W/\"{tag}\""))?);
+        b = b
+            .header("cache-control", "no-cache")
+            .header("etag", hv(&format!("W/\"{tag}\""))?);
         let wanted = werk::parse_etags(inm);
         if wanted.any() && wanted.contains_weak(&tag) {
             return b
@@ -265,7 +291,10 @@ fn respond(status: StatusCode, body: Vec<u8>, inm: Option<&str>, takes_gzip: boo
                 .ok();
         }
     }
-    b = b.status(status).header("content-type", "application/json").header("vary", "Accept-Encoding");
+    b = b
+        .status(status)
+        .header("content-type", "application/json")
+        .header("vary", "Accept-Encoding");
     let body = if takes_gzip && body.len() >= GZIP_MIN {
         b = b.header("content-encoding", "gzip");
         gzip(&body)?
