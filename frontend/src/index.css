@@ -3067,7 +3067,6 @@ a.big-file-author:hover { color: var(--accent-hover); text-decoration: underline
 .lede-help { display: inline-flex; color: var(--muted); cursor: help; border-radius: 50%; }
 .lede-help:hover { color: var(--text); }
 .lede-help:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
-.dup-kept { color: var(--glow); }
 .dup-member { cursor: pointer; }
 /* Marked for the trash: red, a whole post more so than a lone picture. */
 .dup-member.is-picture { border-color: rgba(229, 72, 77, 0.6); }
@@ -4779,3 +4778,15 @@ body:has(.modal-overlay, .review-help) .toasts { z-index: 90; }
 .page-crumb { color: var(--muted); text-decoration: none; }
 .page-crumb:hover { color: var(--text); text-decoration: underline; }
 .page-crumb-sep { color: var(--muted); margin: 0 8px; font-weight: 400; }
+
+/* One creator's duplicates (#287): the creator picker in the head, the
+   line saying what the scope and Keep one do, a group's "In Keep one" box. */
+.dup-creator .picker-input { width: 220px; }
+.dup-scope { margin: 0 0 12px; font-size: var(--fs-md); color: var(--text-dim); max-width: 80ch; }
+.dup-scope strong { color: var(--text); }
+.dup-bulk-pick {
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; white-space: nowrap;
+  font-size: var(--fs-sm); color: var(--muted); cursor: pointer;
+}
+.dup-bulk-pick.is-on { color: var(--text-dim); }
+.dup-bulk-pick input { width: 16px; height: 16px; margin: 0; accent-color: var(--danger-fill); cursor: pointer; }

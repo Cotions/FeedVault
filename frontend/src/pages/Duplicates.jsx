@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { dismissDuplicate, getDismissedDuplicates, getDuplicates, getDuplicatesStatus, resolveDuplicates, undismissDuplicate } from "../lib/api";
+import { dismissDuplicate, getAuthors, getDismissedDuplicates, getDuplicates, getDuplicatesStatus, getPeople, resolveDuplicates,
+  restoreTrashKeys, undismissDuplicate } from "../lib/api";
+import { useApi } from "../lib/useApi";
 import { useScan } from "../lib/scan";
 import { useToast } from "../lib/toast";
 import { useSelection } from "../lib/useSelection";
@@ -14,12 +16,43 @@ import SelectionBar from "../components/SelectionBar";
 import PageHeader from "../components/PageHeader";
 import ActionMenu from "../components/ActionMenu";
 import Video from "../components/Video";
+import CreatorPicker from "../components/CreatorPicker";
 
 const PAGE = 50;
 const MAX_PAGE = 500;      // the backend's limit; a reload refetches what was loaded
 const STATUS_POLL_MS = 2000;
 const THRESHOLD_MAX = 10;  // the backend's; see docs/API.md "Duplicates"
 const SLIDER_DELAY_MS = 300;
+const RESTORE_MAX = 5000;  // keys per /api/trash/restore
+// "Keep one in every group" goes kind by kind: copies first (a post's extra
+// downloads go while the post stays), then similar (all in one call, so
+// their groups are checked against one build), then content.
+const BULK_ORDER = ["copies", "similar", "content"];
+
+const chunks = (list, n) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, (i + 1) * n));
+
+/* What "Keep one in every group" does with one creator's groups of every
+   kind ({ kind: [group] }): in each, the backend's `suggested` member stays
+   (the one each group already marks Keep; see docs/API.md) and every other goes whole.
+   Groups left out with their box, and those still being hashed, are not
+   sent. */
+function keepOnePlan(byKind, leftOut, threshold) {
+  const batches = [];
+  let groups = 0, posts = 0, bytes = 0, pending = 0, left = 0;
+  for (const kind of BULK_ORDER) {
+    const choices = [];
+    for (const g of byKind[kind] || []) {
+      if (leftOut.has(g.id)) { left += 1; continue; }
+      if (g.pending) { pending += 1; continue; }
+      choices.push({ group: g.id, keep: g.suggested });
+      groups += 1;
+      posts += g.members.length - 1;
+      bytes += g.members.reduce((n, m) => n + (m.id === g.suggested ? 0 : m.bytes), 0);
+    }
+    if (choices.length) batches.push({ kind, choices });
+  }
+  return { batches, groups, posts, bytes, pending, left, threshold };
+}
 
 // ``lede``: the one line under the tabs; ``more``: the rest, in its "?" tooltip.
 const KINDS = [
@@ -214,7 +247,7 @@ function Member({ m, group, md, picture, onTrash, onMode, onView, disabled }) {
   );
 }
 
-function Group({ g, index, busy, selectMode, selectable: canSelect, selected, onToggle, onResolve, onDismiss }) {
+function Group({ g, index, busy, selectMode, selectable: canSelect, selected, onToggle, onResolve, onDismiss, bulk }) {
   const [viewing, setViewing] = useState(null);       // index of the member open in the compare view
   const [plan, setPlan] = useState(() => defaultPlan(g));
   const [seen, setSeen] = useState(`${g.id}:${g.suggested}`);
@@ -305,6 +338,14 @@ function Group({ g, index, busy, selectMode, selectable: canSelect, selected, on
           {g.kind === "copies" ? plural(g.members.length, "copy", "copies") : plural(g.members.length, "post")} · {fmtBytes(g.bytes)}
         </span>
         <div className="page-head-spacer" />
+        {bulk && !selectMode && (
+          <label className={`dup-bulk-pick${bulk.on ? " is-on" : ""}`}
+            title={bulk.on ? "Keep one in every group takes this group: untick to leave it out"
+              : "Left out of Keep one in every group: tick to take it again"}>
+            <input type="checkbox" checked={bulk.on} onChange={bulk.toggle} disabled={busy} />
+            In Keep one
+          </label>
+        )}
         {!selectMode && (
           <ActionMenu
             label={`More for group ${index + 1}`}
@@ -527,7 +568,7 @@ function Compare({ g, at, md, onMove, onTrash, onKeepOnly, onClose }) {
 }
 
 export default function Duplicates() {
-  const { refreshKey, running: scanning } = useScan();
+  const { refreshKey, running: scanning, refresh } = useScan();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   const location = useLocation();
@@ -535,7 +576,26 @@ export default function Duplicates() {
   const similar = kind === "similar";
   // The similar threshold lives in the URL (?t=), the config's default until moved.
   const tParam = similar && /^\d+$/.test(params.get("t") || "") ? Math.min(THRESHOLD_MAX, +params.get("t")) : null;
-  const view = similar ? `${kind}:${tParam ?? ""}` : kind;
+  // One creator's duplicates (?person=, or ?platform=&author=): only groups
+  // made of their own posts, every kind (#287).
+  const person = /^\d+$/.test(params.get("person") || "") ? params.get("person") : "";
+  const author = person ? "" : params.get("author") || "";
+  const platform = author ? params.get("platform") || "" : "";
+  const scopeKey = person ? `person=${person}` : author && platform ? `${platform}:${author}` : "";
+  const scope = useMemo(() => (person ? { person } : scopeKey ? { platform, author } : null), [person, platform, author, scopeKey]);
+  const view = `${similar ? `${kind}:${tParam ?? ""}` : kind}|${scopeKey}`;
+  // The URL's view: kind, threshold and creator; ``changes`` replace some.
+  const setView = useCallback(changes => {
+    const next = { ...(scope || {}), ...(kind !== "copies" ? { kind } : {}), ...(tParam != null ? { t: String(tParam) } : {}), ...changes };
+    setParams(Object.fromEntries(Object.entries(next).filter(([, v]) => v)), { replace: true });
+  }, [scope, kind, tParam, setParams]);
+  const peopleApi = useApi(getPeople, refreshKey);
+  const authorsApi = useApi(getAuthors, refreshKey);
+  const people = peopleApi.data || [];
+  const authors = authorsApi.data || [];
+  const who = person ? people.find(p => String(p.id) === person)?.name || `person ${person}`
+    : author ? (a => (a ? `@${a.handle || a.id}` : `@${author}`))(authors.find(a => a.platform === platform && (a.id === author || a.aliases?.includes(author))))
+    : null;
 
   const [result,  setResult]  = useState(null);     // the last /api/duplicates answer, groups accumulated
   const [loaded,  setLoaded]  = useState(null);     // view (kind and threshold) the result belongs to
@@ -548,7 +608,7 @@ export default function Duplicates() {
   useEffect(() => {
     let alive = true;
     const threshold = tParam ?? undefined;
-    getDuplicates({ kind, threshold, offset: 0, limit: Math.min(MAX_PAGE, Math.max(PAGE, shown)) }).then(
+    getDuplicates({ kind, threshold, ...scope, offset: 0, limit: Math.min(MAX_PAGE, Math.max(PAGE, shown)) }).then(
       r => { if (alive) { setResult(r); setLoaded(view); setError(null); } },
       e => { if (alive) setError(e); },
     );
@@ -561,9 +621,9 @@ export default function Duplicates() {
   const [slider, setSlider] = useState(null);
   useEffect(() => {
     if (slider == null || slider === tParam) return;
-    const t = setTimeout(() => setParams({ kind: "similar", t: String(slider) }, { replace: true }), SLIDER_DELAY_MS);
+    const t = setTimeout(() => setView({ kind: "similar", t: String(slider) }), SLIDER_DELAY_MS);
     return () => clearTimeout(t);
-  }, [slider, tParam, setParams]);
+  }, [slider, tParam, setView]);
   const threshold = slider ?? tParam ?? (loaded === view ? result?.threshold : null) ?? 6;
   const reload = useCallback(() => setTick(t => t + 1), []);
 
@@ -602,7 +662,7 @@ export default function Duplicates() {
     const asked = view;
     setLoadingMore(true);
     try {
-      const r = await getDuplicates({ kind, threshold: tParam ?? undefined, offset: result.groups.length, limit: PAGE });
+      const r = await getDuplicates({ kind, threshold: tParam ?? undefined, ...scope, offset: result.groups.length, limit: PAGE });
       if (viewRef.current !== asked) return;
       setResult(prev => ({ ...r, groups: [...prev.groups, ...r.groups.filter(g => !prev.groups.some(p => p.id === g.id))] }));
     } catch (e) {
@@ -626,7 +686,7 @@ export default function Duplicates() {
   const [confirm,  setConfirm]  = useState(null);    // { choices, count, bytes, lost, one… } awaiting confirmation
   const [dlgError, setDlgError] = useState(null);
   const [errors,   setErrors]   = useState(null);
-  const sel = useSelection(identical, { resetKey: `${kind}:${withReposts}`, escapeBlocked: !!confirm });
+  const sel = useSelection(identical, { resetKey: `${kind}:${withReposts}:${scopeKey}`, escapeBlocked: !!confirm });
   if (sel.active && current && identical.length === 0) sel.exit();
   const selBytes = sel.selectedItems.reduce((n, g) => n + g.frees, 0);
 
@@ -677,6 +737,99 @@ export default function Duplicates() {
     setConfirm({ choices: sel.selectedItems.map(g => ({ group: g.id, keep: g.suggested })), count: sel.count, bytes: selBytes, lost: 0 });
   }
 
+  /* ── Keep one in every group (one creator's, every kind) ── */
+  const [leftOut, setLeftOut] = useState(() => new Set());     // group ids left out with their box
+  const [leftFor, setLeftFor] = useState(scopeKey);
+  if (leftFor !== scopeKey) { setLeftFor(scopeKey); setLeftOut(new Set()); }
+  const [preparing, setPreparing] = useState(false);
+  const toggleLeftOut = id => setLeftOut(prev => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+
+  // Every group of every kind, all pages, then one confirmation.
+  async function askKeepOne() {
+    setPreparing(true);
+    try {
+      const byKind = {};
+      let threshold;
+      for (const k of BULK_ORDER) {
+        const gs = [];
+        for (let offset = 0; ; offset += MAX_PAGE) {
+          const r = await getDuplicates({ kind: k, ...scope, threshold: k === "similar" ? tParam ?? undefined : undefined,
+            offset, limit: MAX_PAGE });
+          gs.push(...r.groups);
+          if (k === "similar") threshold = r.threshold;
+          if (!r.groups.length || offset + MAX_PAGE >= r.total) break;
+        }
+        byKind[k] = gs;
+      }
+      const plan = keepOnePlan(byKind, leftOut, threshold);
+      if (!plan.groups) {
+        toast(plan.pending ? "Their groups are still being hashed: try again when hashing is done."
+          : "Nothing to clear: every group is left out.", "err");
+        return;
+      }
+      setDlgError(null);
+      setConfirm({ keepOne: plan });
+    } catch (e) {
+      toast(e.message, "err");
+    } finally {
+      setPreparing(false);
+    }
+  }
+
+  async function runKeepOne(plan) {
+    setBusy(true);
+    setDlgError(null);
+    setErrors(null);
+    const keys = [], skipped = [], errs = [];
+    let moved = 0, bytes = 0, failed = null;
+    try {
+      for (const { kind: k, choices } of plan.batches) {
+        for (const part of chunks(choices, MAX_PAGE)) {
+          const r = await resolveDuplicates(part, k === "similar" ? plan.threshold : undefined);
+          keys.push(...(r?.keys || []));
+          skipped.push(...(r?.skipped || []));
+          errs.push(...(r?.errors || []));
+          moved += (r?.posts?.length ?? 0) + (r?.copies?.length ?? 0);
+          bytes += r?.bytes ?? 0;
+          if (r?.error) failed = r.error;
+        }
+      }
+    } catch (e) {
+      failed = e.message;
+    } finally {
+      setBusy(false);
+    }
+    if (!moved) { setDlgError(failed || skipped[0]?.error || "Nothing could be moved to the trash."); return; }
+    setConfirm(null);
+    if (errs.length) setErrors(errs);
+    toast(`Moved ${plural(moved, "duplicate")} to the trash (${fmtBytes(bytes)}).`, "ok",
+      keys.length ? { label: "Undo", onClick: () => undoKeepOne(keys, moved) } : undefined);
+    if (skipped.length || failed) toast(`${plural(skipped.length, "group")} not cleared: ${failed || skipped[0].error}`, "err");
+    reload();
+  }
+
+  // Puts back everything one Keep one moved. Built from App's toast and
+  // refresh only: the toast outlives the page.
+  async function undoKeepOne(keys, moved) {
+    try {
+      const errs = [];
+      for (const part of chunks(keys, RESTORE_MAX)) {
+        const r = await restoreTrashKeys(part);
+        errs.push(...(r?.errors || []));
+        if (r?.error) errs.push({ error: r.error });
+      }
+      refresh();
+      toast(errs.length ? `Put back what could be; ${plural(errs.length, "file")} stayed in the trash: ${errs[0].error}`
+        : `Put back ${plural(moved, "duplicate")}.`, errs.length ? "err" : "ok");
+    } catch (e) {
+      toast(e.message, "err");
+    }
+  }
+
   async function dismiss(g) {
     setBusy(true);
     try {
@@ -724,6 +877,22 @@ export default function Duplicates() {
       title="Duplicates"
       sub={current && `${plural(result.total, "group")} · ${fmtBytes(result.frees)} to free`}
       actions={<>
+        <CreatorPicker
+          className="dup-creator"
+          label="Creator"
+          allLabel="Every creator"
+          people={people}
+          accounts={authors}
+          value={person ? { person } : author ? { platform, id: author } : null}
+          onChange={c => setView(c ? (c.person ? { person: String(c.person.id), platform: "", author: "" }
+            : { platform: c.account.platform, author: c.account.id, person: "" }) : { person: "", platform: "", author: "" })}
+        />
+        {scope && !sel.active && (
+          <button type="button" className="btn-danger-soft" onClick={askKeepOne} disabled={busy || preparing}
+            title={`Of every group of ${who}'s own duplicates, every kind, keep the earliest posted and trash the rest`}>
+            <Icon name="trash" size={14} />{preparing ? "Counting…" : "Keep one in every group…"}
+          </button>
+        )}
         {reposts > 0 && (
           <button
             type="button"
@@ -770,7 +939,7 @@ export default function Duplicates() {
               role="tab"
               aria-selected={kind === x.value}
               className={`links-tab${kind === x.value ? " is-on" : ""}`}
-              onClick={() => { setSlider(null); setParams(x.value === "copies" ? {} : { kind: x.value }, { replace: true }); }}
+              onClick={() => { setSlider(null); setView({ kind: x.value === "copies" ? "" : x.value, t: "" }); }}
             >
               {x.label}
             </button>
@@ -805,6 +974,14 @@ export default function Duplicates() {
           <Icon name="info" size={14} />
         </span>
       </p>
+      {scope && (
+        <p className="dup-scope">
+          <strong>{who}</strong>&rsquo;s own duplicates: groups made only of their posts.
+          {" "}<strong>Keep one in every group</strong> keeps the earliest posted of each, every kind (similar
+          included), and trashes the rest; untick <em>In Keep one</em> on a group to leave it out
+          {leftOut.size > 0 && <> ({plural(leftOut.size, "group")} left out)</>}.
+        </p>
+      )}
       {error && <div className="msg err" role="alert">Could not load duplicates: {error.message}{" "}
         <button type="button" className="btn-link" onClick={reload}>Retry</button></div>}
 
@@ -815,7 +992,8 @@ export default function Duplicates() {
       ) : groups.length === 0 ? (
         <div className="card">
           <div className="empty">
-            {hashing || scanning ? "Nothing found yet: files are still being compared."
+            {scope && !hashing && !scanning ? `No ${similar ? "look-alikes" : kind === "copies" ? "doubled downloads" : "shared files"} among ${who}'s own posts.`
+              : hashing || scanning ? "Nothing found yet: files are still being compared."
               : similar ? `No pictures that look the same at ${plural(result.threshold, "bit")}.`
               : `No ${kind === "copies" ? "doubled downloads" : "shared files"} found.`}
             {result.dismissed > 0 && ` ${plural(result.dismissed, "group")} marked not a duplicate: see Dismissed below.`}
@@ -854,6 +1032,7 @@ export default function Duplicates() {
                   onToggle={shift => at >= 0 && sel.toggle(at, shift)}
                   onResolve={resolveOne}
                   onDismiss={dismiss}
+                  bulk={scope ? { on: !leftOut.has(g.id), toggle: () => toggleLeftOut(g.id) } : null}
                 />
               );
             })}
@@ -886,12 +1065,30 @@ export default function Duplicates() {
         danger
         busy={busy}
         error={dlgError}
-        title={confirm?.one ? `Trash ${confirm.words}?` : `Resolve ${plural(confirm?.count ?? 0, "group")}?`}
-        confirmLabel={`Move ${fmtBytes(confirm?.bytes ?? 0)} to the trash`}
-        onConfirm={() => run(confirm.choices)}
+        title={confirm?.keepOne ? `Trash ${plural(confirm.keepOne.posts, "post")} from ${plural(confirm.keepOne.groups, "group")} · ${fmtBytes(confirm.keepOne.bytes)}?`
+          : confirm?.one ? `Trash ${confirm.words}?` : `Resolve ${plural(confirm?.count ?? 0, "group")}?`}
+        confirmLabel={`Move ${fmtBytes(confirm?.keepOne?.bytes ?? confirm?.bytes ?? 0)} to the trash`}
+        onConfirm={() => (confirm.keepOne ? runKeepOne(confirm.keepOne) : run(confirm.choices))}
         onCancel={() => setConfirm(null)}
       >
-        {confirm?.one ? (
+        {confirm?.keepOne ? (
+          <>
+            <p>
+              In each of <strong>{who}</strong>&rsquo;s {plural(confirm.keepOne.groups, "group")}, every kind, the
+              suggested one is kept (a post you kept, else the original: the earliest posted, then the best quality)
+              and the others move to the trash whole, <strong>{fmtBytes(confirm.keepOne.bytes)}</strong> in all.
+              {confirm.keepOne.batches.some(b => b.kind === "similar") && <> Similar groups are included: their posts only
+                look alike.</>}
+            </p>
+            {(confirm.keepOne.left > 0 || confirm.keepOne.pending > 0) && (
+              <p>
+                {confirm.keepOne.left > 0 && <>{plural(confirm.keepOne.left, "group")} left out. </>}
+                {confirm.keepOne.pending > 0 && <>{plural(confirm.keepOne.pending, "group")} still being hashed, left out too.</>}
+              </p>
+            )}
+            <p>Every group is checked again first; one that changed is skipped. One Undo puts everything back.</p>
+          </>
+        ) : confirm?.one ? (
           <>
             {confirm.similar && (
               <p>

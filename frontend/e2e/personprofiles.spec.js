@@ -270,13 +270,16 @@ test("a person's page: their newest posts with See all, Review … Trash and the
     await expect(posts.getByRole("link", { name: "See all" })).toHaveAttribute("href", `/?person=${person.id}`);
     await expect(page.locator(".person-hero").getByRole("link")).toHaveCount(0);   // no button row: the picture, rating and About
     const menu = await openMenu(page, page.locator(".page-head"), `More for ${person.name}`);
-    expect(await itemsOf(menu)).toEqual(["Review", "Re-review", "Overview", "Trash", "Rename", "Add picture", "Mute", "Don't sync", "Delete person"]);
+    // Duplicates says how many groups of their own posts there are, when any (#287).
+    expect((await itemsOf(menu)).map(t => t.replace(/^Duplicates \(\d+\)$/, "Duplicates")))
+      .toEqual(["Review", "Re-review", "Overview", "Trash", "Duplicates", "Rename", "Add picture", "Mute", "Don't sync", "Delete person"]);
     await expect(menu.getByRole("separator")).toHaveCount(2);
     for (const [name, href] of [
       ["Review", `/review?person=${person.id}`], ["Re-review", `/review?person=${person.id}&again=1`],
       ["Overview", `/storage?person=${person.id}`], ["Trash", `/trash?person=${person.id}`],
+      [/^Duplicates/, `/duplicates?person=${person.id}`],
     ]) {
-      const item = menu.getByRole("menuitem", { name, exact: true });
+      const item = menu.getByRole("menuitem", { name, exact: typeof name === "string" });
       await expect(item).toHaveAttribute("href", href);
       await expect(item.locator("svg")).toHaveCount(1);
     }

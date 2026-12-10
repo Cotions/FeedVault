@@ -140,6 +140,7 @@ def _post_member(conn, row, hashes):
     summary = db.summary(conn, row)
     return _member("post", row["id"], row["meta_path"], _items(media, hashes), row["saved_at"],
                    row["decision"] == "keep", id=row["id"], post=summary, posted_at=row["posted_at"],
+                   first_seen=row["first_seen"],
                    author=row["author_id"] or row["author_handle"] or os.path.dirname(row["meta_path"]),
                    thumb_url=summary["cover"]["url"] if summary["cover"] and summary["cover"].get("poster", True)
                    else None)
@@ -162,6 +163,7 @@ def _copy_member(copy, post_row, hashes):
     return _member("copy", copy["post_id"], copy["meta_path"], _items(media, hashes),
                    int(copy["meta_mtime"] or copy["first_seen"]),
                    post_row["decision"] == "keep", id=f"copy:{copy['id']}", copy_id=copy["id"], post=None,
+                   first_seen=copy["first_seen"],
                    thumb_url=f"/media/copy/{copy['id']}/thumb" if thumb else None)
 
 
@@ -552,11 +554,23 @@ def _public(g):
         "items": [{k: v for k, v in i.items() if k != "poster_path"} for i in m["items"]]}
         for m in g["members"]]
     return {k: v for k, v in g.items() if k != "key"} | {"members": [
-        {k: v for k, v in m.items() if k != "author"} for m in members]}
+        {k: v for k, v in m.items() if k not in ("author", "first_seen")} for m in members]}
 
 
-def listing(conn, kind, offset=0, limit=50, threshold=SIMILAR_DEFAULT):
+def creator_posts(conn, person=None, platform=None, author=None):
+    """Ids of one creator's posts: a person's (every account linked to
+    them) or one account's, as the Feed's filters take them (db.post_filter)."""
+    clause, args = db.post_filter(platform=platform, author=author, person=person)
+    return {r[0] for r in conn.execute(f"SELECT p.id FROM posts p {clause}", args)}
+
+
+def listing(conn, kind, offset=0, limit=50, threshold=SIMILAR_DEFAULT, posts=None):
+    """One page of a kind's groups. ``posts`` (a set of post ids, see
+    creator_posts): only the groups whose members are all among them (an
+    extra copy counts as its post), the totals over those only."""
     gs = groups(conn, kind, threshold)
+    if posts is not None:
+        gs = [g for g in gs if all(m["post_id"] in posts for m in g["members"])]
     return {
         "kind": kind,
         "threshold": threshold if kind == "similar" else None,
@@ -714,13 +728,15 @@ def _check(g, choice, keepers, hashes):
     return None
 
 
-def resolve(choices, roots, data_dir, threshold=SIMILAR_DEFAULT):
+def resolve(choices, roots, data_dir, threshold=SIMILAR_DEFAULT, similar_bulk=False):
     """Trash some members of each group, or some items of them, and keep the
     rest. ``choices`` is [{"group": id, "keep": member id}] (every other
     member goes, whole) or [{"group": id, "trash": {member id: None | [idx]}}]
     (each member whole, or just those items of a post; every member may go,
     the whole group with them). Similar groups (found at ``threshold``) only one at a
-    time, never in bulk. Every group is rebuilt and checked under the same
+    time, unless ``similar_bulk`` (the caller named the threshold they were
+    listed at): every group is checked against the same build, so the
+    similar groups of one call never overlap. Every group is rebuilt and checked under the same
     lock as the move (see _check); a group that fails is skipped whole. A
     group is resolved once every member but one had something trashed;
     otherwise it only shrinks."""
@@ -746,7 +762,7 @@ def resolve(choices, roots, data_dir, threshold=SIMILAR_DEFAULT):
             gid = c["group"]
             g = current.get(gid)
             error = _check(g, c, keepers, hashes)
-            if not error and g["kind"] == "similar" and len(choices) > 1:
+            if not error and g["kind"] == "similar" and len(choices) > 1 and not similar_bulk:
                 error = "similar groups are resolved one at a time"
             if error:
                 skipped.append({"group": gid, "error": error})
@@ -775,7 +791,7 @@ def resolve(choices, roots, data_dir, threshold=SIMILAR_DEFAULT):
                 promote.append((kept["post_id"], kept["folder"], kept["kept"]))
         return posts, copies, media
 
-    report = trash.delete([], [], roots, data_dir, pick=pick, source="duplicates")
+    report = trash.delete([], [], roots, data_dir, pick=pick, source="duplicates", keys=True)
     if "error" in report:
         return {**report, "resolved": [], "skipped": skipped}
     gone = set(report["posts"]) | {f"copy:{c}" for c in report["copies"]}

@@ -77,6 +77,9 @@ const VIEWS = [
   // Link rows: Copy and their ⋯ menu; the person's Links and Downloads sections.
   { name: "Person", open: async page => { await fakeOpenLinks(page); await openUrl(page, `/people/${S.person}`, pg => pg.locator("h2.page-title")); } },
   { name: "Collection", open: page => openUrl(page, `/collections/${S.collection}`, pg => pg.locator("h2.page-title")) },
+  // One person's duplicates (#287): the long-named stress person, their
+  // STRESSpost01 and its copy; the picker and Keep one in the head.
+  { name: "Duplicates, one person", open: page => openUrl(page, `/duplicates?person=${S.person}`, pg => pg.locator("section.dup-group").first()) },
   { name: "Links, Unsorted", open: async page => {
     await fakeOpenLinks(page);
     await openUrl(page, "/links?person=none", pg => pg.locator(".link-menu").first());
