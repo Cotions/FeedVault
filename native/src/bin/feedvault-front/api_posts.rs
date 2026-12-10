@@ -26,7 +26,7 @@ pub(crate) const SELECT: &str = "SELECT p.id, p.platform, p.post_id, p.url, p.ki
                       d.decision AS decision, p.location, p.album, p.hashtags, p.tool, p.tool_version, p.meta_path \
                       FROM posts p LEFT JOIN decisions d ON d.post_id = p.id";
 
-const PERSON_ACCOUNTS: &str = "
+pub(crate) const PERSON_ACCOUNTS: &str = "
     SELECT platform, author_id FROM person_accounts WHERE person_id = ?
     UNION SELECT a.platform, a.alias_id FROM account_aliases a JOIN person_accounts pa
       ON pa.platform = a.platform AND pa.author_id = a.author_id WHERE pa.person_id = ?

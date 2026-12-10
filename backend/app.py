@@ -250,6 +250,19 @@ def _in_library():
     return None
 
 
+# The front answers /api/storage with the trash total it was last told
+# (trash.republish): a write may have moved files to or from the trash, and a
+# Trash page may have measured an entry again. Told before the answer leaves.
+@app.after_request
+def _trash_to_front(resp):
+    if request.method != "GET" or request.path.startswith("/api/trash"):
+        try:
+            trash.republish(_roots)
+        except Exception as e:                 # the front then asks the backend
+            print(f"[trash] could not tell the front: {type(e).__name__}: {e}")
+    return resp
+
+
 @app.after_request
 def _answered_response(resp):
     _answered()

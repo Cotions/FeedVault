@@ -9,7 +9,8 @@
 //! - PORT is the loopback port the Flask app listens on;
 //! - stdin carries the library the backend has open, one JSON line each
 //!   time it changes: {"db": path, "roots": [path], "data": path, "ffmpeg":
-//!   bool, "unicode": Python's Unicode database version}. Its end
+//!   bool, "unicode": Python's Unicode database version}, and what the
+//!   trash holds: {"trash": {...}} (api_storage.rs). Its end
 //!   (the backend exited, however it exited) ends this process too.
 //!
 //! The files of /media/<id>, /media/<id>/poster and a cached
@@ -25,6 +26,7 @@ mod api_db;
 mod api_json;
 mod api_people;
 mod api_posts;
+mod api_storage;
 mod media;
 mod proxy;
 mod pyuni;
@@ -121,6 +123,9 @@ fn main() {
             let stdin = std::io::stdin();
             for line in stdin.lock().lines() {
                 let Ok(line) = line else { break };
+                if api_storage::trash_message(&line) {
+                    continue; // what the trash holds (/api/storage)
+                }
                 // One it cannot read leaves no library: the old one's
                 // roots may be the ones just removed, so every request goes
                 // to the backend until the next message.
@@ -130,6 +135,7 @@ fn main() {
                 });
                 shared.pool.clear();
                 shared.api.clear();
+                api_storage::forget_trash();
                 *shared.library.write().unwrap() = Arc::new(lib);
             }
             std::process::exit(0);
@@ -194,7 +200,13 @@ async fn handle(shared: Arc<Shared>, req: hyper::Request<hyper::body::Incoming>)
         }
         return resp;
     }
+    // A Trash request may measure an entry again: the trash total it sent
+    // before answering is newer than any this side holds, or is still to come.
+    let trash = req.uri().path().starts_with("/api/trash");
     let mut resp = shared.proxy.forward(req).await;
+    if trash {
+        api_storage::forget_trash();
+    }
     if shared.trace {
         resp.headers_mut().insert("x-feedvault-front", "proxy".parse().unwrap());
     }

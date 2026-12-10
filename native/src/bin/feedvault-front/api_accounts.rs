@@ -163,16 +163,23 @@ pub struct Person {
     name: J,
 }
 
+impl Person {
+    /// {id, name}, as an account row holds its person.
+    pub(crate) fn json(&self) -> J {
+        obj([("id", J::Int(self.id)), ("name", self.name.clone())])
+    }
+}
+
 pub struct Account {
     pub(crate) platform: String,
     pub(crate) id: String,
     pub(crate) handle: Option<String>,
-    name: Option<String>,
+    pub(crate) name: Option<String>,
     pub(crate) count: i64,
     pub(crate) bytes: i64,
     pub(crate) newest: Option<i64>,
     pub(crate) aliases: Vec<String>,
-    person: Option<Person>,
+    pub(crate) person: Option<Person>,
     handles: Spans,
     names: Spans,
     no_sync: bool,

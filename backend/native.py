@@ -4,8 +4,8 @@ bundle when frozen (packaging/feedvault.spec), else in native/target/release.
 - ``feedvault-front``: the server on the public port (start_front). It
   serves the media files itself and hands every other request to the Flask
   app, which listens on a loopback port of its own. It reads the library
-  the backend has open from its stdin (publish), and exits when the
-  backend does (its stdin closes).
+  the backend has open from its stdin (publish), and what the trash holds
+  (trash.on_usage), and exits when the backend does (its stdin closes).
 - ``libfeedvault_native.so``: the dHash near-match lookup of duplicates.py
   (near_pairs, stars), loaded with ctypes. ctypes lets go of Python's lock
   for the call: the request threads run while it compares.
@@ -130,6 +130,7 @@ class Front:
         self.proc = proc
         self.lock = threading.Lock()
         self.stopping = False
+        self.on_trash = None
 
     def publish(self, state):
         line = json.dumps(state) + "\n"
@@ -140,8 +141,22 @@ class Front:
             except (BrokenPipeError, ValueError, OSError):
                 pass                           # it is gone: watch() ends the backend
 
+    def tell(self, message):
+        """A message beside the library (publish): what the trash holds
+        (trash.on_usage, api_storage.rs)."""
+        line = json.dumps(message) + "\n"
+        with self.lock:
+            try:
+                self.proc.stdin.write(line.encode())
+                self.proc.stdin.flush()
+            except (BrokenPipeError, ValueError, OSError):
+                pass                           # it is gone: watch() ends the backend
+
     def stop(self):
         self.stopping = True
+        if self.on_trash is not None:
+            import trash
+            trash.on_usage(None, self.on_trash)
         try:
             self.proc.stdin.close()            # its cue to exit
         except OSError:
@@ -182,6 +197,10 @@ def start_front(listener, upstream_port, on_exit):
     front = Front(proc)
     front.publish(library_state())
     config.on_library_change(lambda: front.publish(library_state()))
+    # What the trash holds, for /api/storage (trash.usage, api_storage.rs).
+    import trash                               # it imports db, which imports this module's importers
+    front.on_trash = lambda state: front.tell({"trash": state})
+    trash.on_usage(front.on_trash)
 
     def watch():
         code = proc.wait()
