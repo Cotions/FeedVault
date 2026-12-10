@@ -362,12 +362,26 @@ def add(tool, entries, data_dir):
         finally:
             conn.close()
     with _locked(p) as f:
-        have = set(f.read().splitlines())
-        added = [e for e in entries if e not in have]
+        added = _missing(f.read(), entries)
         if added:
             f.seek(0, os.SEEK_END)
             f.write("".join(e + "\n" for e in added))
         return added
+
+
+# What str.splitlines breaks at besides "\n".
+_BREAKS = "\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029"
+
+
+def _missing(data, entries):
+    """Those of ``entries`` (one line each) that are not a line of ``data``,
+    as splitlines reads it. A few entries are looked for in the text as it
+    is: a set of every line of a big archive is most of a delete's time."""
+    if len(entries) <= 64 and not any(c in data for c in _BREAKS):
+        text = "\n" + data + "\n"
+        return [e for e in entries if f"\n{e}\n" not in text]
+    have = set(data.splitlines())
+    return [e for e in entries if e not in have]
 
 
 def remove(tool, entries, data_dir):
@@ -447,6 +461,31 @@ def never_again(entries, data_dir):
             continue
         if added:
             out[tool] = added
+    return out
+
+
+def never_again_each(batches, data_dir):
+    """never_again for several posts at once ([{tool: [entries]}], one per
+    post), with one write per archive for all of them: a delete of many
+    posts does not read a big yt-dlp archive, or commit to gallery-dl's,
+    once per post. Returns each post's {tool: [entries added]}, as
+    never_again would have one after another: an entry two of them share
+    counts as added for the first only."""
+    merged = {}
+    for b in batches:
+        for tool, es in b.items():
+            merged.setdefault(tool, []).extend(es)
+    added = {tool: set(es) for tool, es in never_again(merged, data_dir).items()}
+    out = []
+    for b in batches:
+        mine = {}
+        for tool, es in b.items():
+            left = added.get(tool)
+            got = [e for e in dict.fromkeys(es) if left and e in left]
+            if got:
+                left.difference_update(got)
+                mine[tool] = got
+        out.append(mine)
     return out
 
 

@@ -825,12 +825,72 @@ def test_trash_that_moves_nothing_takes_its_entries_back(env, fake, client, monk
     run_sync(client, s["id"])
     open(archives.path("yt-dlp", str(env["tmp"] / "data")), "w").close()
 
-    def refuse(path, roots, line):
+    def refuse(path, roots, line, manifests=None):
         raise trash.TrashError("read-only")
     monkeypatch.setattr(trash, "_move", refuse)
     r = post(client, "/api/delete", {"posts": ["tiktok:7300000000000000001"]})
     assert r["posts"] == [] and r["errors"]
     assert archive_entries(env, "yt-dlp") == set()             # the post stays, and can sync again
+
+
+def test_one_delete_writes_each_archive_and_manifest_once(env, fake, client, monkeypatch):
+    """Trashing many posts at once opens each archive once and each trash
+    manifest once for the whole delete, not once per post: a big yt-dlp
+    archive read again for every post made a 100-post delete take seconds.
+    Each post's manifest lines still keep the entries it added, and a
+    restore takes out only those."""
+    import trash
+    fake.put(X, x_account((1, 2), (2, 1), (3, 1)))
+    run_sync(client, add(client, X)["id"])
+    fake.put(TT, tt_account(1, 2, 3))
+    run_sync(client, add(client, TT)["id"])
+    data = str(env["tmp"] / "data")
+    archives.remove("gallery-dl", archive_entries(env, "gallery-dl"), data)
+    open(archives.path("yt-dlp", data), "w").close()
+    archives.add("yt-dlp", ["tiktok 7300000000000000002"], data)     # there before: not this delete's
+    opened = collections.Counter()
+    real_open = os.open
+
+    def counting_open(path, *a, **kw):
+        if str(path).endswith(trash.MANIFEST):
+            opened.update(["manifest"])
+        return real_open(path, *a, **kw)
+    ids = ["twitter:1800000000000000001", "twitter:1800000000000000002", "twitter:1800000000000000003",
+           "tiktok:7300000000000000001", "tiktok:7300000000000000002", "tiktok:7300000000000000003"]
+    with monkeypatch.context() as m:
+        for name in ("_sqlite", "_locked"):
+            real = getattr(archives, name)
+            m.setattr(archives, name, lambda p, real=real, name=name: (opened.update([name]), real(p))[1])
+        m.setattr(os, "open", counting_open)
+        r = post(client, "/api/delete", {"posts": ids})
+    assert r["ok"] and sorted(r["posts"]) == sorted(ids) and r["errors"] == []
+    assert opened == {"_sqlite": 1, "_locked": 1, "manifest": 1}
+    assert archive_entries(env, "gallery-dl") == {"twitter1800000000000000001_0_1", "twitter1800000000000000001_0_2",
+                                                  "twitter1800000000000000002_0_1", "twitter1800000000000000003_0_1"}
+    assert archive_entries(env, "yt-dlp") == {"twitter 1800000000000000001", "twitter 1800000000000000002",
+                                              "twitter 1800000000000000003", "tiktok 7300000000000000001",
+                                              "tiktok 7300000000000000002", "tiktok 7300000000000000003"}
+    lines = [json.loads(ln) for ln in open(env["media"] / ".feedvault-trash" / ".manifest.jsonl")]
+    kept = {}
+    for ln in lines:
+        kept.setdefault(ln["post"], ln.get("archive"))
+    assert kept["twitter:1800000000000000002"] == {"gallery-dl": ["twitter1800000000000000002_0_1"],
+                                                   "yt-dlp": ["twitter 1800000000000000002"]}
+    assert kept["tiktok:7300000000000000001"] == {"yt-dlp": ["tiktok 7300000000000000001"]}
+    assert kept["tiktok:7300000000000000002"] is None                # the archive had it already
+    post(client, "/api/trash/restore", {"posts": ["twitter:1800000000000000002", "tiktok:7300000000000000002"]})
+    assert "twitter1800000000000000002_0_1" not in archive_entries(env, "gallery-dl")
+    assert archive_entries(env, "yt-dlp") == {"twitter 1800000000000000001", "twitter 1800000000000000003",
+                                              "tiktok 7300000000000000001", "tiktok 7300000000000000002",
+                                              "tiktok 7300000000000000003"}
+
+
+def test_never_again_each_counts_a_shared_entry_for_the_first_post(env):
+    data = str(env["tmp"] / "data")
+    archives.add("yt-dlp", ["tiktok 9"], data)
+    got = archives.never_again_each([{"yt-dlp": ["tiktok 1", "tiktok 9"]}, {"yt-dlp": ["tiktok 1", "tiktok 2"]}, {}],
+                                    data)
+    assert got == [{"yt-dlp": ["tiktok 1"]}, {"yt-dlp": ["tiktok 2"]}, {}]
 
 
 # ---------------------------------------------------------------------------

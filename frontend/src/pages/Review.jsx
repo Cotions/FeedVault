@@ -255,15 +255,29 @@ function ReviewSession({ scope, scopeControls, againTo }) {
 
   // Each trash notes its deletion (lib/restore.js): an Undo of a delete
   // elsewhere (a toast's) must not put back one made here since.
+  // The next post shows as D is pressed, before the server answers; a post
+  // it could not trash comes back, with the error. The next key still
+  // waits for the answer (run), so an Undo always has its entry.
   const trashPost = () => cur && run(async () => {
     clearToast();
-    const r = await deleteItems({ posts: [cur.id], from: "review" });
-    if (!r?.posts?.includes(cur.id)) { toast(errorText(r, "The post could not be trashed."), "err"); return; }
+    const target = cur, index = pos;
+    dispatch({ type: "decide", id: target.id, decision: "trash" });
+    let r;
+    try {
+      r = await deleteItems({ posts: [target.id], from: "review" });
+    } catch (e) {
+      dispatch({ type: "undecide", id: target.id, index });
+      throw e;
+    }
+    if (!r?.posts?.includes(target.id)) {
+      dispatch({ type: "undecide", id: target.id, index });
+      toast(errorText(r, "The post could not be trashed."), "err");
+      return;
+    }
     started();   // the new counts (jobs poll) follow now
     if (r.errors?.length) toast(errorText(r, ""), "err");
-    setUndo(u => [...u, { type: "trash", post: cur, index: pos, token: noteDeletion([cur.id]) }]);
+    setUndo(u => [...u, { type: "trash", post: target, index, token: noteDeletion([target.id]) }]);
     setSession(s => ({ ...s, trashed: s.trashed + 1 }));
-    dispatch({ type: "decide", id: cur.id, decision: "trash" });
   });
 
   const trashItem = () => cur && m && run(async () => {
