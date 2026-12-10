@@ -1045,6 +1045,179 @@ def _migrate_39(conn):
                          f"UPDATE table_versions SET v = v + 1 WHERE name = '{t}'; END")
 
 
+# Storage's sums, kept by triggers like the summaries above, so the Storage
+# page reads a few thousand rows instead of every post and its media after
+# a scan, a sync, a trash or a review decision; a write that moves no post
+# between groups (a rescan) changes nothing here.
+#   storage_sums     per (platform, author_id, kind, year of posted_at): the
+#                    posts, and the count and bytes of their media not
+#                    missing (db._storage). The author and the year may be
+#                    NULL (matched with IS).
+#   storage_decided  per (platform, author_id, decision), of the posts with
+#                    an author and a decision: how many, and the bytes of
+#                    their media not missing (db._storage_decided).
+# A row goes when its last post does. A decision is written with an upsert
+# (set_decision) or INSERT OR IGNORE, never INSERT OR REPLACE: the row a
+# REPLACE deletes fires no trigger, so its post would count twice.
+_STORAGE_40 = """
+CREATE TABLE storage_sums (
+    platform  TEXT NOT NULL,
+    author_id TEXT,
+    kind      TEXT NOT NULL,
+    year      INTEGER,
+    posts     INTEGER NOT NULL,
+    media     INTEGER NOT NULL,
+    bytes     INTEGER NOT NULL
+);
+CREATE INDEX storage_sums_key ON storage_sums(platform, author_id, kind, year);
+CREATE TABLE storage_decided (
+    platform  TEXT NOT NULL,
+    author_id TEXT NOT NULL,
+    decision  TEXT NOT NULL,
+    posts     INTEGER NOT NULL,
+    bytes     INTEGER NOT NULL,
+    PRIMARY KEY (platform, author_id, decision)
+) WITHOUT ROWID
+"""
+
+_YEAR_OF = "CAST(strftime('%Y', {0}.posted_at, 'unixepoch') AS INTEGER)"
+_STORAGE_KEY = "platform = {0}.platform AND author_id IS {0}.author_id AND kind = {0}.kind AND year IS {1}"
+
+
+def _storage_post(r, sign):
+    """Trigger statements adding (sign "+") post ``r`` and its media not
+    missing to its storage_sums row, or taking them off ("-"). A row is
+    added (WHERE NOT EXISTS: see _SUMMARY_39 on conflict clauses) or
+    dropped once empty."""
+    year = _YEAR_OF.format(r)
+    key = _STORAGE_KEY.format(r, year)
+    add = ""
+    if sign == "+":
+        add = f"""
+        INSERT INTO storage_sums(platform, author_id, kind, year, posts, media, bytes)
+            SELECT {r}.platform, {r}.author_id, {r}.kind, {year}, 0, 0, 0
+            WHERE NOT EXISTS (SELECT 1 FROM storage_sums WHERE {key});"""
+    return f"""{add}
+        UPDATE storage_sums SET posts = posts {sign} 1,
+            media = media {sign} (SELECT COUNT(*) FROM media WHERE post_id = {r}.id AND missing = 0),
+            bytes = bytes {sign} (SELECT COALESCE(SUM(size), 0) FROM media WHERE post_id = {r}.id AND missing = 0)
+            WHERE {key};
+        DELETE FROM storage_sums WHERE {key} AND posts <= 0;"""
+
+
+def _storage_media(r, sign):
+    """Trigger statement adding or taking off media row ``r`` (when not
+    missing) on its post's storage_sums row. Media deleted with their post
+    (the foreign key's cascade) find no post: the post's delete took them
+    off already."""
+    return f"""
+        UPDATE storage_sums SET media = media {sign} 1, bytes = bytes {sign} COALESCE({r}.size, 0)
+            WHERE {r}.missing = 0 AND rowid = (
+                SELECT s.rowid FROM posts p JOIN storage_sums s ON s.platform = p.platform
+                    AND s.author_id IS p.author_id AND s.kind = p.kind AND s.year IS {_YEAR_OF.format('p')}
+                WHERE p.id = {r}.post_id);"""
+
+
+_POST_STORAGE_COLUMNS = ("id", "platform", "author_id", "kind", "posted_at")
+
+_POST_BYTES = "(SELECT COALESCE(SUM(size), 0) FROM media WHERE post_id = {0} AND missing = 0)"
+
+
+def _decided(platform, author, decision, post, sign):
+    """Trigger statements adding (sign "+") a decided post to its
+    storage_decided row, or taking it off ("-"). ``platform``, ``author``
+    and ``decision`` are SQL expressions for its group, NULL when it has
+    none (no post, no author or no decision): then nothing changes."""
+    key = f"platform = {platform} AND author_id = {author} AND decision = {decision}"
+    add = ""
+    if sign == "+":
+        add = f"""
+        INSERT INTO storage_decided(platform, author_id, decision, posts, bytes)
+            SELECT {platform}, {author}, {decision}, 0, 0
+            WHERE {author} IS NOT NULL AND {decision} IS NOT NULL AND {platform} IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM storage_decided WHERE {key});"""
+    return f"""{add}
+        UPDATE storage_decided SET posts = posts {sign} 1, bytes = bytes {sign} {_POST_BYTES.format(post)}
+            WHERE {key};
+        DELETE FROM storage_decided WHERE {key} AND posts <= 0;"""
+
+
+def _decided_post(r, sign):
+    """_decided for post ``r``, its decision looked up."""
+    return _decided(f"{r}.platform", f"{r}.author_id", f"(SELECT decision FROM decisions WHERE post_id = {r}.id)",
+                    f"{r}.id", sign)
+
+
+def _decided_decision(r, sign):
+    """_decided for decision row ``r``, its post looked up."""
+    return _decided(f"(SELECT platform FROM posts WHERE id = {r}.post_id)",
+                    f"(SELECT author_id FROM posts WHERE id = {r}.post_id)", f"{r}.decision", f"{r}.post_id", sign)
+
+
+def _decided_media(r, sign):
+    """Trigger statement adding or taking off media row ``r`` (when not
+    missing) on its post's storage_decided row, when the post has one."""
+    return f"""
+        UPDATE storage_decided SET bytes = bytes {sign} COALESCE({r}.size, 0)
+            WHERE {r}.missing = 0 AND (platform, author_id, decision) = (
+                SELECT p.platform, p.author_id, d.decision FROM posts p JOIN decisions d ON d.post_id = p.id
+                WHERE p.id = {r}.post_id);"""
+
+
+def _migrate_40(conn):
+    """Storage's sums per account, kind and year, kept by triggers
+    (_STORAGE_40)."""
+    for stmt in _STORAGE_40.split(";"):
+        if stmt.strip():
+            conn.execute(stmt)
+    conn.execute(f"""
+        INSERT INTO storage_sums(platform, author_id, kind, year, posts, media, bytes)
+        SELECT p.platform, p.author_id, p.kind, {_YEAR_OF.format('p')},
+               COUNT(*), COALESCE(SUM(pm.media), 0), COALESCE(SUM(pm.bytes), 0)
+        FROM posts p
+        LEFT JOIN (SELECT post_id, COUNT(*) AS media, SUM(size) AS bytes FROM media
+                   WHERE missing = 0 GROUP BY post_id) pm ON pm.post_id = p.id
+        GROUP BY 1, 2, 3, 4""")
+    conn.execute(f"""
+        INSERT INTO storage_decided(platform, author_id, decision, posts, bytes)
+        SELECT p.platform, p.author_id, d.decision, COUNT(*), COALESCE(SUM({_POST_BYTES.format('p.id')}), 0)
+        FROM decisions d JOIN posts p ON p.id = d.post_id
+        WHERE p.author_id IS NOT NULL GROUP BY 1, 2, 3""")
+    changed = " OR ".join(f"old.{c} IS NOT new.{c}" for c in _POST_STORAGE_COLUMNS)
+    media_changed = ("WHEN old.post_id IS NOT new.post_id OR old.size IS NOT new.size "
+                     "OR old.missing IS NOT new.missing")
+    triggers = {
+        "storage_posts_insert": (f"AFTER INSERT ON posts "
+                                 f"BEGIN {_storage_post('new', '+')} {_decided_post('new', '+')} END"),
+        # BEFORE: the foreign key's cascade deletes the media before an AFTER trigger runs.
+        "storage_posts_delete": (f"BEFORE DELETE ON posts "
+                                 f"BEGIN {_storage_post('old', '-')} {_decided_post('old', '-')} END"),
+        "storage_posts_update": (f"AFTER UPDATE OF {', '.join(_POST_STORAGE_COLUMNS)} ON posts WHEN {changed} "
+                                 f"BEGIN {_storage_post('old', '-')} {_decided_post('old', '-')} "
+                                 f"{_storage_post('new', '+')} {_decided_post('new', '+')} END"),
+        "storage_media_insert": (f"AFTER INSERT ON media BEGIN {_storage_media('new', '+')} "
+                                 f"{_decided_media('new', '+')} END"),
+        "storage_media_delete": (f"AFTER DELETE ON media BEGIN {_storage_media('old', '-')} "
+                                 f"{_decided_media('old', '-')} END"),
+        "storage_media_update": (f"AFTER UPDATE OF post_id, size, missing ON media {media_changed} "
+                                 f"BEGIN {_storage_media('old', '-')} {_decided_media('old', '-')} "
+                                 f"{_storage_media('new', '+')} {_decided_media('new', '+')} END"),
+        "storage_decisions_insert": f"AFTER INSERT ON decisions BEGIN {_decided_decision('new', '+')} END",
+        "storage_decisions_delete": f"AFTER DELETE ON decisions BEGIN {_decided_decision('old', '-')} END",
+        "storage_decisions_update": ("AFTER UPDATE OF post_id, decision ON decisions "
+                                     "WHEN old.post_id IS NOT new.post_id OR old.decision IS NOT new.decision "
+                                     f"BEGIN {_decided_decision('old', '-')} {_decided_decision('new', '+')} END"),
+    }
+    for name, body in triggers.items():
+        conn.execute(f"CREATE TRIGGER {name} {body}")
+    # Counted for _memo like the tables they sum (_migrate_38).
+    for t in ("storage_sums", "storage_decided"):
+        conn.execute("INSERT OR IGNORE INTO table_versions(name, v) VALUES (?, 0)", (t,))
+        for op in ("INSERT", "UPDATE", "DELETE"):
+            conn.execute(f"CREATE TRIGGER IF NOT EXISTS tv_{t}_{op.lower()} AFTER {op} ON {t} BEGIN "
+                         f"UPDATE table_versions SET v = v + 1 WHERE name = '{t}'; END")
+
+
 # Ordered: MIGRATIONS[i] takes a database from version i to version i + 1.
 # Append only; never edit one that has shipped.
 MIGRATIONS = [_migrate_1, _migrate_2, _migrate_3, _migrate_4, _migrate_5, _migrate_6, _migrate_7, _migrate_8,
@@ -1053,7 +1226,7 @@ MIGRATIONS = [_migrate_1, _migrate_2, _migrate_3, _migrate_4, _migrate_5, _migra
               _migrate_19, _migrate_20, _migrate_21, _migrate_22, _migrate_23, _migrate_24, _migrate_25,
               _migrate_26, _migrate_27, _migrate_28, _migrate_29, _migrate_30, _migrate_31,
               _migrate_32, _migrate_33, _migrate_34, _migrate_35, _migrate_36,
-              _migrate_37, _migrate_38, _migrate_39]
+              _migrate_37, _migrate_38, _migrate_39, _migrate_40]
 
 BACKUPS_KEPT = 3
 
@@ -1942,7 +2115,9 @@ def set_decision(conn, post_ids, decision, now):
     if decision is None:
         conn.executemany("DELETE FROM decisions WHERE post_id = ?", [(i,) for i in ids])
     else:
-        conn.executemany("INSERT OR REPLACE INTO decisions(post_id, decision, at) VALUES (?, ?, ?)",
+        # An upsert, not INSERT OR REPLACE: storage_decided's triggers (_migrate_40).
+        conn.executemany("INSERT INTO decisions(post_id, decision, at) VALUES (?, ?, ?) "
+                         "ON CONFLICT(post_id) DO UPDATE SET decision = excluded.decision, at = excluded.at",
                          [(i, decision, now) for i in ids])
     conn.commit()
     return ids
@@ -2034,8 +2209,10 @@ def _history(conn):
 
 def _spans(table, key):
     """[{key, first, last}], the most recent first."""
-    return [{key: v, "first": s[0], "last": s[1]}
-            for v, s in sorted(table.items(), key=lambda kv: (kv[1][1] is None, -(kv[1][1] or 0), kv[0]))]
+    items = table.items()
+    if len(table) > 1:                         # most accounts had one handle and one name: nothing to sort
+        items = sorted(items, key=lambda kv: (kv[1][1] is None, -(kv[1][1] or 0), kv[0]))
+    return [{key: v, "first": s[0], "last": s[1]} for v, s in items]
 
 
 def _accounts(conn, sizes=True):
@@ -2070,6 +2247,14 @@ def _account_rows(conn):
         h = hist[key]
         canon = (key[0], alias[key]) if key in alias and (key[0], alias[key]) in hist else key
         a = out.get(canon)
+        if a is None and key == canon:
+            # Most accounts have no alias: the row takes its history's tables
+            # as they are (_history's, made for this call only) instead of
+            # adding them one by one, the same as _seen into empty tables.
+            out[canon] = {"platform": canon[0], "id": canon[1], "handle": h["handle"], "name": h["name"],
+                          "count": h["count"], "bytes": 0, "newest": h["newest"], "aliases": [],
+                          "person": people.get(key), "handles": h["handles"], "names": h["names"]}
+            continue
         if a is None:
             a = out[canon] = {"platform": canon[0], "id": canon[1], "handle": h["handle"], "name": h["name"],
                               "count": 0, "bytes": 0, "newest": None, "aliases": [], "person": None,
@@ -2135,80 +2320,107 @@ def storage(conn, person=None):
     post or of one person's. Media marked missing are left out. The trash
     total is added by the caller.
 
-    Cached in two parts (_memo): the sizes, which no review decision
-    changes, and each creator's kept and unreviewed bytes, a smaller query
-    over the decided posts only; a decision drops the second only."""
+    Cached in three parts (_memo): the sizes, which no review decision
+    changes, each creator's kept and unreviewed bytes, and the largest
+    files. The first two read summaries kept by triggers (_migrate_40), so a
+    write to the posts costs a few thousand rows, not every post."""
     def compute(c):
         base = _memo(c, ("storage-sizes", person), lambda c: _storage(c, person))
         decided = _memo(c, ("storage-decided", person), lambda c: _storage_decided(c, person))
+        largest = _memo(c, ("storage-largest", person), lambda c: _largest(c, person))
         by_author = []
         for row in base["by_author"]:
             d = decided.get((row["platform"], row["id"]), {})
             by_author.append(dict(row, kept_bytes=d.get("keep", 0),
                                   unreviewed_bytes=row["bytes"] - sum(d.values())))
-        return {**base, "by_author": by_author}
+        return {**base, "by_author": by_author, "largest": largest}
     return _memo(conn, ("storage", person), compute)
 
 
 def _storage_decided(conn, person=None):
     """{(platform, author id, aliases merged): {decision: bytes}}, of the
-    posts that have a decision."""
-    clause, args = post_filter(person=person)
+    posts that have a decision: storage_decided (_migrate_40), a person's
+    the rows of their accounts (see _storage)."""
     alias, names = aliases(conn), _accounts(conn, sizes=False)
+    where, args = _person_accounts(person)
     out = {}
-    for platform, aid, decision, size in conn.execute(f"""
-            SELECT p.platform, p.author_id, d.decision,
-                   SUM((SELECT SUM(size) FROM media m WHERE m.post_id = p.id AND m.missing = 0))
-            FROM decisions d JOIN posts p ON p.id = d.post_id
-            WHERE p.author_id IS NOT NULL {clause.replace("WHERE", "AND", 1)}
-            GROUP BY 1, 2, 3""", args):
+    for platform, aid, decision, size in conn.execute(
+            f"SELECT platform, author_id, decision, bytes FROM storage_decided {where}", args):
         key = (platform, aid)
         key = (platform, alias[key]) if key in alias and (platform, alias[key]) in names else key
         by = out.setdefault(key, {})
-        by[decision] = by.get(decision, 0) + (size or 0)
+        by[decision] = by.get(decision, 0) + size
     return out
 
 
+def _person_accounts(person):
+    """WHERE clause and arguments keeping a summary's rows of ``person``'s
+    accounts (PERSON_ACCOUNTS: the same posts as post_filter's person), or
+    every row."""
+    if person is None:
+        return "", ()
+    return f"WHERE (platform, author_id) IN ({PERSON_ACCOUNTS})", (person,) * 3
+
+
 def _storage(conn, person=None):
-    """storage() without the review decisions (kept_bytes, unreviewed_bytes)."""
-    # The same filter as /api/posts, so a person's totals match the Feed's.
-    clause, args = post_filter(person=person)
-    # One pass over the posts, grouped as finely as any table below needs and
-    # rolled up here: three separate GROUP BY queries took three times as long.
-    rows = conn.execute(f"""
-        SELECT p.platform, p.author_id, p.kind,
-               CAST(strftime('%Y', p.posted_at, 'unixepoch') AS INTEGER) AS year,
-               COUNT(*) AS posts, COALESCE(SUM(pm.media), 0) AS media, COALESCE(SUM(pm.bytes), 0) AS bytes
-        FROM posts p
-        LEFT JOIN (SELECT post_id, COUNT(*) AS media, SUM(size) AS bytes FROM media
-                   WHERE missing = 0 GROUP BY post_id) pm ON pm.post_id = p.id
-        {clause}
-        GROUP BY 1, 2, 3, 4
-    """, args).fetchall()
+    """storage() without the review decisions (kept_bytes, unreviewed_bytes)
+    nor the largest files (_largest)."""
+    # storage_sums (_migrate_40): what one pass over the posts grouped by
+    # account, kind and year gave, in that GROUP BY's order. A person's are
+    # their accounts' rows: the same posts as /api/posts' person filter
+    # (post_filter), so a person's totals match the Feed's.
+    where, args = _person_accounts(person)
+    cur = conn.cursor()
+    cur.row_factory = None                        # plain tuples: a third of the time on 17k rows
+    rows = cur.execute(f"""
+        SELECT platform, author_id, kind, year, posts, media, bytes FROM storage_sums {where}
+        ORDER BY platform, author_id, kind, year""", args).fetchall()
 
-    def bucket(table, key, **extra):
-        if key not in table:
-            table[key] = {**extra, "posts": 0, "media": 0, "bytes": 0}
-        return table[key]
-
-    totals = {"posts": 0, "media": 0, "bytes": 0}
-    by_author, by_kind, by_year = {}, {}, {}
+    # Rolled up into [posts, media, bytes] per kind, year and account (aliases
+    # merged), each table in the order its keys first come, as the rows did.
+    totals, by_kind, by_year, by_author = [0, 0, 0], {}, {}, {}
     # Without byte sums: they would add half again to a cold load.
     names, alias = _accounts(conn, sizes=False), aliases(conn)
-    for r in rows:
-        targets = [totals, bucket(by_kind, r["kind"], kind=r["kind"]),
-                   bucket(by_year, r["year"], year=r["year"])]
-        if r["author_id"] is not None:
-            key = (r["platform"], r["author_id"])
-            key = (key[0], alias[key]) if key in alias and (key[0], alias[key]) in names else key
-            a = names[key]
-            targets.append(bucket(by_author, key, platform=key[0], id=key[1], handle=a["handle"], name=a["name"],
-                                  aliases=a["aliases"], person=a["person"]))
-        for t in targets:
-            t["posts"] += r["posts"]
-            t["media"] += r["media"]
-            t["bytes"] += r["bytes"]
+    last, sums = None, None
+    for platform, aid, kind, year, posts, media, size in rows:
+        for t in (totals, by_kind.get(kind) or by_kind.setdefault(kind, [0, 0, 0]),
+                  by_year.get(year) or by_year.setdefault(year, [0, 0, 0])):
+            t[0] += posts
+            t[1] += media
+            t[2] += size
+        if aid is None:
+            continue
+        if (platform, aid) != last:               # the rows come account by account
+            last = key = (platform, aid)
+            key = (platform, alias[key]) if key in alias and (platform, alias[key]) in names else key
+            sums = by_author.get(key) or by_author.setdefault(key, [0, 0, 0])
+        sums[0] += posts
+        sums[1] += media
+        sums[2] += size
 
+    def row(sums, **extra):
+        return {**extra, "posts": sums[0], "media": sums[1], "bytes": sums[2]}
+
+    totals = row(totals)
+    by_kind = {k: row(t, kind=k) for k, t in by_kind.items()}
+    by_year = {y: row(t, year=y) for y, t in by_year.items()}
+    by_author = {key: row(t, platform=key[0], id=key[1], handle=names[key]["handle"], name=names[key]["name"],
+                          aliases=names[key]["aliases"], person=names[key]["person"])
+                 for key, t in by_author.items()}
+
+    by_size = lambda t: sorted(t.values(), key=lambda r: -r["bytes"])  # noqa: E731
+    return {
+        "totals": totals,
+        "by_author": by_size(by_author),
+        "by_kind": by_size(by_kind),
+        "by_year": sorted(by_year.values(), key=lambda r: (r["year"] is None, r["year"] or 0)),
+    }
+
+
+def _largest(conn, person=None):
+    """The LARGEST media not missing, biggest first, of every post or of one
+    person's: a walk down media_size."""
+    clause, args = post_filter(person=person)
     largest = []
     for m in conn.execute(f"""
             SELECT m.id, m.post_id, m.kind, m.size, m.poster_path,
@@ -2223,15 +2435,7 @@ def _storage(conn, person=None):
             "kind": m["kind"], "bytes": m["size"],
             "thumb_url": f"/media/{m['id']}/thumb" if thumb else None,
         })
-
-    by_size = lambda t: sorted(t.values(), key=lambda r: -r["bytes"])  # noqa: E731
-    return {
-        "totals": totals,
-        "by_author": by_size(by_author),
-        "by_kind": by_size(by_kind),
-        "by_year": sorted(by_year.values(), key=lambda r: (r["year"] is None, r["year"] or 0)),
-        "largest": largest,
-    }
+    return largest
 
 
 def stats(conn, person=None):

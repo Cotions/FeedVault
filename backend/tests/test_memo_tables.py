@@ -13,7 +13,7 @@ from test_perf import Statements, index, write_posts
 H = {"X-FeedVault": "1"}
 HISTORY = "FROM account_names ORDER BY 1, 2, 3, 4"  # db._history's query
 BYTES = "FROM account_bytes"                   # db._account_bytes'
-SIZES = "COUNT(*) AS posts, COALESCE(SUM(pm.media)"   # db._storage's (sizes, no decisions)
+SIZES = "FROM storage_sums"                    # db._storage's (sizes, no decisions)
 
 
 def run(client, url, method="get", **kw):
@@ -52,7 +52,7 @@ def test_storage_after_a_decision_reads_the_decided_posts_only(library, client):
     before = client.get("/api/storage", headers=H).get_json()
     review(client)
     sql = run(client, "/api/storage")
-    assert "FROM decisions d JOIN posts p" in sql
+    assert "FROM storage_decided" in sql
     assert SIZES not in sql and HISTORY not in sql
     after = client.get("/api/storage", headers=H).get_json()
     kept = lambda s: sum(a["kept_bytes"] for a in s["by_author"])  # noqa: E731
