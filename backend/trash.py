@@ -77,8 +77,12 @@ def _free_name(dest):
     return f"{stem} ({n}){ext}"
 
 
-def _move(path, roots, line):
-    """Move one file to its root's trash and log it. Returns its manifest line."""
+def _move(path, roots, line, manifests=None):
+    """Move one file to its root's trash and log it. Returns its manifest line.
+
+    ``manifests`` ({trash folder: fd}): the manifests a delete already
+    opened, kept open for its other files (closed by _close_manifests); one
+    write per line either way, so each line is on disk as its file moves."""
     root, rel = _root_for(path, roots)
     size = os.lstat(path).st_size
     dest = _free_name(os.path.join(trash_dir(root), rel))
@@ -90,9 +94,28 @@ def _move(path, roots, line):
     scanner.touched([os.path.dirname(path)])   # a scan under way reads the folder again
     now = time.time()
     line = {"from": path, "to": dest, **line, "at": int(now), "at_ms": _next_stamp(roots, now), "size": size}
-    with open(os.path.join(trash_dir(root), MANIFEST), "a", encoding="utf-8") as f:
-        f.write(json.dumps(line) + "\n")
+    data = (json.dumps(line) + "\n").encode("utf-8")
+    folder = trash_dir(root)
+    fd = manifests.get(folder) if manifests is not None else None
+    if fd is None:
+        fd = os.open(os.path.join(folder, MANIFEST), os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_CLOEXEC, 0o666)
+        if manifests is not None:
+            manifests[folder] = fd
+    try:
+        os.write(fd, data)
+    finally:
+        if manifests is None:
+            os.close(fd)
     return line
+
+
+def _close_manifests(manifests):
+    for fd in manifests.values():
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+    manifests.clear()
 
 
 def _post_info(post, items, partial):
@@ -164,7 +187,8 @@ def _move_all(files, roots, post_id, info, report, data_dir):
         if not os.path.lexists(path):
             continue                            # already gone: nothing to move
         try:
-            line = _move(path, roots, {"post": post_id, "batch": report["batch"], **info, **fields})
+            line = _move(path, roots, {"post": post_id, "batch": report["batch"], **info, **fields},
+                         report["manifests"])
             report["bytes"] += line["size"]
             report["files"] += 1
             report["lines"].append(line)
@@ -194,6 +218,11 @@ def delete(post_ids, media_ids, roots, data_dir, copy_ids=(), pick=None, source=
         report.pop("batch")
         report.pop("lines")
         return {**report, "ok": False, "error": "a scan is running; try again in a moment"}
+    # Kept for the whole call, so a delete of many posts writes each archive
+    # once and opens each manifest once (never_again_each, _move):
+    # "manifests" its open manifests, "back" the archive entries of
+    # deletions that moved nothing, taken out once at the end.
+    report["manifests"], report["back"] = {}, {}
     try:
         conn = db.connect()
         if pick is not None:
@@ -204,11 +233,13 @@ def delete(post_ids, media_ids, roots, data_dir, copy_ids=(), pick=None, source=
             if copy is not None:
                 _delete_copy(conn, copy, roots, data_dir, report)
 
-        for pid in dict.fromkeys(post_ids):
-            post = conn.execute("SELECT * FROM posts WHERE id = ?", (pid,)).fetchone()
-            if post is None:
-                continue
-            _delete_post(conn, post, roots, data_dir, report)
+        posts = [post for post in (conn.execute("SELECT * FROM posts WHERE id = ?", (pid,)).fetchone()
+                                   for pid in dict.fromkeys(post_ids)) if post is not None]
+        # Every post's archive entries at once, before any of its files move.
+        added = archives.never_again_each([archives.post_entries(p) for p in posts], data_dir) \
+            if posts and data_dir else [{}] * len(posts)
+        for post, archive in zip(posts, added):
+            _delete_post(conn, post, roots, data_dir, report, archive)
 
         for mid in dict.fromkeys(media_ids):
             m = conn.execute("SELECT * FROM media WHERE id = ?", (mid,)).fetchone()
@@ -226,7 +257,7 @@ def delete(post_ids, media_ids, roots, data_dir, copy_ids=(), pick=None, source=
             info = _never_again(_post_info(post, len(others) + 1, True), archives.media_entries(post, m), data_dir)
             moved = report["files"]
             if not _move_all(files, roots, post["id"], info, report, data_dir):
-                _not_moved(info, report["files"] == moved, data_dir)
+                _not_moved(info, report["files"] == moved, report)
                 continue
             for f, _ in files:
                 thumbs.forget(data_dir, f)
@@ -238,6 +269,10 @@ def delete(post_ids, media_ids, roots, data_dir, copy_ids=(), pick=None, source=
         conn.commit()
     finally:
         try:
+            _close_manifests(report.pop("manifests"))
+            back = report.pop("back")
+            if back:
+                archives.take_back(back, data_dir)
             if history:                         # what moved is in the trash, whatever came after
                 _log(data_dir, "deleted", source, _entries_of(roots, report["lines"]))
         finally:
@@ -257,18 +292,27 @@ def _never_again(info, entries, data_dir):
     return {**info, "archive": added} if added else info
 
 
-def _not_moved(info, nothing, data_dir):
+def _not_moved(info, nothing, report):
     """A deletion that failed: when no file moved, no manifest line keeps
     the archive entries it added, so they are taken out again (the post
-    stays, and can still be synced). When some did, their lines keep them."""
+    stays, and can still be synced), once for the whole delete (report's
+    "back", which delete takes out as it ends). When some did, their lines
+    keep them."""
     if nothing and info.get("archive"):
-        archives.take_back(info["archive"], data_dir)
+        for tool, es in info["archive"].items():
+            report["back"].setdefault(tool, []).extend(es)
 
 
-def _delete_post(conn, post, roots, data_dir, report):
+def _delete_post(conn, post, roots, data_dir, report, archive=None):
+    """``archive``: the entries delete already added for it
+    (never_again_each); None: added here."""
     files = _post_files(conn, post)
     items = conn.execute("SELECT COUNT(*) FROM media WHERE post_id = ?", (post["id"],)).fetchone()[0]
-    info = _never_again(_post_info(post, items, False), archives.post_entries(post), data_dir)
+    info = _post_info(post, items, False)
+    if archive is None:
+        info = _never_again(info, archives.post_entries(post), data_dir)
+    elif archive:
+        info = {**info, "archive": archive}
     # Its review decision leaves the index with it (db.remove_post); the
     # lines keep it, so a restore brings the post back as it was. None when
     # it had none: lines without the key are from before decisions were
@@ -280,7 +324,7 @@ def _delete_post(conn, post, roots, data_dir, report):
         info = {**info, "decision": None}
     moved = report["files"]
     if not _move_all(files, roots, post["id"], info, report, data_dir):
-        _not_moved(info, report["files"] == moved, data_dir)
+        _not_moved(info, report["files"] == moved, report)
         conn.commit()                           # keep the index in step with what did move
         return
     for f, _ in files:
@@ -327,13 +371,16 @@ def usage(roots):
     return out
 
 
-def warm(roots):
+def warm(roots, data_dir=None):
     """At startup: read the manifests in the background, so the first
     Storage or Trash page does not wait for a big one to be parsed (about a
-    second for 50,000 lines). Returns the thread started."""
+    second for 50,000 lines), and the trash history (``data_dir``'s), which
+    the first delete appends to: neither waits for them either. Returns the
+    thread started."""
     def read():
         try:
             _all_entries(roots)
+            trash_history.events(data_dir)
         except Exception as e:                 # the first page reads them instead
             print(f"[trash] could not read the manifests: {type(e).__name__}: {e}")
     t = threading.Thread(target=read, daemon=True, name="trash-manifests")
