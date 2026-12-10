@@ -18,6 +18,11 @@
 //! foreign origin, a header it does not handle), goes to the Flask app
 //! unchanged (proxy.rs), which answers it as it always did.
 
+mod api;
+mod api_accounts;
+mod api_db;
+mod api_json;
+mod api_posts;
 mod media;
 mod proxy;
 mod werk;
@@ -37,11 +42,14 @@ pub struct Library {
     pub db: Option<PathBuf>,
     pub roots: Vec<PathBuf>,
     pub data: Option<PathBuf>,
+    /// Whether ffmpeg can make a video's thumbnail (a cover's URL depends on it).
+    pub ffmpeg: Option<bool>,
 }
 
 pub struct Shared {
     pub library: RwLock<Arc<Library>>,
     pub pool: media::Pool,
+    pub api: api_db::ApiDb,
     pub proxy: proxy::Proxy,
     /// FEEDVAULT_FRONT_TRACE=1 (tests only): each answer says which side made
     /// it, in X-FeedVault-Front.
@@ -57,7 +65,8 @@ fn parse_library(line: &str) -> Option<Library> {
         .iter()
         .filter_map(|r| r.as_str().map(PathBuf::from))
         .collect();
-    Some(Library { db: path("db"), roots, data: path("data") })
+    let ffmpeg = v.get("ffmpeg").and_then(|x| x.as_bool());
+    Some(Library { db: path("db"), roots, data: path("data"), ffmpeg })
 }
 
 fn usage() -> ! {
@@ -94,6 +103,7 @@ fn main() {
     let shared = Arc::new(Shared {
         library: RwLock::new(Arc::new(Library::default())),
         pool: media::Pool::default(),
+        api: api_db::ApiDb::default(),
         proxy: proxy::Proxy::new(upstream),
         trace: std::env::var("FEEDVAULT_FRONT_TRACE").as_deref() == Ok("1"),
     });
@@ -108,6 +118,7 @@ fn main() {
                 match parse_library(&line) {
                     Some(lib) => {
                         shared.pool.clear();
+                        shared.api.clear();
                         *shared.library.write().unwrap() = Arc::new(lib);
                     }
                     None => eprintln!("[front] ignored a message it cannot read"),
@@ -165,7 +176,11 @@ fn main() {
 
 async fn handle(shared: Arc<Shared>, req: hyper::Request<hyper::body::Incoming>) -> proxy::Resp {
     let library = shared.library.read().unwrap().clone();
-    if let Some(mut resp) = media::try_serve(&shared, &library, &req).await {
+    let native = match api::try_serve(&shared, &library, &req).await {
+        Some(resp) => Some(resp),
+        None => media::try_serve(&shared, &library, &req).await,
+    };
+    if let Some(mut resp) = native {
         if shared.trace {
             resp.headers_mut().insert("x-feedvault-front", "native".parse().unwrap());
         }

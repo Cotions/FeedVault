@@ -18,6 +18,8 @@ path = "src/bin/feedvault-front/main.rs"
 
 [dependencies]
 bytes = "1"
+# zlib itself (the system's): the gzip of a JSON answer is the bytes Python's gzip.compress makes.
+flate2 = { version = "1", default-features = false, features = ["zlib"] }
 http-body-util = "0.1"
 httpdate = "1"
 hyper = { version = "1", features = ["http1", "server", "client"] }
