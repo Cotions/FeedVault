@@ -45,7 +45,12 @@ def _tag_id(conn, name):
 
 def tags(conn):
     """Every tag with the number of indexed posts that have it, and whether
-    it is on no post at all (``unused``: not even one in the trash)."""
+    it is on no post at all (``unused``: not even one in the trash).
+    Cached until the next commit (db._memo): callers must not change it."""
+    return db._memo(conn, ("tags",), _tags)
+
+
+def _tags(conn):
     return [{"name": r[0], "color": r[1], "count": r[2], "unused": r[3] == 0} for r in conn.execute("""
         SELECT t.name, t.color, COUNT(p.id) AS n, COUNT(pt.post_id)
         FROM tags t

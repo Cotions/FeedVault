@@ -21,6 +21,7 @@ import CreatorPicker from "../components/CreatorPicker";
 const PAGE = 50;
 const MAX_PAGE = 500;      // the backend's limit; a reload refetches what was loaded
 const STATUS_POLL_MS = 2000;
+const STATUS_IDLE_POLL_MS = 10000;  // no pass under way: a scan ending (refreshKey, scanning) asks at once
 const THRESHOLD_MAX = 10;  // the backend's; see docs/API.md "Duplicates"
 const SLIDER_DELAY_MS = 300;
 const RESTORE_MAX = 5000;  // keys per /api/trash/restore
@@ -634,25 +635,30 @@ export default function Duplicates() {
   // which kept Trash selected disabled for the rest of a long pass (#149).
   const hashing = !!status?.running;
   useEffect(() => {
-    let alive = true;
+    let alive = true, t = null;
     let was = null, shown = "";
     // Not in a hidden tab: it polls again the moment the tab shows. An
     // answer like the last one leaves the page as it is (no re-render).
+    // Every 2 s while a pass runs, every 10 s while none does.
+    function next() {
+      clearTimeout(t);
+      if (alive) t = setTimeout(poll, was?.running ? STATUS_POLL_MS : STATUS_IDLE_POLL_MS);
+    }
     function poll() {
-      if (document.hidden) return;
+      if (document.hidden) { next(); return; }
       getDuplicatesStatus().then(s => {
         if (!alive) return;
         const text = JSON.stringify(s);
         if (text !== shown) { shown = text; setStatus(s); }
         if (was?.running && (!s.running || s.phase !== was.phase)) reload();
         was = s;
-      }, () => {});
+        next();
+      }, next);
     }
     poll();
-    const t = setInterval(poll, STATUS_POLL_MS);
     document.addEventListener("visibilitychange", poll);
-    return () => { alive = false; clearInterval(t); document.removeEventListener("visibilitychange", poll); };
-  }, [reload]);
+    return () => { alive = false; clearTimeout(t); document.removeEventListener("visibilitychange", poll); };
+  }, [reload, refreshKey, scanning]);
 
   // A page that comes back after the tab or threshold changed is dropped.
   const viewRef = useRef(view);

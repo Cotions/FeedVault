@@ -135,6 +135,18 @@ browser from reading or changing the library; they are not a login.
   user-written commands are the files in the scripts folder, which no route
   writes.
 
+## JSON responses
+
+- **ETag, revalidated.** A `GET` (or `HEAD`) answered `200` with JSON
+  carries a weak `ETag` of its body and `Cache-Control: no-cache`: the
+  browser asks again each time, with `If-None-Match`, and gets a bodiless
+  `304` when nothing changed. The server still builds the answer; only the
+  bytes are saved.
+- **gzip.** A JSON response of 1 KB or more is gzipped for a client that
+  sends `Accept-Encoding: gzip` (with `Vary: Accept-Encoding`); one that
+  does not gets it as before. Media files (`/media/...`, ranges included)
+  are never compressed.
+
 ## Post
 
 A **post summary** (list endpoints):
