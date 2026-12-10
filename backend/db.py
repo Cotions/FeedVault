@@ -872,6 +872,179 @@ def _migrate_38(conn):
                          f"UPDATE table_versions SET v = v + 1 WHERE name = '{t}'; END")
 
 
+# Per-account sums of the posts, kept by triggers on posts and media (any
+# writer, the Rust front included), so the account list and the sources'
+# folder suggestions read a few thousand rows instead of every post after a
+# scan, a sync or a trash. Each holds exactly what a GROUP BY over posts
+# (author_id not NULL) would give:
+#   account_names    per (platform, author_id, author_handle, author_name):
+#                    posts, MIN/MAX(posted_at), SUM(tool LIKE '% (filenames)')
+#                    (_history; the NULL handle or name is kept as NULL)
+#   account_bytes    per (platform, author_id): SUM(media.size) of its media
+#                    not missing (_account_bytes); 0 rather than NULL
+#   account_folders  per (platform, author_id, folder): posts, and how many
+#                    instaloader's; the folder is meta_path up to its last "/"
+#                    (sources._BY_FOLDER)
+# No OR IGNORE nor ON CONFLICT in the trigger bodies: an upsert's DO UPDATE
+# (db.upsert_post) imposes its own conflict policy (ABORT) on every
+# statement its triggers run, so a row is added only WHERE NOT EXISTS.
+# A row goes when its account (or group) has no post left. A post's move
+# between groups (an UPDATE of its author, handle, name, date, tool or
+# path) takes it out of the old one and adds it to the new. MIN/MAX after a
+# removal are read again from posts_account_names, one index seek each.
+_SUMMARY_39 = """
+CREATE TABLE account_names (
+    platform  TEXT NOT NULL,
+    author_id TEXT NOT NULL,
+    handle    TEXT,
+    name      TEXT,
+    n         INTEGER NOT NULL,
+    first     INTEGER,
+    last      INTEGER,
+    named     INTEGER NOT NULL
+);
+CREATE INDEX account_names_key ON account_names(platform, author_id, handle, name);
+CREATE TABLE account_bytes (
+    platform  TEXT NOT NULL,
+    author_id TEXT NOT NULL,
+    bytes     INTEGER NOT NULL,
+    PRIMARY KEY (platform, author_id)
+) WITHOUT ROWID;
+CREATE TABLE account_folders (
+    platform  TEXT NOT NULL,
+    author_id TEXT NOT NULL,
+    folder    TEXT NOT NULL,
+    n         INTEGER NOT NULL,
+    ni        INTEGER NOT NULL,
+    PRIMARY KEY (platform, author_id, folder)
+) WITHOUT ROWID;
+"""
+
+_FOLDER_OF = "rtrim({0}.meta_path, replace({0}.meta_path, '/', ''))"
+_NAMES_KEY = ("platform = {0}.platform AND author_id = {0}.author_id "
+              "AND handle IS {0}.author_handle AND name IS {0}.author_name")
+
+
+def _summary_add(r):
+    """Trigger statements adding post ``r`` (new) to the summaries."""
+    key = _NAMES_KEY.format(r)
+    folder = _FOLDER_OF.format(r)
+    return f"""
+        INSERT INTO account_names(platform, author_id, handle, name, n, first, last, named)
+            SELECT {r}.platform, {r}.author_id, {r}.author_handle, {r}.author_name, 0, NULL, NULL, 0
+            WHERE {r}.author_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM account_names WHERE {key});
+        UPDATE account_names SET n = n + 1, named = named + ({r}.tool LIKE '% (filenames)'),
+            first = CASE WHEN {r}.posted_at IS NULL OR (first IS NOT NULL AND first <= {r}.posted_at)
+                         THEN first ELSE {r}.posted_at END,
+            last = CASE WHEN {r}.posted_at IS NULL OR (last IS NOT NULL AND last >= {r}.posted_at)
+                        THEN last ELSE {r}.posted_at END
+            WHERE {r}.author_id IS NOT NULL AND {key};
+        INSERT INTO account_bytes(platform, author_id, bytes)
+            SELECT {r}.platform, {r}.author_id, 0 WHERE {r}.author_id IS NOT NULL AND NOT EXISTS
+                (SELECT 1 FROM account_bytes WHERE platform = {r}.platform AND author_id = {r}.author_id);
+        UPDATE account_bytes SET bytes = bytes + (SELECT COALESCE(SUM(size), 0) FROM media
+                                                  WHERE post_id = {r}.id AND missing = 0)
+            WHERE {r}.author_id IS NOT NULL AND platform = {r}.platform AND author_id = {r}.author_id;
+        INSERT INTO account_folders(platform, author_id, folder, n, ni)
+            SELECT {r}.platform, {r}.author_id, {folder}, 0, 0 WHERE {r}.author_id IS NOT NULL AND NOT EXISTS
+                (SELECT 1 FROM account_folders WHERE platform = {r}.platform AND author_id = {r}.author_id
+                 AND folder = {folder});
+        UPDATE account_folders SET n = n + 1, ni = ni + ({r}.tool LIKE 'instaloader%')
+            WHERE {r}.author_id IS NOT NULL AND platform = {r}.platform AND author_id = {r}.author_id
+            AND folder = {folder};"""
+
+
+def _summary_bytes_off(r):
+    """Trigger statement taking post ``r``'s media off its account's bytes.
+    On a delete it runs BEFORE: the foreign key's cascade deletes the media
+    before an AFTER trigger would see them, and media deleted after their
+    post (or with it) find no post to take their size from."""
+    return f"""
+        UPDATE account_bytes SET bytes = bytes - (SELECT COALESCE(SUM(size), 0) FROM media
+                                                  WHERE post_id = {r}.id AND missing = 0)
+            WHERE {r}.author_id IS NOT NULL AND platform = {r}.platform AND author_id = {r}.author_id;"""
+
+
+def _summary_remove(r):
+    """Trigger statements taking post ``r`` (old, no longer in posts as it
+    was) out of the summaries, its bytes taken off already
+    (_summary_bytes_off)."""
+    key = _NAMES_KEY.format(r)
+    same = (f"platform = {r}.platform AND author_id = {r}.author_id "
+            f"AND author_handle IS {r}.author_handle AND author_name IS {r}.author_name")
+    return f"""
+        UPDATE account_names SET n = n - 1, named = named - ({r}.tool LIKE '% (filenames)'),
+            first = (SELECT MIN(posted_at) FROM posts WHERE {same}),
+            last = (SELECT MAX(posted_at) FROM posts WHERE {same})
+            WHERE {r}.author_id IS NOT NULL AND {key};
+        DELETE FROM account_names WHERE {r}.author_id IS NOT NULL AND {key} AND n <= 0;
+        DELETE FROM account_bytes WHERE {r}.author_id IS NOT NULL
+            AND platform = {r}.platform AND author_id = {r}.author_id
+            AND NOT EXISTS (SELECT 1 FROM account_names
+                            WHERE platform = {r}.platform AND author_id = {r}.author_id);
+        UPDATE account_folders SET n = n - 1, ni = ni - ({r}.tool LIKE 'instaloader%')
+            WHERE {r}.author_id IS NOT NULL AND platform = {r}.platform AND author_id = {r}.author_id
+            AND folder = {_FOLDER_OF.format(r)};
+        DELETE FROM account_folders WHERE {r}.author_id IS NOT NULL AND platform = {r}.platform
+            AND author_id = {r}.author_id AND folder = {_FOLDER_OF.format(r)} AND n <= 0;"""
+
+
+def _media_bytes(r, sign):
+    """Trigger statement adding (sign "+") or taking off ("-") media row
+    ``r``'s size from its post's account, when it counts (not missing)."""
+    return f"""
+        UPDATE account_bytes SET bytes = bytes {sign} {r}.size
+            WHERE {r}.missing = 0 AND {r}.size IS NOT NULL
+            AND (platform, author_id) = (SELECT platform, author_id FROM posts
+                                         WHERE id = {r}.post_id AND author_id IS NOT NULL);"""
+
+
+_POST_GROUP_COLUMNS = ("platform", "author_id", "author_handle", "author_name", "posted_at", "tool", "meta_path")
+
+
+def _migrate_39(conn):
+    """Per-account summaries of the posts, kept by triggers (_SUMMARY_39)."""
+    for stmt in _SUMMARY_39.split(";"):
+        if stmt.strip():
+            conn.execute(stmt)
+    conn.execute("""
+        INSERT INTO account_names(platform, author_id, handle, name, n, first, last, named)
+        SELECT platform, author_id, author_handle, author_name, COUNT(*), MIN(posted_at), MAX(posted_at),
+               SUM(tool LIKE '% (filenames)')
+        FROM posts WHERE author_id IS NOT NULL GROUP BY 1, 2, 3, 4""")
+    conn.execute("""
+        INSERT INTO account_bytes(platform, author_id, bytes)
+        SELECT platform, author_id,
+               (SELECT COALESCE(SUM(m.size), 0) FROM posts p2 JOIN media m ON m.post_id = p2.id AND m.missing = 0
+                WHERE p2.platform = p.platform AND p2.author_id = p.author_id)
+        FROM posts p WHERE author_id IS NOT NULL GROUP BY 1, 2""")
+    conn.execute(f"""
+        INSERT INTO account_folders(platform, author_id, folder, n, ni)
+        SELECT platform, author_id, {_FOLDER_OF.format('posts')}, COUNT(*), SUM(tool LIKE 'instaloader%')
+        FROM posts WHERE author_id IS NOT NULL GROUP BY 1, 2, 3""")
+    changed = " OR ".join(f"old.{c} IS NOT new.{c}" for c in _POST_GROUP_COLUMNS)
+    triggers = {
+        "sum_posts_insert": f"AFTER INSERT ON posts BEGIN {_summary_add('new')} END",
+        "sum_posts_delete_bytes": f"BEFORE DELETE ON posts BEGIN {_summary_bytes_off('old')} END",
+        "sum_posts_delete": f"AFTER DELETE ON posts BEGIN {_summary_remove('old')} END",
+        "sum_posts_update": (f"AFTER UPDATE OF {', '.join(_POST_GROUP_COLUMNS)} ON posts WHEN {changed} "
+                             f"BEGIN {_summary_bytes_off('old')} {_summary_remove('old')} {_summary_add('new')} END"),
+        "sum_media_insert": f"AFTER INSERT ON media BEGIN {_media_bytes('new', '+')} END",
+        "sum_media_delete": f"AFTER DELETE ON media BEGIN {_media_bytes('old', '-')} END",
+        "sum_media_update": ("AFTER UPDATE OF post_id, size, missing ON media WHEN old.post_id IS NOT new.post_id "
+                             "OR old.size IS NOT new.size OR old.missing IS NOT new.missing "
+                             f"BEGIN {_media_bytes('old', '-')} {_media_bytes('new', '+')} END"),
+    }
+    for name, body in triggers.items():
+        conn.execute(f"CREATE TRIGGER {name} {body}")
+    # Counted for _memo like the tables they sum (_migrate_38).
+    for t in ("account_names", "account_bytes", "account_folders"):
+        conn.execute("INSERT OR IGNORE INTO table_versions(name, v) VALUES (?, 0)", (t,))
+        for op in ("INSERT", "UPDATE", "DELETE"):
+            conn.execute(f"CREATE TRIGGER IF NOT EXISTS tv_{t}_{op.lower()} AFTER {op} ON {t} BEGIN "
+                         f"UPDATE table_versions SET v = v + 1 WHERE name = '{t}'; END")
+
+
 # Ordered: MIGRATIONS[i] takes a database from version i to version i + 1.
 # Append only; never edit one that has shipped.
 MIGRATIONS = [_migrate_1, _migrate_2, _migrate_3, _migrate_4, _migrate_5, _migrate_6, _migrate_7, _migrate_8,
@@ -880,7 +1053,7 @@ MIGRATIONS = [_migrate_1, _migrate_2, _migrate_3, _migrate_4, _migrate_5, _migra
               _migrate_19, _migrate_20, _migrate_21, _migrate_22, _migrate_23, _migrate_24, _migrate_25,
               _migrate_26, _migrate_27, _migrate_28, _migrate_29, _migrate_30, _migrate_31,
               _migrate_32, _migrate_33, _migrate_34, _migrate_35, _migrate_36,
-              _migrate_37, _migrate_38]
+              _migrate_37, _migrate_38, _migrate_39]
 
 BACKUPS_KEPT = 3
 
@@ -1802,7 +1975,7 @@ def _alias_map(conn):
     account again."""
     return {(r[0], r[1]): r[2] for r in conn.execute("""
         SELECT platform, alias_id, author_id FROM account_aliases a
-        WHERE EXISTS (SELECT 1 FROM posts p WHERE p.platform = a.platform AND p.author_id = a.author_id)""")}
+        WHERE EXISTS (SELECT 1 FROM account_names p WHERE p.platform = a.platform AND p.author_id = a.author_id)""")}
 
 
 def aliases(conn):
@@ -1837,10 +2010,11 @@ def _history(conn):
     profile renamed since) keeps its newest post's handle: its name may be
     nobody's handle."""
     out = {}
+    # account_names: the GROUP BY over posts (by platform, author_id, handle
+    # and name), kept by triggers (_migrate_39), in that GROUP BY's order.
     for platform, aid, handle, name, n, first, last, named in conn.execute("""
-            SELECT platform, author_id, author_handle, author_name, COUNT(*), MIN(posted_at), MAX(posted_at),
-                   SUM(tool LIKE ?)
-            FROM posts WHERE author_id IS NOT NULL GROUP BY 1, 2, 3, 4""", (FILENAMES,)):
+            SELECT platform, author_id, handle, name, n, first, last, named
+            FROM account_names ORDER BY 1, 2, 3, 4"""):
         a = out.setdefault((platform, aid), {"count": 0, "newest": None, "handle": None, "name": None,
                                             "handles": {}, "names": {}, "top": None, "named": 0})
         a["count"] += n
@@ -1880,13 +2054,9 @@ def _accounts(conn, sizes=True):
 
 
 def _account_bytes(conn):
-    """{(platform, id as indexed): bytes of its media not missing}."""
-    # Per account through posts_account_names: twice as fast as one join over every post.
-    return {(r[0], r[1]): r[2] for r in conn.execute("""
-        SELECT platform, author_id,
-               (SELECT SUM(m.size) FROM posts p2 JOIN media m ON m.post_id = p2.id AND m.missing = 0
-                WHERE p2.platform = p.platform AND p2.author_id = p.author_id)
-        FROM posts p WHERE author_id IS NOT NULL GROUP BY 1, 2""")}
+    """{(platform, id as indexed): bytes of its media not missing}, kept by
+    triggers (account_bytes, _migrate_39)."""
+    return {(r[0], r[1]): r[2] for r in conn.execute("SELECT platform, author_id, bytes FROM account_bytes")}
 
 
 def _account_rows(conn):
