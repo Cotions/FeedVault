@@ -2122,7 +2122,18 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
   border-radius: 9px;
 }
 .root-icon { color: var(--accent-hover); }
-.root-path { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--text); font-size: var(--fs-sm); }
+.root-path { flex: 1; min-width: 0; color: var(--text); font-size: var(--fs-sm); }
+/* A path on one line, cut at its start (components/PathText.jsx): the
+   box runs right to left so the ellipsis lands on the left; the <bdi>
+   keeps the path itself in order. */
+.path-line { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.path-text {
+  flex: 0 1 auto; min-width: 0;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  direction: rtl; text-align: left;
+}
+.path-copy { flex: none; width: 24px; height: 24px; opacity: 0.7; }
+.path-line:hover .path-copy, .path-copy:focus-visible { opacity: 1; }
 .roots-empty {
   padding: 16px;
   margin-bottom: 12px;
@@ -2142,8 +2153,9 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
 .profile-row-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .profile-row-name { min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-md); }
 .profile-row-count { flex-shrink: 0; font-size: var(--fs-sm); }
-.profile-row-path { font-size: var(--fs-sm); overflow-wrap: anywhere; }
-code.profile-row-path:not(.dim) { color: var(--text-dim); }
+.profile-row-path { font-size: var(--fs-sm); }
+.profile-row-path:not(.dim) .path-text { color: var(--text-dim); }
+.profile-row-path.dim .path-text { color: var(--muted); }
 .profile-row-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .profile-row-actions .btn-secondary { padding: 6px 12px; font-size: var(--fs-sm); }
 .profile-form { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
@@ -2182,6 +2194,9 @@ code.profile-row-path:not(.dim) { color: var(--text-dim); }
 .preset-summary { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .preset-count { flex: none; white-space: nowrap; }
 .preset-row .btn-link, .preset-new, .preset-unused { min-height: 26px; }
+.preset-custom-link { color: inherit; text-decoration: none; }
+.preset-custom-link:hover .preset-name, .preset-custom-link:focus-visible .preset-name { color: var(--glow); }
+.preset-custom-chev { flex: none; color: var(--muted); }
 .preset-new { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; }
 .preset-unused { margin-top: 10px; }
 .preset-editor { display: flex; flex-direction: column; gap: 12px; padding: 8px 0 12px; }
@@ -3208,6 +3223,12 @@ a.btn-primary { color: var(--on-accent); }
   background: transparent; background-clip: content-box; color: var(--muted); cursor: pointer;
 }
 .tag-chip-x:hover:not(:disabled) { color: var(--text); background: rgba(255, 255, 255, 0.08); }
+/* Creators → Sources, opened from Settings → Presets on one platform's Custom accounts (#268). */
+.source-filter-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0;
+  padding: 3px 4px 3px 10px; border: 1px solid var(--border); border-radius: 999px;
+  font-size: var(--fs-sm); white-space: nowrap;
+}
 .tag-chip-toggle { background: transparent; border: 0; font: inherit; cursor: pointer; }
 .tag-chip.is-more { color: var(--muted); background: transparent; border-color: var(--border); padding: 4px 7px; }
 .tag-chip.is-add { color: var(--blue); background: rgba(91, 157, 255, 0.1); border-color: rgba(91, 157, 255, 0.3); }

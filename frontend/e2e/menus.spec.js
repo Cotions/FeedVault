@@ -413,3 +413,76 @@ test("a source's creator: Link to creator…, Move, Unlink, and the person page'
     for (const id of [person.id, ...made]) await request.delete(`/api/people/${id}`, { headers: H });
   }
 });
+
+// #258: one way to act on an item (its ⋯, the destructive item last and
+// red) and one way to make one (a "New …" button and a small dialog).
+// Tags: Colour, Rename and Delete in a row's ⋯; no tag is made on its own
+// (the API has no such call: a tag is born on a post). Collections: "New
+// collection" opens a dialog; a collection's head has Rename and Delete
+// collection in one ⋯. Links: one Add link, the header's own hidden there.
+test("#258: tags and collections act through ⋯, collections are made in a dialog, Links has one Add link", async ({ page, request }) => {
+  const stamp = Date.now();
+  const tag = `e2e-menu-${stamp}`;
+  const post = (await (await request.get("/api/posts?limit=1", { headers: H })).json()).posts[0].id;
+  await request.post("/api/tags/apply", { headers: H, data: { posts: [post], add: [tag] } });
+  let made = null;
+  try {
+    // Tags: the row shows its chip and count, and one ⋯ button.
+    await page.goto("/tags");
+    const filter = page.getByRole("textbox", { name: "Filter tags" });
+    if (await filter.count()) await filter.fill(tag);
+    const row = page.locator(".tag-row").filter({ hasText: tag });
+    await expect(row).toHaveCount(1);
+    await expect(row.getByRole("button")).toHaveCount(1);
+    const tagMenu = await openMenu(page, row, `More for ${tag}`);
+    await expect(tagMenu.getByRole("menuitem")).toHaveText(["Colour…", "Rename", "Delete"]);
+    await expect(tagMenu.getByRole("menuitem", { name: "Delete" })).toHaveClass(/is-danger/);
+    let at = await placement(tagMenu);
+    expect(at.inside && at.onTop, `tag menu in the window, on top: ${JSON.stringify(at.box)}`).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(row.getByRole("button", { name: `More for ${tag}`, exact: true })).toBeFocused();
+
+    // Collections: no inline name field in the head; New collection opens a dialog.
+    await page.goto("/collections");
+    const head = page.locator(".page-head");
+    await expect(head.getByRole("textbox")).toHaveCount(0);
+    await head.getByRole("button", { name: "New collection" }).click();
+    const dialog = page.getByRole("alertdialog", { name: "New collection" });
+    await expect(dialog).toBeVisible();
+    const name = `E2E new ${stamp}`;
+    const field = dialog.getByRole("textbox", { name: "Name" });
+    await expect(field).toBeFocused();
+    await expect(dialog.getByRole("button", { name: "Create" })).toBeDisabled();
+    await field.fill(name);
+    await dialog.getByRole("button", { name: "Create" }).click();
+    await expect(dialog).toHaveCount(0);
+    const card = page.locator(".collection-card").filter({ hasText: name });
+    await expect(card).toHaveCount(1);
+    made = (await (await request.get("/api/collections", { headers: H })).json()).find(c => c.name === name);
+    expect(made, "the collection the dialog made").toBeTruthy();
+
+    // Its page: Rename and Delete collection only in the head's ⋯, Delete last and red.
+    await card.getByRole("link").first().click();
+    await expect(page).toHaveURL(new RegExp(`/collections/${made.id}$`));
+    await expect(head.getByRole("button", { name: "Rename" })).toHaveCount(0);
+    await expect(head.getByRole("button", { name: /Delete collection/ })).toHaveCount(0);
+    const colMenu = await openMenu(page, page, `More for ${name}`);
+    const items = await colMenu.getByRole("menuitem").allTextContents();
+    expect(items.at(-1).trim()).toBe("Delete collection");
+    expect(items.map(t => t.trim())).toContain("Rename");
+    await expect(colMenu.getByRole("menuitem", { name: "Delete collection" })).toHaveClass(/is-danger/);
+    at = await placement(colMenu);
+    expect(at.inside && at.onTop, `collection menu in the window, on top: ${JSON.stringify(at.box)}`).toBe(true);
+    await page.keyboard.press("Escape");
+
+    // Links: one Add link (the page's); the header's own shows on other pages only.
+    await page.goto("/links");
+    await expect(page.getByRole("button", { name: "Add link", exact: true })).toHaveCount(1);
+    await expect(page.getByRole("banner").getByRole("button", { name: "Add a link" })).toHaveCount(0);
+    await page.goto("/tags");
+    await expect(page.getByRole("banner").getByRole("button", { name: "Add a link" })).toHaveCount(1);
+  } finally {
+    if (made) await request.post(`/api/collections/${made.id}/delete`, { headers: H });
+    await request.post("/api/tags/delete", { headers: H, data: { name: tag } });
+  }
+});

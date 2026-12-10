@@ -15,6 +15,10 @@ import DeleteErrors from "../components/DeleteErrors";
 import SelectionBar from "../components/SelectionBar";
 import PageHeader from "../components/PageHeader";
 
+// Where deleted files go, in the title's tooltip (#268: Settings no longer
+// has a Trash card saying so).
+const TRASH_HELP = "Trashed posts wait here until you delete them for good, in a .feedvault-trash folder inside the media root they came from. Restoring puts the files back where they were.";
+
 const PAGE = 60;
 const MAX_PAGE = 500;      // the backend's limit; a reload refetches what was loaded
 const HISTORY_MAX = 200;   // the History's
@@ -419,7 +423,7 @@ function TrashContents({ tabs }) {
   const head = (
     <PageHeader
       title="Trash"
-      help="Deleted posts wait here until you delete them for good. Restoring puts the files back where they were."
+      help={TRASH_HELP}
       sub={trash && (
         <span className="page-count" title="Everything in the trash folders, whatever the filters">
           {plural(trash.entries, "entry", "entries")} · {plural(trash.files, "file")} · {fmtBytes(trash.bytes)}
@@ -810,6 +814,7 @@ function TrashHistory({ tabs }) {
     <div className="trash-page">
       <PageHeader
         title="Trash"
+        help={TRASH_HELP}
         sub={data && (
           <span className="page-count" title="Kept for 90 days, at most 10,000 events">
             {plural(data.total, "event")} · last 90 days
