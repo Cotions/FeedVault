@@ -9,7 +9,8 @@
 //! - PORT is the loopback port the Flask app listens on;
 //! - stdin carries the library the backend has open, one JSON line each
 //!   time it changes: {"db": path, "roots": [path], "data": path, "ffmpeg":
-//!   bool, "unicode": Python's Unicode database version}. Its end
+//!   bool, "unicode": Python's Unicode database version}; ffmpeg's presence
+//!   is checked again every few seconds (native.FFMPEG_POLL). Its end
 //!   (the backend exited, however it exited) ends this process too.
 //!
 //! The files of /media/<id>, /media/<id>/poster and a cached
