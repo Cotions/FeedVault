@@ -257,11 +257,14 @@ def test_the_front_follows_the_library(front, tmp_path):
     cfg = config.load()
     cfg["media_roots"] = [str(other)]
     config.save(cfg)
+    # The front reads the new library from its stdin on a thread of its
+    # own: a request sent the same instant may still find the old one, so
+    # wait for it to switch before comparing with Flask.
     for _ in range(100):
-        status, _, _, side = same(front, "GET", f"/media/{img}")
-        if side == "proxy":
+        if ask(front["front"], "GET", f"/media/{img}")[1].get("x-feedvault-front") == "proxy":
             break
         time.sleep(0.02)
+    status, _, _, side = same(front, "GET", f"/media/{img}")
     assert (status, side) == (404, "proxy")
 
 
