@@ -1250,13 +1250,13 @@ test("Creators: in Portraits, a click anywhere on a card selects it, shift-click
     await expect(mains.locator(".person-stats")).toHaveCount(3);
     await expect(mains.locator("a, button, input, [tabindex]")).toHaveCount(0);
     // A click on the first card's count, then shift on the last one's: all three.
-    await cards.nth(0).locator(".creator-count").click();
+    await cards.nth(0).locator(".person-stats").click();
     await expect(mains.nth(0)).toHaveAttribute("aria-pressed", "true");
     await expect(mains.nth(1)).toHaveAttribute("aria-pressed", "false");
-    await cards.nth(2).locator(".creator-count").click({ modifiers: ["Shift"] });
+    await cards.nth(2).locator(".person-stats").click({ modifiers: ["Shift"] });
     for (let i = 0; i < 3; i++) await expect(mains.nth(i)).toHaveAttribute("aria-pressed", "true");
     // Again on a count: that card only goes.
-    await cards.nth(1).locator(".creator-count").click();
+    await cards.nth(1).locator(".person-stats").click();
     await expect(mains.nth(1)).toHaveAttribute("aria-pressed", "false");
     await expect(mains.nth(0)).toHaveAttribute("aria-pressed", "true");
     await page.keyboard.press("Escape");

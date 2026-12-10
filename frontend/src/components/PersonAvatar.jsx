@@ -17,8 +17,9 @@ const SIZES = {
    portraits, covers the portrait's box.
 
    Props: person ({ name, avatar }), size: "chip", "card" (the default),
-   "portrait" or "hero" */
-export default function PersonAvatar({ person, size = "card" }) {
+   "portrait" or "hero", fallback: what takes the letter's place when
+   there is no picture (the Creators cards' newest post or initials) */
+export default function PersonAvatar({ person, size = "card", fallback = null }) {
   const [broken, setBroken] = useState(null);           // the name that failed to load
   const name = person?.avatar;
   const { cls, file } = SIZES[size] || SIZES.card;
@@ -29,6 +30,7 @@ export default function PersonAvatar({ person, size = "card" }) {
            onError={() => setBroken(name)} />
     );
   }
+  if (fallback) return fallback;
   // The letter drawn by CSS (attr()), not text: a picker's option reads as
   // the name alone, in its text as in its accessible name.
   return <span className={`avatar-letter${cls}`} aria-hidden="true" data-letter={(person?.name || "?").charAt(0).toUpperCase()} />;
