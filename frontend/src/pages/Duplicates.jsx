@@ -379,7 +379,7 @@ function Group({ g, index, busy, selectMode, selectable: canSelect, selected, on
               : allGo ? <><Icon name="warn" size={13} />Every member is marked for the trash: the whole group goes · {words} · {fmtBytes(frees)}</>
               : <>Trashes {words} · {fmtBytes(frees)} · {lost
                 ? <><Icon name="warn" size={13} />loses {plural(lost, "item")} found nowhere else</>
-                : "loses nothing found nowhere else"}</>}
+                : "another copy stays"}</>}
           </p>
         </div>
       )}
@@ -875,7 +875,7 @@ export default function Duplicates() {
   const head = (
     <PageHeader
       title="Duplicates"
-      sub={current && `${plural(result.total, "group")} · ${fmtBytes(result.frees)} to free`}
+      sub={current && result.total > 0 && `${plural(result.total, "group")} · ${fmtBytes(result.frees)} to free`}
       actions={<>
         <CreatorPicker
           className="dup-creator"

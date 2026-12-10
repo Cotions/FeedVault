@@ -29,10 +29,10 @@ test("Feed: a creator's feed keeps its creator through clear filters", async ({ 
   await expect(page.locator("article.post-card .post-author")).toHaveCount(0);
   const toggle = page.locator(".filters-toggle");
   await expect(toggle.locator(".chip")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /clear filters/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Clear filters/ })).toHaveCount(0);
   await page.goto(`/?${scope}&review=unreviewed`);
   await expect(toggle.locator(".chip")).toHaveText("1");
-  await page.getByRole("button", { name: /clear filters/ }).click();
+  await page.getByRole("button", { name: /Clear filters/ }).click();
   await expect(page).toHaveURL(`/?${scope}`);
   await page.locator(".page-head").getByRole("link", { name: "All posts" }).click();
   await expect(page).toHaveURL("/");

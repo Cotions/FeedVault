@@ -5,6 +5,7 @@ import { useApi } from "../lib/useApi";
 import { useScan } from "../lib/scan";
 import { useToast } from "../lib/toast";
 import { cleanName } from "../lib/tags";
+import { plural } from "../lib/fmt";
 import { useFollowFocus } from "../lib/layout";
 import Icon from "../components/Icon";
 import PageHeader from "../components/PageHeader";
@@ -72,7 +73,7 @@ export default function Collections() {
     <>
       <PageHeader
         title="Collections"
-        sub={data ? list.length.toLocaleString() : "…"}
+        sub={!data ? "…" : list.length > 0 && plural(list.length, "collection")}
         actions={(
           <button type="button" className="btn-secondary" onClick={() => setAdding({ name: "", error: null })}>
             <Icon name="plus" size={14} />New collection

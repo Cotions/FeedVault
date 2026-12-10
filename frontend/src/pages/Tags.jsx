@@ -4,7 +4,7 @@ import { getTags, renameTag, deleteTag, setTagColor, deleteUnusedTags } from "..
 import { useApi } from "../lib/useApi";
 import { useScan } from "../lib/scan";
 import { useToast } from "../lib/toast";
-import { tagFeedPath } from "../lib/fmt";
+import { plural, tagFeedPath } from "../lib/fmt";
 import { cleanName, sameTag } from "../lib/tags";
 import { setTagColors } from "../lib/tagColors";
 import { useUnsaved } from "../lib/unsaved";
@@ -146,7 +146,7 @@ export default function Tags() {
     <>
       <PageHeader
         title="Tags"
-        sub={data ? total.toLocaleString() : "…"}
+        sub={!data ? "…" : total > 0 && plural(total, "tag")}
         actions={<>
           {unused.length > 0 && (
             <button type="button" className="btn-secondary" disabled={busy}

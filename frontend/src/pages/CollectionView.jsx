@@ -6,7 +6,7 @@ import { useScan } from "../lib/scan";
 import { useToast } from "../lib/toast";
 import { cleanName } from "../lib/tags";
 import { useUnsaved } from "../lib/unsaved";
-import { excerpt, postPath } from "../lib/fmt";
+import { excerpt, plural, postPath } from "../lib/fmt";
 import { focusLost, restoreFocus, useFollowFocus, useKeepFocus } from "../lib/layout";
 import Icon from "../components/Icon";
 import ConfirmDialog from "../components/ConfirmDialog";
@@ -193,7 +193,7 @@ export default function CollectionView() {
             <button type="button" className="del-btn" onClick={() => setRenaming(null)} aria-label="Cancel rename"><Icon name="close" /></button>
           </form>
         )}
-        sub={total.toLocaleString()}
+        sub={total > 0 && plural(total, "post")}
         actions={(
           <ActionMenu
             label={`More for ${collection.name}`}

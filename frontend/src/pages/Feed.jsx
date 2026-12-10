@@ -516,7 +516,7 @@ export default function Feed() {
           </label>
           {otherFilter && (
             <button type="button" className="btn-ghost filter-clear" onClick={clearFilters}>
-              <Icon name="close" size={12} /> {rawQ && !activeFilters ? "clear search" : "clear filters"}
+              <Icon name="close" size={12} /> {rawQ && !activeFilters ? "Clear search" : "Clear filters"}
             </button>
           )}
           <div className="page-head-spacer" />
@@ -615,9 +615,9 @@ export default function Feed() {
                 {searchHits.accounts.length > 0 && <span className="search-hits-label">Accounts</span>}
                 {searchHits.accounts.map(a => (
                   <button key={`a${a.platform}:${a.id}`} type="button" className="search-hit"
-                    title={`Only ${a.handle || a.id}'s posts`}
+                    title={`Only ${a.handle ? `@${a.handle}` : a.id}'s posts`}
                     onClick={() => setParam({ platform: a.platform, author: a.id, person: "", q: "" })}>
-                    {a.handle || a.name || a.id} <span className="dim">· {platformLabel(a.platform)}</span>
+                    {a.handle ? `@${a.handle}` : a.name || a.id} <span className="dim">· {platformLabel(a.platform)}</span>
                   </button>
                 ))}
               </nav>

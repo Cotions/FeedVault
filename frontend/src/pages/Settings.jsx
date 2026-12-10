@@ -307,7 +307,8 @@ function DownloaderRow({ info, saved, test, update, onSaved, shownLog, showLog, 
         </summary>
         <div className="dl-body">
           <div className="dl-actions">
-            <span className={`chip dl-install dl-install-${info.install}`}>{info.install}</span>
+            {/* Not found: the line above says so already, no "missing" chip too (#296). */}
+            {info.install !== "missing" && <span className={`chip dl-install dl-install-${info.install}`}>{info.install}</span>}
             {latest && (latest.version
               ? (!info.outdated && <span className="dim dl-latest" title={`checked ${fmtAgo(latest.checked_at)}`}>latest {latest.version}{info.outdated === false ? " · up to date" : ""}</span>)
               : <span className="dim dl-latest" title={latest.error}>could not check PyPI</span>)}
@@ -386,7 +387,7 @@ function DownloaderRow({ info, saved, test, update, onSaved, shownLog, showLog, 
           <form className="tool-path" onSubmit={e => { e.preventDefault(); if (dirty) save(); }}>
             <input
               type="text"
-              placeholder={`found on PATH; or the path to ${tool}`}
+              placeholder={info.found && !saved ? `Found on PATH; or the path to ${tool}` : `Path to ${tool}`}
               aria-label={`Path to ${tool}`}
               value={path}
               onChange={e => { setPath(e.target.value); setMsg(null); }}
@@ -447,7 +448,7 @@ function DownloadersCard({ saved, onSaved, onDirty, logins = {} }) {
 
   return (
     <div className="card" id="downloaders" ref={ref}>
-      <div className="card-title">Downloaders</div>
+      <div className="card-title">Tools</div>
       <p className="page-lede">
         Each tool is looked up on your PATH; open one to set its path, sign in, test or update it
         (output also on <Link to="/jobs" className="text-link">Jobs</Link>).

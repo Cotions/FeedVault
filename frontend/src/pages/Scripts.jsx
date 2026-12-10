@@ -4,7 +4,7 @@ import { getScript, getScripts, runScript } from "../lib/api";
 import { useApi } from "../lib/useApi";
 import { ENDED, scriptJobToReopen, useJobs } from "../lib/jobs";
 import { useToast } from "../lib/toast";
-import { fmtAgo, fmtBytes } from "../lib/fmt";
+import { fmtAgo, fmtBytes, plural } from "../lib/fmt";
 import { scriptAnchor } from "../lib/sourceOptions";
 import { useKeepFocus } from "../lib/layout";
 import Icon from "../components/Icon";
@@ -161,7 +161,8 @@ function ScriptRow({ script: s, dir, onStarted, lit = false }) {
         {s.kind && !s.builtin && <span className="chip">{s.kind}</span>}
         {/* As typed: a program's path is case-sensitive (#139). */}
         {s.tool && <span className="chip tool-chip script-tool" title={`Runs ${s.tool}`}>{s.tool}</span>}
-        {s.needs && <span className="chip" title={`Needs ${NEEDS[s.needs]}`}>needs {s.needs}</span>}
+        {/* "needs none" says nothing: a chip only when it takes an input (#296). */}
+        {s.needs && s.needs !== "none" && <span className="chip" title={`Needs ${NEEDS[s.needs]}`}>needs {s.needs}</span>}
         {s.refused && <span className="chip job-state-failed">refused</span>}
         <div className="page-head-spacer" />
         {viewable && (
@@ -276,7 +277,7 @@ export default function Scripts() {
         help={"Download commands (.json) and shell scripts (.sh), created and edited in a text editor: "
           + "FeedVault only lists, shows and runs them, and never writes one. A source can sync with one instead of "
           + "its tool's command (Command, in its preset). Anyone who can reach FeedVault's port can run them: keep it on 127.0.0.1."}
-        sub={data ? `${files.length} file${files.length === 1 ? "" : "s"}` : "…"}
+        sub={!data ? "…" : files.length > 0 && plural(files.length, "file")}
         actions={<button type="button" className="btn-secondary" onClick={reload}><Icon name="refresh" size={13} />Read again</button>}
       />
       <div className="card" ref={filesRef} tabIndex={-1} role="region" aria-label="Your scripts">

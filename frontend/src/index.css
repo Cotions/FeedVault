@@ -178,9 +178,9 @@ header {
     calc(14px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right))
     14px calc(24px + env(safe-area-inset-left));
   border-bottom: 1px solid var(--border);
-  background: linear-gradient(180deg, rgba(20, 23, 31, 0.92), rgba(13, 16, 23, 0.86));
-  backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  /* Opaque: captions and section titles scrolled under it used to stay
+     readable through it and clash with the search box (#296). */
+  background: linear-gradient(180deg, #14171f, #0d1017);
 }
 header::after {
   content: "";
@@ -2003,6 +2003,7 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
 .data-table .num { text-align: right; font-family: var(--mono); white-space: nowrap; }
 .data-table .path { font-family: var(--mono); font-size: var(--fs-sm); color: var(--text); overflow-wrap: anywhere; user-select: all; }
 .data-table .reason { color: #ffd59a; }
+.data-table .reason a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 /* A floor for the two text columns: without it a phone squeezes the path to a
    few letters a line; the table scrolls sideways in its .table-wrap instead. */
 .data-table .path, .data-table .reason { min-width: 200px; }
