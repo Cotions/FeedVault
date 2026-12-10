@@ -1541,7 +1541,10 @@ def post_filter(q=None, platform=None, author=None, kind=None, review=None, tags
                      "ON t.platform = s.platform AND t.author_id = s.author_id WHERE t.alias_id = ?))")
         args += [author] * 4
     if person is not None:
-        where.append(f"(p.platform, p.author_id) IN ({PERSON_ACCOUNTS})")
+        # The person's posts found through posts_author, account by account:
+        # "(p.platform, p.author_id) IN (...)" read every post instead.
+        where.append(f"p.n IN (SELECT pp.n FROM ({PERSON_ACCOUNTS}) pa "
+                     "JOIN posts pp ON pp.platform = pa.platform AND pp.author_id = pa.author_id)")
         args += [person] * 3
     if kind:
         where.append("p.kind = ?")

@@ -3,6 +3,7 @@
 Run from source with ./run.sh, or directly: python backend/app.py
 """
 import atexit
+import gzip
 import io
 import os
 import stat
@@ -183,6 +184,35 @@ def _no_frames(resp):
     resp.headers["X-Frame-Options"] = "DENY"
     csp = resp.headers.get("Content-Security-Policy")
     resp.headers["Content-Security-Policy"] = f"{csp}; {NO_FRAMES}" if csp else f"{NO_FRAMES}; {OWN_FONTS}"
+    return resp
+
+
+# JSON answers, smaller on the way: a GET's carries an ETag of its
+# body and must be revalidated (no-cache), so the browser's next fetch of the
+# same URL gets a bodiless 304 when nothing changed (a poll, a page loaded
+# again after a write elsewhere); and one of GZIP_MIN bytes or more is
+# gzipped for a client that accepts it (the browser: JSON shrinks 5-13x).
+# Files (/media, streamed or sent by range) are never touched.
+GZIP_MIN = 1024
+GZIP_LEVEL = 1                                 # nearly all the gain (5-13x) for about 1 ms per 400 KB
+
+
+@app.after_request
+def _slim_json(resp):
+    if resp.mimetype != "application/json" or resp.direct_passthrough or resp.is_streamed \
+            or "Content-Encoding" in resp.headers:
+        return resp
+    if request.method in ("GET", "HEAD") and resp.status_code == 200:
+        resp.headers["Cache-Control"] = "no-cache"
+        resp.add_etag(weak=True)               # weak: the same either way it is encoded
+        resp.make_conditional(request)
+        resp.headers.pop("Date", None)         # the server sends its own
+        if resp.status_code == 304:
+            return resp
+    resp.vary.add("Accept-Encoding")
+    if request.accept_encodings["gzip"] and resp.content_length and resp.content_length >= GZIP_MIN:
+        resp.set_data(gzip.compress(resp.get_data(), compresslevel=GZIP_LEVEL, mtime=0))
+        resp.headers["Content-Encoding"] = "gzip"
     return resp
 
 
