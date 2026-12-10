@@ -111,6 +111,7 @@ const PLATFORMS = {
   instagram: "Instagram", twitter: "X", x: "X", tiktok: "TikTok", youtube: "YouTube", bluesky: "Bluesky",
   deviantart: "DeviantArt", artstation: "ArtStation", vsco: "VSCO", redgifs: "RedGIFs", douyin: "Douyin",
   bilibili: "Bilibili", telegraph: "Telegraph", vk: "VK", soundcloud: "SoundCloud", niconico: "Niconico",
+  smugmug: "SmugMug",
 };
 export function platformLabel(p) {
   if (!p) return "—";
@@ -121,6 +122,7 @@ const SHORT = {
   instagram: "IG", twitter: "X", x: "X", tiktok: "TT", youtube: "YT", deviantart: "DA", artstation: "AS",
   redgifs: "RG", douyin: "DY", dailymotion: "DM", telegraph: "TG", kemono: "KE", coomer: "CO", erome: "ER",
   soundcloud: "SC", mixcloud: "MC", niconico: "NN", newgrounds: "NG", unsplash: "US",
+  "500px": "5P", pexels: "PX", smugmug: "SM", facebook: "FB", bandcamp: "BC", odysee: "OD",
 };
 export function platformShort(p) {
   return SHORT[p] || (p || "").slice(0, 2).toUpperCase();
