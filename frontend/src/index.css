@@ -2968,6 +2968,8 @@ a.big-file-author:hover { color: var(--accent-hover); text-decoration: underline
 .trash-event.is-gone .trash-event-thumb { opacity: 0.6; }
 .trash-event-thumb-link { display: block; border-radius: 8px; }
 .trash-event-open { color: inherit; text-decoration: none; }
+/* A post's title link is a 24px target, like every other link (layout spec). */
+a.trash-event-title { line-height: 24px; }
 .trash-event-open:hover { color: var(--accent-hover); text-decoration: underline; }
 .trash-event-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .trash-event-what { display: flex; align-items: center; gap: 8px; min-width: 0; }
