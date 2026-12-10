@@ -11,8 +11,8 @@ import db
 from test_perf import Statements, index, write_posts
 
 H = {"X-FeedVault": "1"}
-HISTORY = "GROUP BY 1, 2, 3, 4"                 # db._history's query
-BYTES = "SELECT SUM(m.size) FROM posts p2"      # db._account_bytes'
+HISTORY = "FROM account_names ORDER BY 1, 2, 3, 4"  # db._history's query
+BYTES = "FROM account_bytes"                   # db._account_bytes'
 SIZES = "COUNT(*) AS posts, COALESCE(SUM(pm.media)"   # db._storage's (sizes, no decisions)
 
 
@@ -138,7 +138,7 @@ def test_a_nested_value_hands_its_tables_to_the_outer_one(library):
     db.aliases(conn)                              # cached on its own first: reused below, not computed
     db._memo(conn, ("test-outer",), lambda c: (db.aliases(c), c.execute("SELECT 1 FROM tags").fetchall()))
     tables = db._cache[(db._path, ("test-outer",))][0]
-    assert {"account_aliases", "posts", "tags"} <= tables
+    assert {"account_aliases", "account_names", "tags"} <= tables
     with conn:
         conn.execute("INSERT INTO account_aliases VALUES ('instagram', 'nobody', 'nobody2')")
     calls = []
