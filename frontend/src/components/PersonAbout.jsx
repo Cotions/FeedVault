@@ -2,10 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import Icon from "./Icon";
 import TagInput from "./TagInput";
-import { RatingInput } from "./Rating";
 import { cleanGender, countryFlag, countryName, countryOptions, GENDER_PRESETS, MAX_GENDER, withLabel } from "../lib/people";
 import { usePopoverUnder } from "../lib/usePopoverUnder";
-import { starsText } from "../lib/rating";
 
 const MAX_LABELS = 50;
 const MAX_ALIASES = 20;
@@ -90,10 +88,10 @@ export function CountryPicker({ codes, value, onChange, id }) {
   );
 }
 
-/* A person's About: the rating, then one read-only line (the other names
-   they go by, gender, country, labels) with an Edit button that turns it
-   into the form. The rating is apart: a click on the stars saves it at once
-   (onRate), editing or not.
+/* A person's About, in the person page's banner: one read-only line (the
+   other names they go by, gender, country, labels) with an Edit button
+   that turns it into the form. The rating is in the page's title row
+   (pages/PersonPage.jsx).
 
    The form edits aliases (the searches and pickers find them by these
    too), gender, country and labels together, saved as the notes are:
@@ -103,8 +101,8 @@ export function CountryPicker({ codes, value, onChange, id }) {
    Props: person, attributes (GET /api/people/attributes, or null while it
    loads), editing, onEdit(), draft ({ aliases, gender, country, labels },
    each null when untouched), onDraft(changes), dirty, busy, onSave(),
-   onCancel(), onRate(rating or null). */
-export default function PersonAbout({ person: p, attributes, editing, onEdit, draft, onDraft, dirty, busy, onSave, onCancel, onRate }) {
+   onCancel(). */
+export default function PersonAbout({ person: p, attributes, editing, onEdit, draft, onDraft, dirty, busy, onSave, onCancel }) {
   const ids = useId();
   const editRef = useRef(null);
   const wasEditing = useRef(editing);
@@ -123,15 +121,6 @@ export default function PersonAbout({ person: p, attributes, editing, onEdit, dr
   const used = (attributes?.genders || []).map(g => g.name).filter(g => !presets.some(x => x.toLowerCase() === g.toLowerCase()));
   const submit = () => { if (busy) return; if (dirty) onSave(); else onCancel(); };
 
-  const rating = (
-    <div className="about-rating">
-      <div className="about-rating-line">
-        <RatingInput value={p.rating} busy={busy} onChange={onRate} />
-        <span className="creator-sub">{p.rating ? `${starsText(p.rating)} of 5` : "Not rated"}</span>
-      </div>
-    </div>
-  );
-
   if (!editing) {
     const facts = [
       (p.aliases || []).length > 0 && `aka ${p.aliases.join(", ")}`,
@@ -141,7 +130,6 @@ export default function PersonAbout({ person: p, attributes, editing, onEdit, dr
     const empty = !facts.length && !p.labels.length;
     return (
       <section className="person-about" aria-label="About">
-        {rating}
         <div className="about-summary">
           {empty ? <span className="creator-sub">No other names, gender, country or labels yet.</span> : (
             <>
@@ -170,7 +158,6 @@ export default function PersonAbout({ person: p, attributes, editing, onEdit, dr
 
   return (
     <section className="person-about" aria-label="About">
-      {rating}
       <form className="person-about-form" onSubmit={e => { e.preventDefault(); submit(); }}
             onKeyDown={e => { if (e.key === "Escape" && !dirty && !e.defaultPrevented) onCancel(); }}>
 

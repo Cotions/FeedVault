@@ -6,7 +6,7 @@ const SIZES = {
   chip:     { cls: " is-chip",                  file: "small" },   // 22 px, round
   card:     { cls: "",                          file: "small" },   // 36 px, round (Compact rows)
   portrait: { cls: " is-portrait",              file: "card" },    // 2:3, as wide as its box (Portraits cards)
-  hero:     { cls: " is-hero",                  file: "card" },    // 96 px, round (the person page's head)
+  hero:     { cls: " is-hero",                  file: "card" },    // 112 px, round (the person page's banner)
 };
 
 /* A person's picture, or their initial when they have none (or it cannot

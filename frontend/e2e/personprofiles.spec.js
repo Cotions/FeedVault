@@ -277,7 +277,9 @@ test("a person's page: their newest posts with See all, Review … Trash and the
     const tops = new Set(await tiles.evaluateAll(els => els.map(e => e.offsetTop)));            // not moved by their rise
     expect(tops.size).toBeLessThanOrEqual(2);
     await expect(posts.getByRole("link", { name: "See all" })).toHaveAttribute("href", `/?person=${person.id}`);
-    await expect(page.locator(".person-hero").getByRole("link")).toHaveCount(0);   // no button row: the picture, rating and About
+    // The banner: one chip per account, each to the account (no action row: those are in the ⋯ menu).
+    await expect(page.locator(".person-banner .banner-chip")).toHaveCount(person.accounts.length);
+    await expect(page.locator(".person-banner").getByRole("button", { name: /^Review|^Trash/ })).toHaveCount(0);
     const menu = await openMenu(page, page.locator(".page-head"), `More for ${person.name}`);
     // Duplicates says how many groups of their own posts there are, when any (#287).
     expect((await itemsOf(menu)).map(t => t.replace(/^Duplicates \(\d+\)$/, "Duplicates")))

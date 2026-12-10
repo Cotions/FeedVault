@@ -288,8 +288,8 @@ test("a person's ⋯ menu: Rename gives focus back to it, Delete person still as
     await expect(page.locator("h2.page-title")).toHaveText(name);
     await idle(page);
     const head = page.locator(".page-head");
-    // No back button (#258), only the ⋯ menu; no Rename, Delete person or Mute in sight.
-    await expect(head.locator(".btn-back")).toHaveCount(0);
+    // Back (the creator page's title row, after ChannelVault's) and the ⋯ menu; no Rename, Delete person or Mute in sight.
+    await expect(head.locator(".btn-back")).toHaveCount(1);
     await expect(head.getByRole("button", { name: "Rename" })).toHaveCount(0);
     await expect(head.getByRole("button", { name: /Delete person/ })).toHaveCount(0);
     const more = page.getByRole("button", { name: `More for ${name}`, exact: true });

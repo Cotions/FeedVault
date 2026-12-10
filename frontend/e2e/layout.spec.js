@@ -437,7 +437,8 @@ test("the person page and the Links page line up", async ({ page }, testInfo) =>
     const at = `person page at ${s.label}`;
     const m = await page.evaluate(() => {
       const box = e => e.getBoundingClientRect();
-      const nav = box(document.querySelector(".about-rating-line"));
+      const nav = box(document.querySelector(".person-banner-handle"));
+      const top = box(document.querySelector(".person-banner-top"));
       const mute = box(document.querySelector(".person-state .state-chip"));
       const sections = [...document.querySelectorAll(".person-section")];
       const accounts = sections.find(x => x.querySelector(".card-title")?.textContent.startsWith("Accounts"));
@@ -445,7 +446,7 @@ test("the person page and the Links page line up", async ({ page }, testInfo) =>
       const bio = document.querySelector(".bio-import"), add = document.querySelector(".person-link-add");
       const title = box(add.querySelector(".link-form-title input")), button = box(add.querySelector(".link-form-actions > :last-child"));
       return {
-        nav: nav.top + nav.height / 2, mute: mute.top + mute.height / 2, muteRight: mute.right, sectionRight: box(accounts).right,
+        nav: nav.top + nav.height / 2, mute: mute.top + mute.height / 2, muteRight: mute.right, sectionRight: top.right,
         rules: sections.slice(1).map((x, i) => ({ border: parseFloat(style(x).borderTopWidth), top: box(x).top, above: box(sections[i]).bottom })),
         bioInAccounts: accounts.contains(bio), bio: box(bio), add: box(add),
         dashed: [style(bio).borderTopStyle, style(add).borderTopStyle],
@@ -454,8 +455,8 @@ test("the person page and the Links page line up", async ({ page }, testInfo) =>
         titleRight: title.right, buttonRight: button.right,
       };
     });
-    if (!near(m.nav, m.mute, 2)) problems.push(`${at}: the muted marker is centred at y=${m.mute}, the rating at y=${m.nav}`);
-    if (!near(m.muteRight, m.sectionRight)) problems.push(`${at}: the muted marker ends at x=${m.muteRight}, the sections at x=${m.sectionRight}`);
+    if (!near(m.nav, m.mute, 2)) problems.push(`${at}: the muted marker is centred at y=${m.mute}, the main handle at y=${m.nav}`);
+    if (!near(m.muteRight, m.sectionRight)) problems.push(`${at}: the muted marker ends at x=${m.muteRight}, the banner's content at x=${m.sectionRight}`);
     m.rules.forEach((r, i) => {
       if (r.border < 1) problems.push(`${at}: section ${i + 2} has no rule above it`);
       if (r.top < r.above - 0.5) problems.push(`${at}: section ${i + 2} (top ${r.top}) overlaps the one before it (bottom ${r.above})`);

@@ -140,22 +140,18 @@ test("a person's rating on a phone (390 and 375 wide): the stars fit, a tap rate
       const stars = page.getByRole("slider", { name: "Rating: 3.5 of 5" });
       await stars.scrollIntoViewIfNeeded();
       await expect(stars).toBeInViewport({ ratio: 1 });
-      const m = await page.locator(".about-rating").evaluate(el => {
-        const line = el.querySelector(".about-rating-line");
+      const m = await page.locator(".page-head").evaluate(el => {
         const s = el.querySelector(".rating-input").getBoundingClientRect();
-        const t = line.querySelector(".creator-sub").getBoundingClientRect();
         return {
-          line: [line.scrollWidth, line.clientWidth],
+          head: [el.scrollWidth, el.clientWidth],
           page: [document.documentElement.scrollWidth, document.documentElement.clientWidth],
-          starsRight: s.right, starsHeight: s.height, textLeft: t.left, textRight: t.right,
-          field: el.getBoundingClientRect().right,
+          starsRight: s.right, starsHeight: s.height, field: el.getBoundingClientRect().right,
         };
       });
-      expect(m.line[0]).toBeLessThanOrEqual(m.line[1]);              // nothing wider than its row
+      expect(m.head[0]).toBeLessThanOrEqual(m.head[1]);              // nothing wider than the title's row
       expect(m.page[0]).toBeLessThanOrEqual(m.page[1]);              // no sideways scroll
-      expect(m.textLeft).toBeGreaterThanOrEqual(m.starsRight);       // "3.5 of 5" beside the stars, not over them
-      expect(m.textRight).toBeLessThanOrEqual(m.field + 0.5);
-      expect(m.starsHeight).toBeGreaterThanOrEqual(24);
+      expect(m.starsRight).toBeLessThanOrEqual(m.field + 0.5);
+      expect(m.starsHeight).toBeGreaterThanOrEqual(24);       // 20px stars and their padding: a 24px target
     }
     // A tap on the right half of the fifth star: five stars.
     const box = await page.locator(".rating-input").boundingBox();
