@@ -208,6 +208,41 @@ def test_dashboard_fallback_says_nothing_of_files_outside_it(env, client, monkey
     assert client.get("/assets/app.js").data == b"1"
 
 
+def test_built_assets_are_sent_precompressed_and_cached_for_good(env, client, monkeypatch):
+    # The build's hashed assets never change under their name: kept for good
+    # (immutable), and their brotli or gzip copy sent as is to a browser that
+    # takes it. index.html and the licence texts are revalidated as before.
+    import config
+    static = env["tmp"] / "dist"
+    (static / "assets").mkdir(parents=True)
+    (static / "index.html").write_text("<p>dashboard</p>")
+    (static / "assets" / "index-AbCd1234.js").write_text("plain")
+    (static / "assets" / "index-AbCd1234.js.br").write_bytes(b"brotli")
+    (static / "assets" / "index-AbCd1234.js.gz").write_bytes(b"gzipped")
+    (static / "assets" / "index-EfGh5678.css").write_text("css")
+    (static / "assets" / "fonts-x.LICENSE.txt").write_text("OFL")
+    (static / "assets" / "fonts-x.LICENSE.txt.gz").write_bytes(b"never")
+    monkeypatch.setattr(config, "static_dir", lambda: str(static))
+    for accept, body, coding in (("gzip, deflate, br, zstd", b"brotli", "br"), ("gzip", b"gzipped", "gzip"),
+                                 ("br;q=0, gzip", b"gzipped", "gzip"), ("", b"plain", None),
+                                 ("identity", b"plain", None)):
+        r = client.get("/assets/index-AbCd1234.js", headers={"Accept-Encoding": accept})
+        assert (r.status_code, r.data, r.headers.get("Content-Encoding")) == (200, body, coding), accept
+        assert r.mimetype == "text/javascript"
+        assert r.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+        assert "Accept-Encoding" in r.headers["Vary"]
+        assert "frame-ancestors 'none'" in r.headers["Content-Security-Policy"]
+    css = client.get("/assets/index-EfGh5678.css", headers={"Accept-Encoding": "br, gzip"})
+    assert (css.data, css.headers.get("Content-Encoding"), css.mimetype) == (b"css", None, "text/css")
+    assert "immutable" in css.headers["Cache-Control"]
+    # A copy is never a URL of its own and never stands for a licence text.
+    lic = client.get("/assets/fonts-x.LICENSE.txt", headers={"Accept-Encoding": "gzip"})
+    assert (lic.data, lic.headers.get("Content-Encoding"), lic.headers["Cache-Control"]) == (b"OFL", None, "no-cache")
+    for page in ("/", "/settings"):
+        r = client.get(page, headers={"Accept-Encoding": "br, gzip"})
+        assert (r.data, r.headers["Cache-Control"]) == (b"<p>dashboard</p>", "no-cache")
+
+
 # ---------------------------------------------------------------------------
 # /media and symlinks (#73)
 # ---------------------------------------------------------------------------
