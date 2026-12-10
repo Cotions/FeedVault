@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { getConfig, saveConfig, browse, startJob, saveToolPaths, saveInstaloaderSettings, saveSettings, cleanInfoJsonCookies, getDownloaders, checkDownloaders, saveSourceDefaults, createPreset, updatePreset, deletePreset, saveProfileOnlyPlatforms } from "../lib/api";
+import { getConfig, saveConfig, browse, startJob, saveToolPaths, saveInstaloaderSettings, saveSettings, cleanInfoJsonCookies, getDownloaders, checkDownloaders, saveSourceDefaults, createPreset, updatePreset, deletePreset, saveProfileOnlyPlatforms, getSources, updateSource } from "../lib/api";
 import { useApi } from "../lib/useApi";
 import { useScan } from "../lib/scan";
 import { useJobs, ENDED, SLIM_KIND, slimJobs } from "../lib/jobs";
 import { useToast } from "../lib/toast";
 import { JobLog } from "./Jobs";
 import { fmtAgo, fmtBytes, fmtFullDate, platformLabel, plural } from "../lib/fmt";
-import { PRESETS_MAX, PRESET_NAME_MAX, formError, formOf, optionsOf, optionsSummary, sameOptions } from "../lib/sourceOptions";
+import { PRESETS_MAX, PRESET_NAME_MAX, followers as presetFollowers, formError, formOf, optionsOf, presetLine, sameOptions } from "../lib/sourceOptions";
+import { refreshPresets } from "../lib/presetCatalog";
+import { sourceName } from "../lib/sources";
+import { OptionsSheet } from "../components/SettingsForm";
+import { StarterPrompt } from "../components/PresetPicker";
 import { MAX_LINK_LABEL, MAX_LINK_LABELS, linkSite } from "../lib/links";
 import { NoFfmpeg, SourceOptions, ToolBadge } from "../components/Sources";
 import PlatformIcon from "../components/PlatformIcon";
@@ -16,7 +20,7 @@ import Icon from "../components/Icon";
 import PathText from "../components/PathText";
 import ConfirmDialog from "../components/ConfirmDialog";
 import DiscardDialog from "../components/DiscardDialog";
-import { useOneEdit, useUnsaved } from "../lib/unsaved";
+import { useUnsaved } from "../lib/unsaved";
 import AppearanceSettings from "../components/AppearanceSettings";
 import ProfileSettings from "../components/ProfileSettings";
 import BrowserPick from "../components/BrowserPick";
@@ -1033,21 +1037,21 @@ function MetadataCard({ current, ffmpeg = true, onSaved }) {
   );
 }
 
-/* A preset's one line: what it downloads. */
-const presetLine = (block, options) => optionsSummary({ ...block, options }) || "new posts";
+/* "used by 12 profiles", or "no profile" */
+const usedBy = n => (n ? `used by ${plural(n, "profile")}` : "no profile");
 
-/* One preset's form, in place under its row: its name (Default's is
-   fixed) and the options a source's Custom form has, then Save, Cancel
-   and, for a named one, Delete (asked first: the profiles that follow it
-   go back to Default). ``preset``: "default", a named preset, or null
-   for a new one, which starts as a copy of Default. onDirty(bool): the
-   card asks before another one opens, or Cancel closes this one
-   (onCancel), over unsaved edits. */
-function PresetEditor({ block, preset, config, onClose, onCancel, onSaved, onDirty, onPageDirty }) {
+/* One preset's form, in a wide sheet (components/SettingsForm.jsx): its
+   name (Default's is fixed), how many profiles follow it, the options form
+   with what differs from Default marked, then Save and Cancel pinned at the
+   bottom and, for a named one, Delete (asked first: the profiles that
+   follow it go back to Default). ``preset``: "default", a named preset, or
+   null for a new one, which starts as a copy of Default. */
+function PresetEditor({ block, preset, config, onClose, onSaved }) {
   const { tool, platform, choices } = block;
   const isDefault = preset === "default";
   const named = preset && !isDefault ? preset : null;
   const where = `${platformLabel(platform)} (${tool})`;
+  const [base] = useState(() => formOf(block.defaults, choices));
   const [saved] = useState(() => formOf(named ? named.options : block.defaults, choices));
   const [form, setForm] = useState(saved);
   const [name, setName] = useState(named?.name || "");
@@ -1057,12 +1061,10 @@ function PresetEditor({ block, preset, config, onClose, onCancel, onSaved, onDir
   const [dlgErr, setDlgErr] = useState(null);
   const toast = useToast();
   const dirty = !sameOptions(form, saved, choices) || name.trim() !== (named?.name || "");
-  useReportDirty(onPageDirty, `Preset: ${named?.name || (isDefault ? "Default" : "new")}, ${where}`, dirty);
-  useEffect(() => { onDirty(dirty); }, [onDirty, dirty]);
-  useEffect(() => () => onDirty(false), [onDirty]);
   const problem = formError(form, choices);
   const session = (config[tool] || {}).session;
   const unnamed = !isDefault && !name.trim();
+  const followers = isDefault ? block.default_sources : named?.sources || 0;
 
   async function save() {
     setBusy(true);
@@ -1074,6 +1076,7 @@ function PresetEditor({ block, preset, config, onClose, onCancel, onSaved, onDir
           : await createPreset({ tool, platform, name: name.trim(), options });
       if (!r?.ok) { setMsg(r?.error || "Save failed."); return; }
       toast(`${isDefault ? "Default" : name.trim()}: preset saved for ${where}.`);
+      refreshPresets();
       onClose();
       onSaved();
     } catch (err) {
@@ -1090,6 +1093,7 @@ function PresetEditor({ block, preset, config, onClose, onCancel, onSaved, onDir
       const r = await deletePreset(named.id);
       if (!r?.ok) { setDlgErr(r?.error || "Could not delete it."); return; }
       toast(`Preset ${named.name} deleted${r.sources ? `: ${plural(r.sources, "profile")} back on Default` : ""}.`);
+      refreshPresets();
       onClose();
       onSaved();
     } catch (err) {
@@ -1100,51 +1104,157 @@ function PresetEditor({ block, preset, config, onClose, onCancel, onSaved, onDir
   }
 
   return (
-    <div className="preset-editor">
-      <div className="preset-name-line">
-        <span className="preset-name-label">Name</span>
-        {isDefault ? <><b>Default</b><span className="dim">new profiles start on it</span></> : (
-          <input type="text" className="page-filter" aria-label="Preset name" maxLength={PRESET_NAME_MAX} value={name}
-                 placeholder="Images only, Weekly…" autoFocus={!named} onChange={e => { setName(e.target.value); setMsg(null); }} />
-        )}
-      </div>
-      <SourceOptions tool={tool} platform={platform} target={null} choices={choices} session={session} form={form}
-                     onChange={f => { setForm(f); setMsg(null); }} metadata={{ setting: config[tool]?.metadata }} />
-      <div className="settings-actions">
-        <button type="button" className="btn-primary" disabled={busy || unnamed || !!problem || (!!preset && !dirty)} onClick={save}>
-          {busy ? "Saving…" : "Save"}
+    <OptionsSheet
+      className="preset-editor"
+      title={isDefault ? `Default preset · ${where}` : named ? `Preset ${named.name} · ${where}` : `New preset · ${where}`}
+      subtitle={
+        <span>
+          {isDefault ? "New profiles start on it. " : named ? "" : "Starts as a copy of Default. "}
+          {named || isDefault ? `${cap(usedBy(followers))}: a change reaches ${followers === 1 ? "it" : "them"} from the next sync.`
+            : "Pick it on a profile's row once it is saved."}
+        </span>
+      }
+      dirty={dirty}
+      busy={busy}
+      error={msg || problem || (unnamed && dirty ? "Give it a name." : null)}
+      saveDisabled={unnamed || !!problem || (!!preset && !dirty)}
+      onSave={save}
+      onClose={onClose}
+      discardText={`The changes to ${isDefault ? "Default" : named?.name || "the new preset"} (${where}) are not saved.`}
+      footerStart={named && (
+        <button type="button" className="btn-danger-soft" disabled={busy} onClick={() => { setDlgErr(null); setDeleting(true); }}>
+          <Icon name="trash" size={13} />Delete…
         </button>
-        <button type="button" className="btn-ghost" disabled={busy} onClick={onCancel}>Cancel</button>
-        {named && <>
-          <div className="page-head-spacer" />
-          <button type="button" className="btn-danger-soft" disabled={busy} onClick={() => { setDlgErr(null); setDeleting(true); }}>
-            <Icon name="trash" size={13} />Delete…
-          </button>
-        </>}
-      </div>
-      {(problem || msg) && <div className="msg err" role="alert">{problem || msg}</div>}
+      )}
+    >
+      <section className="setting-section preset-name-card">
+        <div className="setting-rows">
+          <div className="setting-row">
+            <div className="setting-row-text">
+              <span className="setting-row-labelline"><span className="setting-row-label">Name</span></span>
+              <span className="setting-row-help">
+                {isDefault ? "Default's name is fixed: every platform has one." : "Short and plain: what a profile on it gets, e.g. “Images only”, “Weekly”."}
+              </span>
+            </div>
+            <div className="setting-row-control">
+              {isDefault ? <b>Default</b> : (
+                <input type="text" className="page-filter preset-name-input" aria-label="Preset name" maxLength={PRESET_NAME_MAX} value={name}
+                       placeholder="Images only, Weekly…" autoFocus={!named} onChange={e => { setName(e.target.value); setMsg(null); }} />
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+      <SourceOptions tool={tool} platform={platform} target={null} choices={choices} session={session} form={form}
+                     onChange={f => { setForm(f); setMsg(null); }} metadata={{ setting: config[tool]?.metadata, ffmpeg: config.ffmpeg }}
+                     base={isDefault ? null : base} baseLabel="Default" />
       <ConfirmDialog open={deleting} danger busy={busy} error={dlgErr} title={`Delete the preset ${named?.name}?`}
                      confirmLabel="Delete preset" onConfirm={remove} onCancel={() => setDeleting(false)}>
         {named?.sources ? `${plural(named.sources, "profile")} of ${where} follow${named.sources === 1 ? "s" : ""} it: `
           + `${named.sources === 1 ? "it goes" : "they go"} back to Default.` : "No profile follows it."}
       </ConfirmDialog>
-    </div>
+    </OptionsSheet>
+  );
+}
+
+const cap = s => s[0].toUpperCase() + s.slice(1);
+
+/* The profiles on one preset (``from``: { value: "default" | an id |
+   "custom", name }) moved to another, ticked ones only: each is saved as
+   picking the preset on its row would (a Custom one's own options go). One
+   whose sync is queued or running is refused by the backend: counted and
+   left. */
+function MoveProfilesDialog({ block, from, onClose, onMoved }) {
+  const toast = useToast();
+  const { data, error: loadError } = useApi(getSources);
+  const list = data ? presetFollowers(data.sources, block, from.value) : null;
+  const targets = [{ id: "", name: "Default" }, ...block.presets].filter(p => (p.id || "default") !== from.value);
+  const [to, setTo] = useState(targets[0]?.id ?? "");
+  const [skipped, setSkipped] = useState(() => new Set());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const where = `${platformLabel(block.platform)} (${block.tool})`;
+  const chosen = (list || []).filter(s => !skipped.has(s.id));
+  const toName = targets.find(p => p.id === to)?.name || "Default";
+
+  async function move() {
+    setBusy(true);
+    setError(null);
+    let moved = 0;
+    const failed = [];
+    try {
+      for (const s of chosen) {
+        const r = await updateSource(s.id, { preset: to || null });
+        if (r?.ok) moved += 1;
+        else failed.push(`${sourceName(s)}: ${r?.error || "not moved"}`);
+      }
+    } catch (err) {
+      failed.push(err.message);
+    } finally {
+      setBusy(false);
+    }
+    if (moved) {
+      toast(`${plural(moved, "profile")} moved to ${toName}.`);
+      refreshPresets();
+      onMoved();
+    }
+    if (failed.length) setError(`${failed.length} not moved: ${failed.slice(0, 3).join("; ")}${failed.length > 3 ? "…" : ""}`);
+    else onClose();
+  }
+
+  return (
+    <ConfirmDialog open title={`Move the profiles on ${from.name} · ${where}`} busy={busy} error={error || loadError?.message}
+                   confirmLabel={chosen.length === 1 ? `Move 1 profile to ${toName}` : `Move ${chosen.length} profiles to ${toName}`}
+                   confirmDisabled={!list || !chosen.length || !targets.length} onConfirm={move} onCancel={onClose}>
+      <p>
+        {from.value === "custom" ? "These profiles have options of their own: moved, they follow the preset and their own options go."
+          : "They follow the preset picked here from their next sync."}
+      </p>
+      <label className="move-to">
+        <span className="preset-name-label">Move to</span>
+        <select className="sort-select" aria-label="Preset to move them to" value={to} onChange={e => setTo(e.target.value)}>
+          {targets.map(p => <option key={p.id || "default"} value={p.id}>{p.name}</option>)}
+        </select>
+      </label>
+      {!list ? <div className="dim">Loading the profiles…</div> : !list.length ? <div className="dim">No profile follows it.</div> : (
+        <div className="move-list" role="group" aria-label="Profiles to move">
+          <label className="move-item move-all">
+            <input type="checkbox" checked={!skipped.size} ref={el => { if (el) el.indeterminate = skipped.size > 0 && skipped.size < list.length; }}
+                   onChange={() => setSkipped(skipped.size ? new Set() : new Set(list.map(s => s.id)))} />
+            <b>All {list.length}</b>
+          </label>
+          {list.map(s => (
+            <label key={s.id} className="move-item">
+              <input type="checkbox" checked={!skipped.has(s.id)}
+                     onChange={() => setSkipped(k => { const n = new Set(k); if (n.has(s.id)) n.delete(s.id); else n.add(s.id); return n; })} />
+              <span className="move-name" title={sourceName(s)}>{sourceName(s)}</span>
+              {s.person && <span className="dim move-person">{s.person.name}</span>}
+            </label>
+          ))}
+        </div>
+      )}
+    </ConfirmDialog>
   );
 }
 
 /* One platform's presets: Default, then the named ones, each a row with
-   what it downloads, how many profiles follow it and Edit; and New preset. */
-function PresetGroup({ block, config, edit, onSaved, onDirty }) {
+   what it downloads, how many profiles use it, Move… (its profiles to
+   another preset) and Edit; the Custom profiles, which follow none; New
+   preset; and, while there is only Default, the nudge to make some. */
+function PresetGroup({ block, config, edit, onSaved }) {
   const { tool, platform } = block;
   const key = `${tool}:${platform}`;
   const where = `${platformLabel(platform)} (${tool})`;
+  const [moving, setMoving] = useState(null);
   const rows = [{ id: "default", name: "Default", options: block.defaults, sources: block.default_sources, preset: "default" },
                 ...block.presets.map(p => ({ ...p, preset: p }))];
-  const editor = preset => (
-    <PresetEditor block={block} preset={preset} config={config} onClose={edit.close} onCancel={() => edit.open(null)}
-                  onSaved={onSaved} onDirty={edit.onDirty} onPageDirty={onDirty} />
-  );
   const full = block.presets.length >= PRESETS_MAX;
+  const open = edit.editing?.startsWith(`${key}:`) ? edit.editing.slice(key.length + 1) : null;
+  const editing = open === "new" ? null : open === "default" ? "default" : block.presets.find(p => p.id === open);
+  const move = (value, name, count) => count > 0 && (
+    <button type="button" className="btn-link preset-move" aria-label={`Move the profiles on ${name}, ${where}`}
+            title={`Move some or all of them to another preset`} onClick={() => setMoving({ value, name })}>Move…</button>
+  );
   return (
     <section className="preset-group" data-presets={key} aria-label={`Presets of ${where}`}>
       <div className="preset-group-head">
@@ -1152,47 +1262,56 @@ function PresetGroup({ block, config, edit, onSaved, onDirty }) {
         <b>{platformLabel(platform)}</b>
         <ToolBadge tool={tool} />
         <span className="dim preset-group-count">
-          {plural(block.sources, "account")}{block.custom > 0 && ` · ${block.custom} custom`}
+          {plural(block.sources, "profile")}{block.custom > 0 && ` · ${block.custom} custom`}
         </span>
       </div>
       <ul className="preset-list">
         {rows.map(r => {
           const line = presetLine(block, r.options);
-          const open = edit.editing === `${key}:${r.id}`;
           return (
-            <li key={r.id} className={`preset-row${open ? " is-open" : ""}`} data-preset={r.id}>
+            <li key={r.id} className="preset-row" data-preset={r.id}>
               <span className="preset-row-head">
                 <b className="preset-name" title={r.name}>{r.name}</b>
+                {r.id === "default" && <span className="chip preset-default-chip" title="New profiles start on it">new profiles</span>}
                 <span className="dim preset-summary" title={line}>{line}</span>
-                <span className="dim preset-count">{plural(r.sources, "account")}</span>
-                <button type="button" className="btn-link" aria-expanded={open} aria-label={`Edit ${r.name}, ${where}`}
-                        onClick={() => edit.open(open ? null : `${key}:${r.id}`)}>Edit</button>
+                <span className={`preset-count${r.sources ? "" : " dim"}`}>{usedBy(r.sources)}</span>
+                <span className="preset-row-actions">
+                  {move(r.id, r.name, r.sources)}
+                  <button type="button" className="btn-link" aria-label={`Edit ${r.name}, ${where}`}
+                          onClick={() => edit.open(`${key}:${r.id}`)}>Edit</button>
+                </span>
               </span>
-              {open && editor(r.preset)}
             </li>
           );
         })}
-        {/* The accounts with settings of their own follow no preset: the
-            count adds up, and the row opens them in Creators → Sources (#268). */}
+        {/* The profiles with settings of their own follow no preset: the
+            count adds up; the row opens them in Creators → Sources (#268),
+            and Move… puts them on a preset. */}
         {block.custom > 0 && (
-          <li className="preset-row" data-preset="custom">
-            <Link to={`/creators?${new URLSearchParams({ sources: "custom", platform, tool })}`} className="preset-row-head preset-custom-link"
-                  title={`The ${platformLabel(platform)} accounts with settings of their own, in Creators → Sources`}>
-              <b className="preset-name">Custom</b>
-              <span className="dim preset-summary">their own settings</span>
-              <span className="dim preset-count">{plural(block.custom, "account")}</span>
-              <Icon name="chevRight" size={14} className="preset-custom-chev" />
-            </Link>
+          <li className="preset-row is-custom" data-preset="custom">
+            <span className="preset-row-head">
+              <Link to={`/creators?${new URLSearchParams({ sources: "custom", platform, tool })}`} className="preset-custom-link"
+                    title={`The ${platformLabel(platform)} profiles with settings of their own, in Creators → Sources`}>
+                <b className="preset-name">Custom</b>
+                <Icon name="chevRight" size={14} className="preset-custom-chev" />
+              </Link>
+              <span className="dim preset-summary" title="their own options, no preset: move them onto one">their own options, no preset: move them onto one</span>
+              <span className="preset-count">{usedBy(block.custom)}</span>
+              <span className="preset-row-actions">{move("custom", "Custom", block.custom)}</span>
+            </span>
           </li>
         )}
       </ul>
-      {edit.editing === `${key}:new` ? editor(null) : (
-        <button type="button" className="btn-link preset-new" disabled={full} aria-label={`New preset, ${where}`}
-                title={full ? `${PRESETS_MAX} presets at most per platform` : `Starts as a copy of Default`}
-                onClick={() => edit.open(`${key}:new`)}>
-          <Icon name="plus" size={12} />New preset
-        </button>
+      {block.presets.length === 0 && <StarterPrompt block={block} onCreated={onSaved} />}
+      <button type="button" className="btn-link preset-new" disabled={full} aria-label={`New preset, ${where}`}
+              title={full ? `${PRESETS_MAX} presets at most per platform` : `Starts as a copy of Default`}
+              onClick={() => edit.open(`${key}:new`)}>
+        <Icon name="plus" size={12} />New preset
+      </button>
+      {open && (
+        <PresetEditor key={open} block={block} preset={editing ?? null} config={config} onClose={() => edit.open(null)} onSaved={onSaved} />
       )}
+      {moving && <MoveProfilesDialog block={block} from={moving} onClose={() => setMoving(null)} onMoved={onSaved} />}
     </section>
   );
 }
@@ -1201,32 +1320,36 @@ function PresetGroup({ block, config, edit, onSaved, onDirty }) {
    tool (docs/API.md "Presets"). Each has a Default, which new profiles
    start on (added one by one, from a person, a suggestion or the
    userscript), and the named ones made here; a profile picks one on its
-   row. One opens for editing at a time. The platforms nobody uses yet
-   (no profile, no preset, a built-in Default) wait behind "Show unused"
-   (#237). */
-function PresetsCard({ blocks, config, onSaved, onDirty }) {
+   row. One opens for editing at a time, in a sheet. The platforms nobody
+   uses yet (no profile, no preset, a built-in Default) wait behind "Show
+   unused" (#237). */
+function PresetsCard({ blocks, config, onSaved }) {
   const ref = useRef(null);
   const location = useLocation();
-  const edit = useOneEdit();
+  const [editing, setEditing] = useState(null);
+  const edit = { editing, open: setEditing };
   const [unused, setUnused] = useState(false);
   useEffect(() => {
     if (location.hash === "#presets" || location.hash === "#download-defaults") ref.current?.scrollIntoView({ block: "start" });
   }, [location.hash, location.key]);
   const used = b => b.sources > 0 || b.presets.length > 0 || b.set.length > 0;
   const rest = blocks.filter(b => !used(b)).length;
-  const shown = blocks.filter(b => unused || used(b) || edit.editing?.startsWith(`${b.tool}:${b.platform}:`));
+  const shown = blocks.filter(b => unused || used(b) || editing?.startsWith(`${b.tool}:${b.platform}:`));
+  const bare = shown.filter(b => b.sources > 0 && !b.presets.length).length;
   return (
     <div className="card" id="presets" ref={ref}>
       {/* The card's old name, still linked to. */}
       <span id="download-defaults" />
       <div className="card-title">Presets</div>
       <p className="page-lede">
-        What a profile downloads. Each platform has a Default, which new profiles start on; make others beside it and
-        pick one on a profile&rsquo;s row. A change reaches every profile that follows the preset from its next sync.
+        The way to set what a profile downloads: make a preset once (&ldquo;Full archive&rdquo;, &ldquo;Images only&rdquo;,
+        &ldquo;Weekly&rdquo;…), then pick it on each profile&rsquo;s row. A change reaches every profile on it from its next
+        sync. Each platform has a Default, which new profiles start on.
+        {bare > 0 && <> <b className="preset-lede-nudge">{bare === 1 ? "1 platform has" : `${bare} platforms have`} only Default.</b></>}
       </p>
       <div className="preset-groups">
         {shown.map(b => (
-          <PresetGroup key={`${b.tool}:${b.platform}`} block={b} config={config} edit={edit} onSaved={onSaved} onDirty={onDirty} />
+          <PresetGroup key={`${b.tool}:${b.platform}`} block={b} config={config} edit={edit} onSaved={onSaved} />
         ))}
         {!shown.length && <div className="empty">No profile yet. Show the unused platforms to set their presets first.</div>}
       </div>
@@ -1235,9 +1358,6 @@ function PresetsCard({ blocks, config, onSaved, onDirty }) {
           {unused ? `Hide unused (${rest})` : `Show unused (${rest})`}
         </button>
       )}
-      <DiscardDialog open={edit.asking} onDiscard={edit.discard} onKeep={edit.keep}>
-        The preset being edited has unsaved changes.
-      </DiscardDialog>
     </div>
   );
 }
@@ -1862,7 +1982,7 @@ export default function Settings() {
                 </SettingsMore>
               </div>
               <div className="settings-group" hidden={tab !== "sync"}>
-                <PresetsCard blocks={config.source_defaults || []} config={config} onSaved={reload} onDirty={onDirty} />
+                <PresetsCard blocks={config.source_defaults || []} config={config} onSaved={reload} />
                 <SchedulesCard paused={config.schedules_paused === true} onSaved={reload} />
                 <DesktopCard on={config.desktop_notifications === true} onSaved={reload} />
                 <SettingsMore title="More sync settings" sum="profile-only platforms, metadata files">

@@ -19,8 +19,9 @@ import {
   SourcePersonDialog, SourcePreset, SourceStatus, SyncButton, ToolBadge, useSourceActions,
 } from "./Sources";
 
-/* What a source shows on a profile's line: the preset it follows, then
-   where its sync stands, in one compact state: its badge and a few words
+/* What a source shows on a profile's line: the preset it follows (its
+   picker, which names it; never the options themselves: those are in the
+   picker's list and the details), then where its sync stands, in one compact state: its badge and a few words
    when it failed (the sentence is the title, and in the details), else
    when it last synced, then when it syncs next. One chip in their place
    for one set to Don't sync, and for a profile only (its preset is in its
@@ -189,7 +190,7 @@ function SourceProfile({ profile, personName, personOff, busy, job, jobOf, onSyn
             a && { label: "Show feed", icon: "feed", to: authorFeedPath(a.platform, a), title: "This account's posts" },
             details.item,
             "separator",
-            items.options, items.preset, items.custom, items.history, a && noSync.item,
+            items.options, items.preset, items.custom, items.saveAs, items.history, a && noSync.item,
             "separator",
             items.move,
             { label: "Unlink", icon: "close", disabled: busy, onSelect: () => onUnlink(profile),
@@ -223,7 +224,7 @@ function SourceLine({ source: s, job, onSync, onSaved, onRemove }) {
           <ActionMenu className="link-menu" label={`More for ${act.name}`} items={[
             items.open,
             "separator",
-            items.options, items.preset, items.custom, items.history,
+            items.options, items.preset, items.custom, items.saveAs, items.history,
             "separator",
             { label: "Remove source", icon: "trash", danger: true, disabled: !!job, onSelect: () => onRemove(s),
               title: job ? "Cancel its sync first" : "Stop syncing it; files and posts stay" },

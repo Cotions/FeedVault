@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import {
-  acceptRename, createPerson, createSource, cancelJob, dismissRename, getPeople, getScripts, giveSourceTool, resolveSource,
+  acceptRename, createPerson, createSource, cancelJob, dismissRename, getPeople, giveSourceTool, resolveSource,
   setSourcePerson, updateSource,
 } from "../lib/api";
 import { useApi } from "../lib/useApi";
@@ -12,20 +12,24 @@ import { DOWNLOADS, ERRORS, SETUP_ERRORS, downloadWanted, sourceName } from "../
 import { failureHint, healthBadge, lastGood, loginText } from "../lib/health";
 import { fmtAgo, fmtFullDate, fmtIn, fmtInt, platformLabel, safeUrl } from "../lib/fmt";
 import {
-  FIRST_POSTS_MAX, MEDIA, PRESET_CUSTOM, PRESET_ONLY, SCHEDULES, customBody, downloadOn, firstPostsEach, formError, formOf,
-  kindEffect, kindLabel, mediaEffect, metadataEffect, metadataLabel, needsLogin, optionsSummary, presetBody, presetName,
-  presetValue, resolvedPreset, restoreBody, sameOptions, scheduleShort, scheduleText, scriptHref, toggleKind, today,
+  PRESET_CUSTOM, PRESET_ONLY, customBody, downloadOn, formError, formOf, kindLabel, needsLogin, optionsSummary, presetBody,
+  presetName, presetValue, resolvedPreset, restoreBody, sameOptions, scheduleShort, scheduleText, scriptHref,
 } from "../lib/sourceOptions";
+import { blockOf, refreshPresets, usePresetBlocks } from "../lib/presetCatalog";
 import Icon from "./Icon";
 import ActionMenu from "./ActionMenu";
 import PlatformIcon from "./PlatformIcon";
-import BrowserPick from "./BrowserPick";
-import { cookiesSession } from "../lib/browserProfiles";
 import ConfirmDialog from "./ConfirmDialog";
 import DiscardDialog from "./DiscardDialog";
 import { useUnsaved } from "../lib/unsaved";
 import { focusLost, restoreFocus, trapTab } from "../lib/layout";
 import PersonPicker from "./PersonPicker";
+import SourceOptions, { NoFfmpeg } from "./SourceOptions";
+import { OptionsSheet } from "./SettingsForm";
+import { PresetChoices, PresetPicker, SaveAsPresetDialog, StarterPresetsDialog, StarterPrompt } from "./PresetPicker";
+
+// The options form and its ffmpeg note, where Settings has always imported them from.
+export { NoFfmpeg, SourceOptions };
 
 /* Where a source stands: its sync now (queued, waiting out the pause,
    running), else how its last one went. A failure is its badge and a few
@@ -192,23 +196,6 @@ export function SourceHealth({ source: s, job, onSaved, prompt = true }) {
   );
 }
 
-/* What a source follows (docs/API.md "Presets"), picked in one select:
-   Default, each named preset of its tool and platform, "Custom…" (its
-   own options, in a dialog) and, apart, "Profile only". ``presets``:
-   [{ id, name }]; ``custom``: whether Custom… is offered. */
-export function PresetSelect({ value, presets, onChange, label, title, disabled = false, custom = true, selectRef = null }) {
-  return (
-    <select ref={selectRef} className="sort-select preset-select" aria-label={label} title={title} value={value}
-            disabled={disabled} onChange={e => onChange(e.target.value)}>
-      <option value="">Default</option>
-      {(presets || []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-      {custom && <option value={PRESET_CUSTOM}>Custom…</option>}
-      <option disabled>──────────</option>
-      <option value={PRESET_ONLY}>Profile only (never download)</option>
-    </select>
-  );
-}
-
 /* "Not synced": its account or person is set to Don't sync (docs/API.md
    "Don't sync"), so the source is kept but never runs. */
 export function NotSyncedChip({ title = "Set to Don't sync: kept, never synced. Turn it off from the ⋯ menu of its card or page" }) {
@@ -247,6 +234,8 @@ export function useSourceActions({ source: s, job, onSync, onSaved, onLinked = o
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [presetting, setPresetting] = useState(false);
+  const [savingAs, setSavingAs] = useState(false);     // "Save as preset…" is asking
+  const [starting, setStarting] = useState(false);     // starter presets for its platform are offered
   const [linking, setLinking] = useState(false);
   const [history, setHistory] = useState(false);  // "Sync full history…" is asking
   const [busy, setBusy] = useState(false);
@@ -321,6 +310,9 @@ export function useSourceActions({ source: s, job, onSync, onSaved, onLinked = o
                                title: "Whether this account is downloaded" },
     custom: !off && !none && s.custom && { label: "Edit custom…", icon: "settings", disabled: !!job, onSelect: () => setEditing(true),
                                            title: job ? "Its sync is queued or running" : "Its own options" },
+    saveAs: !off && !none && s.custom && !only && { label: "Save as preset…", icon: "bookmark", disabled: !!job, onSelect: () => setSavingAs(true),
+                                                   title: job ? "Its sync is queued or running"
+                                                     : "Make its own options a preset of its platform, and follow it" },
     preset: !off && !none && only && { label: "Preset…", icon: "settings", onSelect: () => setPresetting(true),
                                        title: "Profile only: shown as theirs, never downloaded. Pick a preset to download it" },
     history: !quiet && !none && { label: "Sync full history…", icon: "refresh", disabled: !!job,
@@ -335,6 +327,8 @@ export function useSourceActions({ source: s, job, onSync, onSaved, onLinked = o
     <>
       {editing && !off && <SourceOptionsDialog source={s} onClose={() => setEditing(false)} onSaved={onSaved} />}
       {presetting && !off && <SourcePresetDialog source={s} onClose={() => setPresetting(false)} onSaved={onSaved} />}
+      {savingAs && !off && <SaveAsPresetDialog source={s} onClose={() => setSavingAs(false)} onSaved={onSaved} />}
+      {starting && <StarterBlock source={s} onClose={() => setStarting(false)} onCreated={() => onSaved?.(s)} />}
       {linking && <SourcePersonDialog source={s} onClose={() => setLinking(false)} onLinked={onLinked} />}
       <ConfirmDialog open={history} title={`Sync ${name}'s full history?`} confirmLabel="Sync full history" busy={busy}
                      error={error} onConfirm={fullHistory} onCancel={() => setHistory(false)}>
@@ -343,16 +337,33 @@ export function useSourceActions({ source: s, job, onSync, onSaved, onLinked = o
       </ConfirmDialog>
     </>
   );
-  return { name, off, only, none, quiet, busy, follow, items, dialogs };
+  return { name, off, only, none, quiet, busy, follow, items, dialogs, saveAs: () => setSavingAs(true), starters: () => setStarting(true) };
 }
 
-/* A source's preset select, as its row shows it: what it follows now in
+/* The presets of a source's platform, with their options, from the
+   shared list (lib/presetCatalog.js): its own ``presets`` name them only. */
+function usePresetsOf(s) {
+  const block = blockOf(usePresetBlocks(), s.tool, s.platform);
+  const presets = (s.presets || []).map(p => ({ ...p, options: block?.presets.find(x => x.id === p.id)?.options }));
+  return { block, presets };
+}
+
+/* Starter presets for a source's platform, from its picker. */
+function StarterBlock({ source: s, onClose, onCreated }) {
+  const { block } = usePresetsOf(s);
+  if (!block) return null;
+  return <StarterPresetsDialog block={block} onClose={onClose} onCreated={onCreated} />;
+}
+
+/* A source's preset picker, as its row shows it: what it follows now in
    its title, off while it syncs or saves. ``act``: its useSourceActions. */
 export function SourcePreset({ source: s, job, act }) {
   const summary = optionsSummary(s);
+  const { block, presets } = usePresetsOf(s);
   return (
-    <PresetSelect value={presetValue(s)} presets={s.presets} onChange={act.follow} disabled={!!job || act.busy}
-                  label={`Preset of ${act.name}`}
+    <PresetPicker value={presetValue(s)} presets={presets} block={block} onChange={act.follow} disabled={!!job || act.busy}
+                  label={`Preset of ${act.name}`} onOpen={refreshPresets}
+                  onSaveAsPreset={s.custom && !act.only ? act.saveAs : null} onStarters={act.starters}
                   title={job ? "Its sync is queued or running"
                     : act.only ? "Profile only: shown as theirs, never downloaded. Pick a preset to download it"
                       : `${presetName(s)}: ${summary || "new posts"}`} />
@@ -406,246 +417,13 @@ export function SourceRow({ source: s, job, onSync, onRemove, onSaved, onLinked 
       </span>
       {!quiet && <SyncButton source={s} job={job} onSync={onSync} />}
       <ActionMenu label={`More for ${name}`} items={[
-        items.open, items.options, items.custom, items.history, items.move, items.unlink,
+        items.open, items.options, items.custom, items.saveAs, items.history, items.move, items.unlink,
         "separator",
         { label: "Remove", icon: "trash", danger: true, disabled: !!job, onSelect: () => onRemove(s),
           title: job ? "Cancel its sync first" : "Forget this source; files and posts stay" },
       ]} />
       {act.dialogs}
     </li>
-  );
-}
-
-/* A set of download options, as far as the tool and platform let one
-   choose: content kinds, images or videos, a date floor, the first sync,
-   login, command, metadata files and schedule. Each with what it does in
-   one line. It is a preset's form (Settings → Presets) and a source's own
-   (Custom…). ``firstSync``: "only the last N posts" is offered (a preset,
-   or a source that has not synced yet). ``metadata``: { setting, ffmpeg },
-   for the Metadata files choice. */
-export function SourceOptions({ tool, platform, target, choices, session, form, onChange, firstSync = true, metadata = null }) {
-  const id = useId();
-  const each = firstPostsEach(tool, form.content, platform, target);
-  const set = patch => onChange({ ...form, ...patch });
-  const login = needsLogin(form, choices, session);
-  const toggle = k => onChange(toggleKind(form, k));
-  const setting = metadata?.setting || "full";
-  const modes = choices.metadata || [];
-  // A script runs instead of the tool's command: the choices before the
-  // picker are not used (its note says so), so they are dimmed and
-  // disabled while one is picked; the schedule still is (#149). Download
-  // stays open while it needs a login the sync lacks: that is refused
-  // either way, and unticking is the way out.
-  const unused = form.script
-    ? { disabled: true, className: "source-opt is-unused", title: "Not used: the script runs instead" }
-    : { className: "source-opt" };
-  return (
-    <div className="source-options">
-      {choices.content.length > 0 && (
-        <fieldset {...(login.length ? { className: "source-opt" } : unused)}>
-          <legend>Download</legend>
-          {choices.content.map(k => (
-            <label key={k} className="source-opt-line">
-              <input type="checkbox" checked={form.content.includes(k)} onChange={() => toggle(k)} />
-              <b>{kindLabel(platform, k)}</b>
-              <span className="dim">{kindEffect(platform, k)}{choices.login.includes(k) && " · needs a login"}</span>
-            </label>
-          ))}
-          {login.length > 0 && (
-            <div className="msg err source-msg" role="alert">
-              {login.map(k => kindLabel(platform, k)).join(", ")} need a logged-in session: set one in{" "}
-              <Link to={`/settings#login-${tool}`} className="text-link">Settings → Tools</Link>.
-            </div>
-          )}
-        </fieldset>
-      )}
-      {choices.media && (
-        <fieldset {...unused}>
-          <legend>Media</legend>
-          {MEDIA.map(([v, label]) => (
-            <label key={v} className="source-opt-line">
-              <input type="radio" name={`${id}-media`} checked={form.media === v} onChange={() => set({ media: v })} />
-              <b>{label}</b><span className="dim">{mediaEffect(tool, v)}</span>
-            </label>
-          ))}
-        </fieldset>
-      )}
-      <fieldset {...unused}>
-        <legend>Not older than</legend>
-        <label className="source-opt-line">
-          <input type="date" min="1970-01-01" max={today()} value={form.since} aria-label="Not older than"
-                 onChange={e => set({ since: e.target.value })} />
-          <span className="dim">{form.since ? "posts from before this day are never downloaded" : "no limit"}</span>
-          {form.since && <button type="button" className="btn-link" onClick={() => set({ since: "" })}>Clear</button>}
-        </label>
-      </fieldset>
-      {firstSync && choices.first_posts && (
-        <fieldset {...unused}>
-          <legend>First sync</legend>
-          <label className="source-opt-line">
-            <input type="radio" name={`${id}-first`} checked={form.first === "new"} onChange={() => set({ first: "new" })} />
-            <b>new posts</b>
-            <span className="dim">stops at the newest post FeedVault already has from the profile</span>
-          </label>
-          <label className="source-opt-line">
-            <input type="radio" name={`${id}-first`} checked={form.first === "last"}
-                   onChange={() => set({ first: "last", count: form.count || "50" })} />
-            <b>only the last</b>
-            <input type="number" min="1" max={FIRST_POSTS_MAX} step="1" className="source-opt-count"
-                   aria-label="Number of posts" value={form.count}
-                   onChange={e => set({ first: "last", count: e.target.value })} />
-            <b>posts</b>
-            <span className="dim">
-              {each && `${each.trim()} (up to ${each.includes("kind") ? form.content.length : "a few"} × the number); `}
-              later syncs only fetch newer ones
-            </span>
-          </label>
-        </fieldset>
-      )}
-      <SessionPicker value={form.session} onChange={session => set({ session })} unused={unused} />
-      <ScriptPicker tool={tool} value={form.script} onChange={script => set({ script })} />
-      {modes.length > 1 && (
-        <fieldset {...unused}>
-          <legend>Metadata files</legend>
-          <label className="source-opt-line">
-            <select className="sort-select" aria-label="Metadata files a sync writes" value={form.metadata}
-                    onChange={e => set({ metadata: e.target.value })}>
-              <option value="">as in Settings → Sync ({metadataLabel(setting)})</option>
-              {modes.map(m => <option key={m} value={m}>{metadataLabel(m)}</option>)}
-            </select>
-            <span className="dim">{metadataEffect(tool, form.metadata || setting)}</span>
-          </label>
-          {metadata?.ffmpeg === false && (form.metadata || setting) === "none" && <NoFfmpeg />}
-        </fieldset>
-      )}
-      <fieldset className="source-opt">
-        <legend>Schedule</legend>
-        {SCHEDULES.map(([v, label, effect]) => (
-          <label key={v} className="source-opt-line">
-            <input type="radio" name={`${id}-schedule`} checked={form.schedule === v} onChange={() => set({ schedule: v })} />
-            <b>{label}</b><span className="dim">{effect}</span>
-          </label>
-        ))}
-      </fieldset>
-    </div>
-  );
-}
-
-/* yt-dlp's "none" embeds the metadata with ffmpeg: with none found its
-   syncs write the files (full) instead, and say so in their log. */
-export function NoFfmpeg() {
-  return (
-    <span className="dl-warn" role="note">
-      ffmpeg not found: yt-dlp writes the metadata files (full) instead until FeedVault finds it, see{" "}
-      <Link to="/settings#downloaders" className="text-link">Settings → Tools</Link>.
-    </span>
-  );
-}
-
-/* The login a sync uses: the tool's, from Settings → Tools (null), or the
-   preset's or source's own: none, or a browser's cookies, with the
-   browser profile they come from. One made elsewhere (a saved instaloader
-   session, through the API) stays as it is until another is picked. */
-const SESSION_EFFECT = {
-  "": "the tool\u2019s, set in Settings \u2192 Tools",
-  none: "public posts only, whatever Settings says",
-  cookies: "its own: the tool reads that browser\u2019s cookies itself",
-  login: "its own saved instaloader session",
-};
-function SessionPicker({ value, onChange, unused }) {
-  const mode = value?.mode || "";
-  const pick = m => onChange(m === "" ? null : m === "cookies" ? cookiesSession("firefox", "") : m === "none" ? { mode: m } : value);
-  return (
-    <fieldset {...unused}>
-      <legend>Login</legend>
-      <label className="source-opt-line">
-        <select className="sort-select" aria-label="Login a sync uses" value={mode} onChange={e => pick(e.target.value)}>
-          <option value="">as in Settings</option>
-          <option value="none">no login</option>
-          <option value="cookies">my browser&rsquo;s login</option>
-          {mode === "login" && <option value="login">instaloader session of {value.user}</option>}
-        </select>
-        <span className="dim">{SESSION_EFFECT[mode]}</span>
-      </label>
-      {mode === "cookies" && (
-        <BrowserPick className="sort-select" browser={value.browser} profile={value.profile || ""} disabled={!!unused.disabled}
-                     onChange={p => onChange(cookiesSession(p.browser, p.profile))} />
-      )}
-    </fieldset>
-  );
-}
-
-// A script's line in the picker: short, its reason (if any) shown below it.
-const OPTION_MAX = 60;
-function scriptLabel(sc) {
-  const text = `${sc.id}${sc.name && sc.name !== sc.id ? ` · ${sc.name}` : ""}`;
-  return text.length > OPTION_MAX ? `${text.slice(0, OPTION_MAX - 1)}…` : text;
-}
-
-/* Which command a sync runs: the tool's own (the choices above), or a
-   script from the Scripts page, grouped by what it runs. A script that runs
-   another tool FeedVault locks (its ``group``) is not offered: a source's
-   sync runs in its own tool's lock group, with that tool's pause, so it
-   would run that tool beside its own syncs and without their pause (the
-   backend refuses it too, docs/API.md "On a source"). A refused one is
-   listed apart and cannot be picked; one gone from disk, refused or running
-   another tool stays shown when it is the current one, with why its syncs
-   fail. */
-function ScriptPicker({ tool, value, onChange }) {
-  const { data, error } = useApi(getScripts);
-  const scripts = data?.scripts || [];
-  const current = scripts.find(sc => sc.id === value);
-  const usable = scripts.filter(sc => !sc.refused);
-  const own = usable.filter(sc => sc.group === tool);
-  const any = usable.filter(sc => sc.group === "scripts");
-  const others = usable.filter(sc => sc.group !== tool && sc.group !== "scripts");
-  const refused = scripts.filter(sc => sc.refused);
-  const otherTools = [...new Set(others.map(sc => sc.group))].sort();
-  const foreign = current && !current.refused && others.includes(current);
-  const option = (sc, disabled = false) => (
-    <option key={sc.id} value={sc.id} disabled={disabled} title={sc.name || sc.id}>
-      {scriptLabel(sc)}{sc.refused ? " · refused" : ""}
-    </option>
-  );
-  return (
-    <fieldset className="source-opt">
-      <legend>Command</legend>
-      <label className="source-opt-line">
-        <select className="sort-select script-pick" value={value} onChange={e => onChange(e.target.value)}
-                aria-label="Command a sync runs" disabled={!data && !value}>
-          <option value="">{tool}&rsquo;s own command, with the choices above</option>
-          {value && !current && <option value={value}>{value} · not found</option>}
-          {own.length > 0 && <optgroup label={`Runs ${tool}`}>{own.map(sc => option(sc))}</optgroup>}
-          {any.length > 0 && <optgroup label="Runs another program (not a downloader)">{any.map(sc => option(sc))}</optgroup>}
-          {foreign && <optgroup label={`Runs ${current.group}, not ${tool}`}>{option(current)}</optgroup>}
-          {refused.length > 0 && (
-            <optgroup label="Refused (see Scripts)">
-              {refused.map(sc => option(sc, sc.id !== value))}
-            </optgroup>
-          )}
-        </select>
-      </label>
-      {error && <div className="msg err source-msg" role="alert">Could not list the scripts: {error.message}</div>}
-      {value && data && (current?.refused || foreign || !current) && (
-        <span className="dl-warn script-pick-why" role="note">
-          {current?.refused ? `${value}: refused: ${current.refused}. Its syncs fail.`
-            : foreign ? `${value} runs ${current.group}, not ${tool}: its syncs fail. Pick one that runs ${tool}.`
-              : `${value}: no such script now. Its syncs fail.`}
-        </span>
-      )}
-      {others.length > 0 && (
-        <span className="dim script-pick-note">
-          {others.length === 1 ? "1 script runs" : `${others.length} scripts run`} {otherTools.join(", ")}, not shown:
-          {" "}a sync runs in {tool}&rsquo;s lock group, with its pause between syncs.
-        </span>
-      )}
-      {value && (
-        <span className="dim">
-          A sync runs this script instead, with the source&rsquo;s target and folder; the choices above are not
-          used, the schedule is. See <Link to={scriptHref(value)} className="text-link">Scripts</Link>.
-        </span>
-      )}
-    </fieldset>
   );
 }
 
@@ -713,16 +491,17 @@ export function SourceOptionsDialog({ source, onClose, onSaved }) {
 }
 
 /* What a source follows, from a card's ⋯ menu (a card has no room for
-   its select): the same select, saved with Save; "Custom…" goes on to
-   its own options. */
+   its picker): the same choices as radios, each with its line, saved with
+   Save; Custom (behind Advanced) goes on to its own options. */
 export function SourcePresetDialog({ source: s, onClose, onSaved }) {
   const toast = useToast();
   const [value, setValue] = useState(() => presetValue(s));
   const [custom, setCustom] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const select = useRef(null);
+  const focus = useRef(null);
   const summary = optionsSummary(s);
+  const { block, presets } = usePresetsOf(s);
 
   async function save() {
     if (value === PRESET_CUSTOM) { setCustom(true); return; }
@@ -746,10 +525,10 @@ export function SourcePresetDialog({ source: s, onClose, onSaved }) {
   if (custom) return <SourceOptionsDialog source={s} onClose={onClose} onSaved={onSaved} />;
   return (
     <ConfirmDialog open title={`Preset of ${sourceName(s)}`} confirmLabel={value === PRESET_CUSTOM ? "Edit custom…" : "Save"}
-                   busy={busy} error={error} onConfirm={save} onCancel={onClose} initialFocus={select}>
-      <div className="source-preset-pick">
-        <PresetSelect value={value} presets={s.presets} onChange={v => { setValue(v); setError(null); }}
-                      label={`Preset of ${sourceName(s)}`} selectRef={select} />
+                   busy={busy} error={error} onConfirm={save} onCancel={onClose} initialFocus={focus}>
+      <div className="source-preset-pick" ref={focus} tabIndex={-1}>
+        <PresetChoices value={value} presets={presets} block={block} onChange={v => { setValue(v); setError(null); }}
+                       label={`Preset of ${sourceName(s)}`} />
         <span className="dim">
           Now {presetName(s)}{summary ? `: ${summary}` : ""}. Presets are made in{" "}
           <Link to="/settings#presets" className="text-link">Settings → Presets</Link>.
@@ -759,13 +538,15 @@ export function SourcePresetDialog({ source: s, onClose, onSaved }) {
   );
 }
 
-/* A source's own options (docs/API.md "Presets", Custom): a plain form of
-   what it downloads now; saved, every choice is its own and it follows no
-   preset. Opened from "Custom…" in its select, or "Edit custom…" in its ⋯
-   menu once it is. Saving one that was profile only downloads it again,
-   as picking a preset does. ``s.session``: the session its sync would
-   use, for the login hint. Last N stays open until a first sync with it
-   has worked. */
+/* A source's own options (docs/API.md "Presets", Custom): the options
+   form, in a wide sheet with Save pinned at its bottom; saved, every
+   choice is its own and it follows no preset. Opened from "Custom
+   options…" under Advanced in its picker, or "Edit custom…" in its ⋯ menu
+   once it is. Each row that differs from its platform's Default says so,
+   with a Reset of its own. Saving one that was profile only downloads it
+   again, as picking a preset does. ``s.session``: the session its sync
+   would use, for the login hint. Last N stays open until a first sync
+   with it has worked. */
 function CustomDialog({ source: s, onClose, onSaved }) {
   const toast = useToast();
   // Until a sync has worked (s.synced, sources.synced_ok): a failed first one leaves last N open.
@@ -775,17 +556,13 @@ function CustomDialog({ source: s, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const problem = formError(form, s.choices);
-  const focus = useRef(null);
-  // Esc, Cancel or a click outside ask before changed choices go, as
-  // every other form does since #125/#132 (#149). Compared as they would
-  // be saved, so ticking a box off and on again is no change.
-  const [asking, setAsking] = useState(false);
+  // Compared as they would be saved, so ticking a box off and on again is no change.
   const changed = !sameOptions(form, initial, s.choices, firstSync);
-  const cancel = () => (changed ? setAsking(true) : onClose());
-  // A link in it ("See Scripts", "Settings → Sync"), Back or Forward ask
-  // the same before the app leaves the page with them (#153).
-  const unsaved = useUnsaved(changed);
   const followed = s.preset?.name || "Default";
+  const { block } = usePresetsOf(s);
+  // What its rows are compared with: its platform's Default.
+  const defaults = block?.defaults ?? (s.preset ? null : s.defaults);
+  const [base] = useState(() => (defaults ? formOf(defaults, s.choices) : null));
 
   async function save() {
     // Custom already, and nothing to change.
@@ -806,34 +583,30 @@ function CustomDialog({ source: s, onClose, onSaved }) {
   }
 
   return (
-    <>
-      <ConfirmDialog
-        open
-        title={`Custom options for ${sourceName(s)}`}
-        confirmLabel="Save"
-        busy={busy}
-        error={error || problem}
-        confirmDisabled={!!problem || needsLogin(form, s.choices, s.session).length > 0}
-        onConfirm={save}
-        onCancel={cancel}
-        initialFocus={focus}
-      >
-        <div ref={focus} tabIndex={-1}>
-          <p className="source-custom-note dim">
-            {s.custom ? "Its own options: no preset changes them."
-              : `As ${followed} has them now. Saved, they are its own: a change to ${followed} no longer reaches it.`}
-            {" "}Pick a preset on its row to follow one again.
-          </p>
-          <SourceOptions tool={s.tool} platform={s.platform} target={s.target} choices={s.choices} session={s.session} form={form}
-                         onChange={setForm} firstSync={firstSync} metadata={s.metadata} />
-        </div>
-      </ConfirmDialog>
-      <DiscardDialog open={asking || unsaved.asking}
-                     onDiscard={unsaved.asking ? () => { unsaved.discard(); onClose(); } : onClose}
-                     onKeep={unsaved.asking ? unsaved.keep : () => setAsking(false)}>
-        The changed options for {sourceName(s)} are not saved.
-      </DiscardDialog>
-    </>
+    <OptionsSheet
+      title={`Custom options for ${sourceName(s)}`}
+      subtitle={
+        <>
+          <span className="chip preset-custom-chip">Custom</span>
+          <span>
+            {s.custom ? "Its own options: no preset changes them." : `Starts as ${followed} has them now. Saved, they are its own: a change to ${followed} no longer reaches it.`}
+            {" "}Presets are the recommended way: pick one on its row, or make one in{" "}
+            <Link to="/settings#presets" className="text-link">Settings → Presets</Link>.
+          </span>
+        </>
+      }
+      dirty={changed}
+      busy={busy}
+      error={error || problem}
+      saveDisabled={!!problem || needsLogin(form, s.choices, s.session).length > 0}
+      onSave={save}
+      onClose={onClose}
+      discardText={`The changed options for ${sourceName(s)} are not saved.`}
+    >
+      <SourceOptions tool={s.tool} platform={s.platform} target={s.target} choices={s.choices} session={s.session} form={form}
+                     onChange={f => { setForm(f); setError(null); }} firstSync={firstSync} metadata={s.metadata}
+                     base={base} baseLabel="Default" />
+    </OptionsSheet>
   );
 }
 
@@ -1054,7 +827,7 @@ function isHandle(text) {
 
 /* What a pasted link would add, asked as the user types: the tool the
    routing table picks, the platform and the folder, or why it is refused. */
-function useResolved(text) {
+function useResolved(text, again = 0) {
   // Kept with the text it answers, so a stale answer is never shown.
   const [resolved, setResolved] = useState({ text: null, r: null });
   useEffect(() => {
@@ -1066,7 +839,7 @@ function useResolved(text) {
         .catch(err => { if (err.name !== "AbortError") setResolved({ text, r: { ok: false, error: err.message } }); });
     }, 250);
     return () => { clearTimeout(t); ctl.abort(); };
-  }, [text]);
+  }, [text, again]);
   return resolved.text === text ? resolved.r : null;
 }
 
@@ -1087,8 +860,9 @@ export function AddSource({ person = null, onAdded, onDirty, profile: asProfile 
   const [busy,   setBusy]   = useState(false);
   const [error,  setError]  = useState(null);
   const [custom, setCustom] = useState(null);    // the source just added with Custom…: its options are open
+  const [again, setAgain] = useState(0);         // starter presets were made: their names are asked again
   const text = target.trim();
-  const resolved = useResolved(text);
+  const resolved = useResolved(text, again);
   // No downloader takes the link's site: it can be added as a profile only.
   const profile = resolved?.ok === false ? resolved.profile || null : null;
   const value = resolved?.ok ? pick ?? (resolved.profile_only ? PRESET_ONLY : "") : "";
@@ -1161,13 +935,16 @@ export function AddSource({ person = null, onAdded, onDirty, profile: asProfile 
           {there && <span className="is-err">already a source</span>}
           {off && <NotSyncedChip title="Its account is set to Don't sync: FeedVault does not download from it" />}
           {!there && !off && (
-            <PresetSelect value={value} presets={resolved.presets} onChange={v => { setPick(v); setError(null); }}
-                          label="Preset" disabled={busy}
+            <PresetPicker value={value} presets={resolved.presets} block={resolved} onChange={v => { setPick(v); setError(null); }}
+                          label="Preset" disabled={busy} className="source-add-preset"
                           title={profileOnly ? "Shown as theirs, never downloaded; pick a preset on its row to download it later"
                             : value === PRESET_CUSTOM ? "Added on Default, then its own options open"
                               : `${value ? "This preset" : "Default"}: ${summary || "new posts"}`} />
           )}
         </div>
+      )}
+      {resolved?.ok && !there && !off && !profileOnly && (
+        <StarterPrompt block={resolved} compact onCreated={() => setAgain(n => n + 1)} />
       )}
       {profile && (
         <div className="source-resolved" role="status">

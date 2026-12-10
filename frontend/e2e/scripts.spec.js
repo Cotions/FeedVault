@@ -118,7 +118,7 @@ test("the script picker groups scripts by what they run and hides other tools' (
     await expect(page.locator(".script-pick-note")).toContainText("instaloader’s lock group");
     // The select stays inside the dialog: short options, the reasons below it.
     const box = await pick.boundingBox();
-    const dialog = await page.getByRole("alertdialog").boundingBox();
+    const dialog = await page.getByRole("dialog", { name: /^Custom options for / }).boundingBox();
     expect(box.x + box.width).toBeLessThanOrEqual(dialog.x + dialog.width);
     await page.keyboard.press("Escape");
     await idle(page);
@@ -275,7 +275,8 @@ test("Scripts: a shell script's Target says it is passed as FV_TARGET (#149)", a
   });
 });
 
-const fieldset = (dialog, legend) => dialog.locator("fieldset.source-opt", { has: dialog.page().locator(`legend:text-is("${legend}")`) });
+// One row of the options form, by its label.
+const settingRow = (dialog, label) => dialog.locator(".setting-row", { has: dialog.page().locator(`.setting-row-label:text-is("${label}")`) });
 
 // #149: with a script as the command, the tool's choices are not used:
 // dimmed and disabled, the schedule still live. Changed choices are not
@@ -287,26 +288,26 @@ test("a source's custom options: a script disables the tool's choices, and chang
     await page.goto("/creators");
     const row = page.locator(`.source-row[data-source-id="${id}"]`);
     await (await menuItem(page, row, /^More for /, "Edit custom…")).click();
-    const dialog = page.getByRole("alertdialog", { name: /^Custom options for / });
+    const dialog = page.getByRole("dialog", { name: /^Custom options for / });
     const pick = dialog.getByRole("combobox", { name: "Command a sync runs" });
     await expect(pick).toHaveValue("greet");
-    for (const legend of ["Download", "Media", "Not older than", "First sync"]) {
-      const set = fieldset(dialog, legend);
+    const kinds = dialog.getByRole("switch");
+    expect(await kinds.count()).toBeGreaterThan(0);
+    await expect(kinds.first()).toBeDisabled();
+    for (const label of ["Images or videos", "Not older than", "First sync"]) {
+      const set = settingRow(dialog, label);
       if (await set.count()) {
-        await expect(set, legend).toHaveAttribute("disabled", "");
-        await expect(set, legend).toHaveClass(/is-unused/);
-        await expect(set.locator("input").first(), legend).toBeDisabled();
+        await expect(set, label).toHaveClass(/is-unused/);
+        await expect(set.locator("input").first(), label).toBeDisabled();
       }
     }
-    await expect(fieldset(dialog, "Download")).toHaveCount(1);
-    await expect(fieldset(dialog, "Schedule")).not.toHaveAttribute("disabled");
-    await expect(fieldset(dialog, "Schedule").getByRole("radio").first()).toBeEnabled();
+    await expect(settingRow(dialog, "Sync on its own")).not.toHaveClass(/is-unused/);
+    await expect(settingRow(dialog, "Sync on its own").getByRole("radio").first()).toBeEnabled();
 
     // The tool's own command: its choices come back.
     await pick.selectOption("");
-    for (const legend of ["Download", "Not older than"]) {
-      await expect(fieldset(dialog, legend).locator("input").first(), legend).toBeEnabled();
-    }
+    await expect(kinds.first()).toBeEnabled();
+    await expect(settingRow(dialog, "Not older than").locator("input").first()).toBeEnabled();
     // No full history in the form, nor a choice of whether it downloads.
     await expect(dialog.getByRole("radio", { name: /full history/i })).toHaveCount(0);
     await expect(dialog.getByRole("group", { name: "Download this account" })).toHaveCount(0);
@@ -347,9 +348,9 @@ test("a source's custom options: a link inside it asks before dropping changed c
     await page.goto("/creators");
     const row = page.locator(`.source-row[data-source-id="${id}"]`);
     await (await menuItem(page, row, /^More for /, "Edit custom…")).click();
-    const dialog = page.getByRole("alertdialog", { name: /^Custom options for / });
+    const dialog = page.getByRole("dialog", { name: /^Custom options for / });
     const link = dialog.getByRole("link", { name: "Scripts", exact: true });
-    const schedule = fieldset(dialog, "Schedule").getByRole("radio");
+    const schedule = settingRow(dialog, "Sync on its own").getByRole("radio");
     await expect(schedule.first()).toBeChecked();
     await schedule.nth(1).check();
 

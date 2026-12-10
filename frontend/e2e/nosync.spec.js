@@ -63,7 +63,7 @@ test("Don't sync: asked first, the source kept and marked, the filter, no overla
     const row = page.locator(`.person-profile[data-source-id="${src.id}"]`);
     await expect(row.locator(".nosync-chip")).toBeVisible();
     await expect(row.getByRole("button", { name: /^Sync / })).toHaveCount(0);
-    await expect(row.getByRole("combobox")).toHaveCount(0);
+    await expect(row.locator(".preset-pick")).toHaveCount(0);
     const rowMenu = await openMenu(page, row, /^More for /);
     await expect(rowMenu.getByRole("menuitem", { name: /^(Edit custom…|Sync full history…)$/ })).toHaveCount(0);
     await expect(rowMenu.getByRole("menuitem", { name: "Remove" })).toBeVisible();

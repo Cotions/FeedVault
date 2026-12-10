@@ -1,11 +1,12 @@
 // Desktop, 1440x900: download presets. Settings → Sync → Presets (a
 // platform's Default, a named preset made, edited and deleted, the unused
-// platforms folded away), and the sources that follow them: the select on
-// a source's row (Default, a preset, Custom…, Profile only), its Custom
-// dialog, which opens at its top (#235), and "Sync full history…". Two X
+// platforms folded away), and the sources that follow them: the preset
+// picker on a source's row (Default, a preset, Custom behind Advanced,
+// Profile only), its Custom sheet, which opens at its top (#235), and
+// "Sync full history…". Two X
 // sources are added to the throwaway instance and removed after, with the
 // presets; nothing is synced.
-import { test, expect, idle, checkLayout, formatFindings, menuItem } from "./fixtures.js";
+import { test, expect, idle, checkLayout, formatFindings, menuItem, pickPreset, presetButton } from "./fixtures.js";
 
 const H = { "X-FeedVault": "1" };
 const NAME = "E2E videos weekly";
@@ -57,13 +58,15 @@ test("presets: made in Settings, picked on a source's row; Custom opens at its t
     expect(counts.sources).toBeGreaterThanOrEqual(2);
     expect(counts.sources).toBe(counts.default_sources + counts.custom);
     const accounts = n => `${n} account${n === 1 ? "" : "s"}`;
-    await expect(group.locator(".preset-group-count")).toHaveText(`${accounts(counts.sources)} · ${counts.custom} custom`);
-    await expect(group.locator('.preset-row[data-preset="default"] .preset-count')).toHaveText(accounts(counts.default_sources));
+    const profiles = n => `${n} profile${n === 1 ? "" : "s"}`;
+    const usedBy = n => (n ? `used by ${profiles(n)}` : "no profile");
+    await expect(group.locator(".preset-group-count")).toHaveText(`${profiles(counts.sources)} · ${counts.custom} custom`);
+    await expect(group.locator('.preset-row[data-preset="default"] .preset-count')).toHaveText(usedBy(counts.default_sources));
 
     // The custom ones have a row too, so the counts add up; it opens them
     // in Creators → Sources, and only them (#268).
     const customRow = group.locator('.preset-row[data-preset="custom"]');
-    await expect(customRow.locator(".preset-count")).toHaveText(accounts(counts.custom));
+    await expect(customRow.locator(".preset-count")).toHaveText(usedBy(counts.custom));
     await customRow.getByRole("link").click();
     await expect(page).toHaveURL(/\/creators\?sources=custom&platform=twitter&tool=gallery-dl$/);
     const filterChip = page.getByTestId("custom-sources-filter");
@@ -88,7 +91,7 @@ test("presets: made in Settings, picked on a source's row; Custom opens at its t
     // Default: images only, saved for the platform. The one that follows it
     // has it; the custom one keeps its own.
     await group.getByRole("button", { name: "Edit Default, X (gallery-dl)" }).click();
-    const editor = card.locator(".preset-editor");
+    const editor = page.locator(".modal.preset-editor");
     await expect(editor).toHaveCount(1);
     await expect(editor.getByRole("radio", { name: /full history/i })).toHaveCount(0);
     await editor.getByRole("radio", { name: /^images only/i }).check();
@@ -106,15 +109,15 @@ test("presets: made in Settings, picked on a source's row; Custom opens at its t
     await editor.getByRole("textbox", { name: "Preset name" }).fill(NAME);
     await editor.getByRole("radio", { name: /^videos only/i }).check();
     await editor.getByRole("radio", { name: /^weekly/i }).check();
-    // Another row's Edit asks before the typed one goes.
-    await group.getByRole("button", { name: "Edit Default, X (gallery-dl)" }).click();
+    // Cancel asks before the typed one goes.
+    await editor.getByRole("button", { name: "Cancel" }).click();
     const discard = page.getByRole("alertdialog", { name: "Discard unsaved changes?" });
     await discard.getByRole("button", { name: "Keep editing" }).click();
     await expect(editor).toHaveCount(1);
     // The scripts note is said once, not per platform (#237).
     expect(await card.locator(".script-pick-note").count()).toBeLessThanOrEqual(1);
     await idle(page);
-    const found = await checkLayout(page, testInfo, { view: "presets, a new one open", size: "1440x900", scope: "#presets" });
+    const found = await checkLayout(page, testInfo, { view: "presets, a new one open", size: "1440x900", scope: ".modal.preset-editor" });
     expect(found, formatFindings(found)).toEqual([]);
     await page.screenshot({ path: testInfo.outputPath("presets.png"), fullPage: false });
     await editor.getByRole("button", { name: "Save" }).click();
@@ -123,37 +126,47 @@ test("presets: made in Settings, picked on a source's row; Custom opens at its t
     expect(made).toMatchObject({ set: ["media", "schedule"], sources: 0 });
     const row = group.locator(`.preset-row[data-preset="${made.id}"]`);
     await expect(row.locator(".preset-summary")).toHaveText("timeline · videos only · weekly");
-    await expect(row.locator(".preset-count")).toHaveText("0 accounts");
+    await expect(row.locator(".preset-count")).toHaveText("no profile");
 
-    // The source list: one select per row says what it follows.
+    // The source list: one picker per row says what it follows.
     await page.goto("/creators");
     const plainRow = page.locator(`.source-row[data-source-id="${plain.id}"]`);
     const ownRow = page.locator(`.source-row[data-source-id="${own.id}"]`);
-    const pick = r => r.getByRole("combobox", { name: /^Preset of / });
-    await expect(pick(plainRow)).toHaveValue("");
-    await expect(pick(ownRow)).toHaveValue("custom");
+    const pick = r => presetButton(r);
+    const value = (r, v) => expect(pick(r)).toHaveAttribute("data-value", v);
+    await value(plainRow, "");
+    await value(ownRow, "custom");
+    await expect(pick(ownRow)).toHaveText("Custom");
     await expect(plainRow.locator(".source-inherit, .source-summary")).toHaveCount(0);
-    await expect(pick(plainRow).locator("option")).toHaveText(["Default", NAME, "Custom…", /^─+$/, "Profile only (never download)"]);
+    // Presets first: Custom waits behind the Advanced disclosure.
+    await pick(plainRow).click();
+    const menu = page.locator(".preset-menu");
+    await expect(menu.locator(".preset-menu-name")).toHaveText(["Default", NAME, "Profile only"]);
+    await expect(menu.getByRole("menuitemradio", { name: /Custom options/ })).toHaveCount(0);
+    await menu.getByRole("menuitem", { name: /^Advanced: custom options/ }).click();
+    await expect(menu.getByRole("menuitemradio", { name: /^Custom options…/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
 
     // A pick saves at once, with an Undo.
-    await pick(plainRow).selectOption({ label: NAME });
+    await pickPreset(page, plainRow, NAME);
     await expect.poll(async () => (await source(request, plain)).preset?.id).toBe(made.id);
     expect((await source(request, plain)).options).toMatchObject({ media: "videos", schedule: "weekly" });
-    await expect(pick(plainRow)).toHaveValue(made.id);
+    await value(plainRow, made.id);
     await expect(pick(plainRow)).toHaveAttribute("title", `${NAME}: timeline · videos only · weekly`);
     await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
     await expect.poll(async () => (await source(request, plain)).preset).toBe(null);
-    await pick(plainRow).selectOption({ label: NAME });
+    await pickPreset(page, plainRow, NAME);
     await expect.poll(async () => (await source(request, plain)).preset?.id).toBe(made.id);
     // The row shows it too before Custom… is opened from it.
-    await expect(pick(plainRow)).toHaveValue(made.id);
+    await value(plainRow, made.id);
 
     // Custom…: a plain form of what it has now, open at its top (#235):
     // no "set here" marks, no Download radios, no full history.
-    await pick(plainRow).selectOption("custom");
-    const dialog = page.getByRole("alertdialog", { name: /^Custom options for / });
+    await pickPreset(page, plainRow, "custom");
+    const dialog = page.getByRole("dialog", { name: /^Custom options for / });
     await expect(dialog).toBeVisible();
-    expect(await dialog.evaluate(d => d.scrollTop)).toBe(0);
+    expect(await dialog.locator(".options-sheet-body").evaluate(d => d.scrollTop)).toBe(0);
     await expect(dialog.locator(".modal-title")).toBeInViewport();
     await expect(dialog.getByRole("radio", { name: /^videos only/i })).toBeChecked();
     await expect(dialog.locator(".source-default, .source-inherits")).toHaveCount(0);
@@ -166,7 +179,7 @@ test("presets: made in Settings, picked on a source's row; Custom opens at its t
     // Cancelled, it still follows its preset.
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(pick(plainRow)).toHaveValue(made.id);
+    await value(plainRow, made.id);
 
     // One that is custom: "Edit custom…" in its ⋯ menu; saved, its own options.
     await (await menuItem(page, ownRow, /^More for /, "Edit custom…")).click();
@@ -177,18 +190,18 @@ test("presets: made in Settings, picked on a source's row; Custom opens at its t
     await expect.poll(async () => (await source(request, own)).options.schedule).toBe("daily");
     expect(await source(request, own)).toMatchObject({ custom: true, preset: null });
     // Default picked: its own options go.
-    await pick(ownRow).selectOption("");
+    await pickPreset(page, ownRow, "Default");
     await expect.poll(async () => (await source(request, own)).custom).toBe(false);
     expect(await source(request, own)).toMatchObject({ overrides: [], options: { media: "images", schedule: "off" } });
     await expect(ownRow.getByRole("button", { name: /^More for / })).toBeVisible();
 
     // Profile only, and back: a preset downloads it again.
-    await pick(ownRow).selectOption("only");
+    await pickPreset(page, ownRow, "Profile only");
     await expect(ownRow).toHaveClass(/is-profile-only/);
-    await expect(pick(ownRow)).toHaveValue("only");
+    await value(ownRow, "only");
     expect((await source(request, own)).options.download).toBe("off");
     await expect(ownRow.getByRole("button", { name: /^Sync / })).toHaveCount(0);
-    await pick(ownRow).selectOption("");
+    await pickPreset(page, ownRow, "Default");
     await expect(ownRow).not.toHaveClass(/is-profile-only/);
     expect((await source(request, own)).options.download).toBe("platform");
 
@@ -201,7 +214,7 @@ test("presets: made in Settings, picked on a source's row; Custom opens at its t
 
     // Deleted: it says who goes back to Default, and they do.
     await page.goto("/settings#presets");
-    await expect(row.locator(".preset-count")).toHaveText("1 account");
+    await expect(row.locator(".preset-count")).toHaveText("used by 1 profile");
     await group.getByRole("button", { name: `Edit ${NAME}, X (gallery-dl)` }).click();
     await editor.getByRole("button", { name: "Delete…" }).click();
     const ask = page.getByRole("alertdialog", { name: `Delete the preset ${NAME}?` });

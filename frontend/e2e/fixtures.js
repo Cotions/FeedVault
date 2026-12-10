@@ -191,6 +191,26 @@ export async function menuItem(page, scope, label, name) {
   return menu.getByRole("menuitem", { name, exact: true });
 }
 
+/* ── Preset picker (PresetPicker): a button and its menu ─────── */
+
+// The picker's button in ``scope`` (default: its "Preset of …" name).
+export const presetButton = (scope, name = /^Preset of /) => scope.getByRole("button", { name });
+
+// Opens the picker and picks ``choice``: a preset's name, "Default",
+// "Profile only", or "custom" (behind the Advanced disclosure).
+export async function pickPreset(page, scope, choice, name = /^Preset of /) {
+  await presetButton(scope, name).click();
+  const menu = page.locator(".preset-menu");
+  await expect(menu).toBeVisible();
+  if (choice === "custom") {
+    await menu.getByRole("menuitem", { name: /^Advanced: custom options/ }).click();
+    await menu.getByRole("menuitemradio", { name: /^(Edit custom options…|Custom options…)/ }).click();
+  } else {
+    await menu.locator('[role="menuitemradio"]').filter({ has: page.locator(".preset-menu-name", { hasText: new RegExp(`^${choice.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }) }).click();
+  }
+  await expect(menu).toHaveCount(0);
+}
+
 /* ── Link rows (LinkRow): Copy, one button, and a ⋯ menu ────── */
 
 // A link row's ⋯ menu, opened (``row``: its .link-row).
