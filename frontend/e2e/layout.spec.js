@@ -634,7 +634,9 @@ test("a page's head is as tall loading as loaded, with or without buttons", asyn
     const loaded = await height();
     want ??= loaded;
     if (Math.abs(loading - loaded) > 0.5) problems.push(`${name}: the head is ${loading}px loading, ${loaded}px loaded`);
-    if (Math.abs(loaded - want) > 0.5) problems.push(`${name}: the head is ${loaded}px, the Feed's ${want}px`);
+    // Review's head is compact: it never holds buttons, and its panel
+    // needs every pixel of a 720px window.
+    if (name !== "Review" && Math.abs(loaded - want) > 0.5) problems.push(`${name}: the head is ${loaded}px, the Feed's ${want}px`);
   }
   expect(problems, problems.join("\n")).toEqual([]);
 });
