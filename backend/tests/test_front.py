@@ -811,6 +811,33 @@ def test_an_empty_library_is_flasks(env, monkeypatch, tool_guard):
         f["server"].shutdown()
 
 
+def test_the_front_follows_ffmpeg_found_while_running(env, monkeypatch, tool_guard, ffmpeg):
+    """An ffmpeg installed (or removed) while FeedVault runs: a video's
+    cover URL changes on the front as in the backend, without a restart.
+    The fake ffmpeg is never run: only its presence is read."""
+    import thumbs
+    monkeypatch.setattr(native, "FFMPEG_POLL", 0.05)
+    monkeypatch.setattr(thumbs, "ffmpeg_path", lambda: None)
+    _fill(db.connect(), env["media"], random.Random(309))
+    f = _serve(env, monkeypatch, tool_guard)
+    try:
+        path = "/api/posts?kind=video&limit=200"
+        seen = []
+        for found in (None, ffmpeg, None):
+            monkeypatch.setattr(thumbs, "ffmpeg_path", lambda found=found: found)
+            deadline = time.time() + 10
+            while ask(f["front"], "GET", path, API)[2] != ask(f["flask"], "GET", path, API)[2]:
+                assert time.time() < deadline, found
+                time.sleep(0.05)
+            status, _, body = native_same(f, path)
+            assert status == 200
+            seen.append(body)
+        assert seen[0] != seen[1] and seen[0] == seen[2]
+    finally:
+        f["handle"].stop()
+        f["server"].shutdown()
+
+
 def test_a_write_to_one_table_drops_what_read_it(api_front):
     """The front keeps a value until a table it read is written to (the
     backend's table_versions, #310): a write from outside to each table
@@ -833,6 +860,16 @@ def test_a_write_to_one_table_drops_what_read_it(api_front):
         ("/api/collections", "DELETE FROM media WHERE post_id IN (SELECT post_id FROM collection_posts "
                              "WHERE collection_id = 1)"),
         ("/api/posts?q=outside", "UPDATE posts_fts SET text = 'outside' WHERE rowid = 3"),
+        # The account summaries' triggers (account_names, account_bytes):
+        # a post under another handle, a media file grown, and every post
+        # of an account an alias stands for gone (the alias its own again).
+        ("/api/authors", "UPDATE posts SET author_handle = 'moved.outside', posted_at = 7 "
+                         "WHERE n = (SELECT MIN(n) FROM posts WHERE author_id IS NOT NULL)"),
+        ("/api/people", "UPDATE media SET size = size + 1000 WHERE id = (SELECT m.id FROM media m "
+                        "JOIN posts p ON p.id = m.post_id JOIN person_accounts pa ON pa.platform = p.platform "
+                        "AND pa.author_id = p.author_id WHERE m.missing = 0 AND m.size IS NOT NULL LIMIT 1)"),
+        ("/api/authors", f"DELETE FROM posts WHERE platform = '{f['aliases'][1][0]}' "
+                         f"AND author_id = '{f['aliases'][1][2]}'"),
     ]
     sqlite3 = __import__("sqlite3")
     for path, sql in writes:

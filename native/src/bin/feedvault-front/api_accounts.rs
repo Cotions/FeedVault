@@ -80,18 +80,21 @@ struct Hist {
     named: i64,
 }
 
-const FILENAMES: &str = "% (filenames)"; // db.FILENAMES
-
 /// db._history: per account as indexed, in the query's order.
+///
+/// account_names holds the GROUP BY over posts (by platform, author_id,
+/// handle and name) that this read before, kept by triggers on posts
+/// (db._migrate_39): a few hundred rows instead of every post. A database
+/// before migration 39 has no such table: the statement fails and the
+/// backend answers (it migrates the library before the front serves it).
 fn history(r: &Reader<'_>) -> R<(Vec<Key>, HashMap<Key, Hist>)> {
     let mut order = vec![];
     let mut out: HashMap<Key, Hist> = HashMap::new();
     let mut st = r.prepare(
-        "SELECT platform, author_id, author_handle, author_name, COUNT(*), MIN(posted_at), MAX(posted_at),
-                SUM(tool LIKE ?)
-         FROM posts WHERE author_id IS NOT NULL GROUP BY 1, 2, 3, 4",
+        "SELECT platform, author_id, handle, name, n, first, last, named
+         FROM account_names ORDER BY 1, 2, 3, 4",
     )?;
-    let mut q = st.query([FILENAMES])?;
+    let mut q = st.query([])?;
     while let Some(row) = q.next()? {
         let key = (col::text(row, 0)?.ok_or(Bail)?, col::text(row, 1)?.ok_or(Bail)?);
         let (handle, name) = (col::text(row, 2)?, col::text(row, 3)?);
@@ -140,12 +143,13 @@ fn history(r: &Reader<'_>) -> R<(Vec<Key>, HashMap<Key, Hist>)> {
     Ok((order, out))
 }
 
-/// db._alias_map: {(platform, alias id): author id}, for ids still indexed.
+/// db._alias_map: {(platform, alias id): author id}, for ids still indexed
+/// (an account_names row is there while the id has a post).
 pub fn aliases(r: &Reader<'_>) -> R<HashMap<Key, String>> {
     let mut out = HashMap::new();
     let mut st = r.prepare(
         "SELECT platform, alias_id, author_id FROM account_aliases a
-         WHERE EXISTS (SELECT 1 FROM posts p WHERE p.platform = a.platform AND p.author_id = a.author_id)",
+         WHERE EXISTS (SELECT 1 FROM account_names p WHERE p.platform = a.platform AND p.author_id = a.author_id)",
     )?;
     let mut q = st.query([])?;
     while let Some(row) = q.next()? {
@@ -267,14 +271,10 @@ fn compute_accounts(r: &Reader<'_>) -> R<Accounts> {
             );
         }
     }
+    // db._account_bytes: kept by triggers on posts and media (account_bytes).
     let mut size: HashMap<Key, Option<i64>> = HashMap::new();
     {
-        let mut st = r.prepare(
-            "SELECT platform, author_id,
-                    (SELECT SUM(m.size) FROM posts p2 JOIN media m ON m.post_id = p2.id AND m.missing = 0
-                     WHERE p2.platform = p.platform AND p2.author_id = p.author_id)
-             FROM posts p WHERE author_id IS NOT NULL GROUP BY 1, 2",
-        )?;
+        let mut st = r.prepare("SELECT platform, author_id, bytes FROM account_bytes")?;
         let mut q = st.query([])?;
         while let Some(row) = q.next()? {
             size.insert(
