@@ -65,7 +65,7 @@ export default function PersonPicker({
         aria-controls={listId}
         aria-autocomplete="list"
         aria-activedescendant={options[at] ? `${listId}-${at}` : undefined}
-        placeholder="Search people and accounts…"
+        placeholder={create ? "Search or create a person…" : "Search people…"}
         autoComplete="off"
         spellCheck={false}
         value={query}
@@ -76,7 +76,9 @@ export default function PersonPicker({
       />
       <ul ref={listRef} className="person-pick-list" id={listId} role="listbox" aria-label={label} tabIndex={-1}>
         {query.trim() && !matched && !options.some(o => o.create) && <li className="picker-empty" role="presentation">No person matches “{query.trim()}”</li>}
-        {!query.trim() && !none && !matched && people && <li className="picker-empty" role="presentation">No people yet</li>}
+        {!query.trim() && !none && !matched && people && (
+          <li className="picker-empty" role="presentation">{create ? "No people yet: type a name to create one" : "No people yet"}</li>
+        )}
         {options.map((o, i) => (
           <PickRow key={o.key} o={o} i={i} listId={listId} active={i === at} onPick={onPick} disabled={disabled}
                    head={!query.trim() && (o.match ? "Suggested" : i === firstRecent ? "Recent"

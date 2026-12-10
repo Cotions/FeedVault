@@ -206,7 +206,7 @@ test("Review: re-review goes through a creator's kept posts too and leaves them 
     await expect(page).toHaveURL(`/review?${scope}&again=1`);
     await expect(page.getByRole("heading", { level: 2, name: "Re-review" })).toBeVisible();
     await openFilters(page);
-    await expect(page.getByRole("combobox", { name: "Status" })).toHaveValue("1");
+    await expect(page.getByRole("combobox", { name: "Review status" })).toHaveValue("1");
     await expect(page.locator(".review-progress")).toContainText("left in this pass");
     expect(await reviewLeft(page)).toBe(posts.length);
     await expect(open).toHaveAttribute("href", href(p0));
@@ -448,7 +448,9 @@ test("a failed sync's notification lands on its source, highlighted", async ({ p
     await expect(lit).toContainText(c.name);
     await expect(lit).toBeInViewport();
     if (c.message) {
-      await expect(lit.locator(".source-message")).toHaveText(c.message);
+      // One status: the badge, its few words in its title (#294).
+      await expect(lit.locator(".source-message")).toHaveCount(0);
+      await expect(lit.locator(".source-badge")).toHaveAttribute("title", new RegExp(`: ${c.message}$`));
       await expect(lit.locator(".source-status")).toHaveAttribute("title", c.title);
       await expect(lit.locator(".source-status").getByRole("link", { name: "Settings → Tools" })).toHaveAttribute("href", "/settings#login-yt-dlp");
     }
@@ -597,27 +599,126 @@ test("Post page: Trash post goes back, and the toast's Undo still brings it back
   await idle(page);
 });
 
-// #263: a post opened from the Feed steps to its neighbours there (the
-// buttons, J and K) and Esc goes back to the list, its card in focus.
+// #293: Filters open in Review sit beside the panel, at 1280x720 too:
+// Keep, Trash post, the author and "Open post page" stay in sight and
+// uncovered. Esc folds them.
+test.describe("Review at 1280x720", () => {
+  test.use({ viewport: { width: 1280, height: 720 } });
+  test("Review: open Filters cover nothing of the panel", async ({ page }) => {
+    await openPage(page, { name: "Review", path: "/review" });
+    await openFilters(page);
+    const scope = page.locator(".review-scope");
+    await expect(scope).toBeVisible();
+    const pop = await scope.boundingBox();
+    expect(pop.y + pop.height).toBeLessThanOrEqual(720);
+    const side = await page.locator(".review-side").boundingBox();
+    expect(pop.x + pop.width).toBeLessThanOrEqual(side.x);
+    // Painted, not cut off by the panel: its middle is the popover.
+    expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest(".review-scope"),
+      [pop.x + pop.width / 2, pop.y + 20])).toBe(true);
+    for (const sel of [".btn-keep", ".review-actions .btn-danger", ".review-byline", ".review-open"]) {
+      await expect(page.locator(sel)).toBeInViewport();
+      const b = await page.locator(sel).boundingBox();
+      const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest(".review-side") != null,
+        [b.x + b.width / 2, b.y + b.height / 2]);
+      expect(hit, sel).toBe(true);
+    }
+    await scope.getByRole("combobox", { name: "Kind" }).focus();
+    await page.keyboard.press("Escape");
+    await expect(scope).toBeHidden();
+    await idle(page);
+  });
+});
+
+// #263, #293: a post opened from the Feed steps to its neighbours there
+// (the buttons, and Review's J and L), counts the Feed's whole total, and
+// Esc goes back to the list, its card in focus.
 test("Post page: steps through the Feed's posts, and Esc goes back", async ({ page }) => {
   const feed = "/";
   await page.goto(feed);
   const cards = page.locator("article.post-card");
   await expect(cards.nth(2)).toBeVisible();
+  const total = Number((await page.locator(".page-count").first().textContent()).replace(/\D/g, ""));
   const ids = await cards.evaluateAll(els => els.map(e => e.dataset.postId));
   await cards.nth(0).locator("a.post-cover, a.post-textbody").first().click();
   const head = page.locator(".post-page-head");
-  await expect(head.locator(".post-step-count")).toHaveText(`1 / ${ids.length}`);
+  const count = n => `${n} / ${total.toLocaleString("en-US")}`;
+  await expect(head.locator(".post-step-count")).toHaveText(count(1));
   await expect(head.getByRole("button", { name: "Previous post" })).toBeDisabled();
   await head.getByRole("button", { name: "Next post" }).click();
-  await expect(head.locator(".post-step-count")).toHaveText(`2 / ${ids.length}`);
+  await expect(head.locator(".post-step-count")).toHaveText(count(2));
+  await page.keyboard.press("l");
+  await expect(head.locator(".post-step-count")).toHaveText(count(3));
   await page.keyboard.press("j");
-  await expect(head.locator(".post-step-count")).toHaveText(`3 / ${ids.length}`);
-  await page.keyboard.press("k");
-  await expect(head.locator(".post-step-count")).toHaveText(`2 / ${ids.length}`);
+  await expect(head.locator(".post-step-count")).toHaveText(count(2));
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect(head.locator(".post-step-count")).toHaveText(count(3));
+  await page.keyboard.press("Shift+ArrowLeft");
+  await expect(head.locator(".post-step-count")).toHaveText(count(2));
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(feed);
   await expect(page.locator(`article.post-card[data-post-id="${ids[1]}"]`)).toBeVisible();
+  await idle(page);
+});
+
+// #293: the post page keeps, as Review does (K, or its button), and says
+// whether the post is kept. The post's decision is put back after.
+test("Post page: K keeps, the chip says so, and the button undoes it", async ({ page, request }) => {
+  const { posts } = await (await request.get("/api/posts?review=unreviewed&limit=1", { headers: H })).json();
+  const p = posts[0];
+  const decisionOf = async () => (await (await request.get(`/api/posts/${p.platform}/${encodeURIComponent(p.post_id)}`, { headers: H })).json()).decision ?? null;
+  try {
+    await page.goto(`/p/${p.platform}/${encodeURIComponent(p.post_id)}`);
+    const head = page.locator(".post-page-head");
+    const status = page.locator(".post-status");
+    await expect(status).toHaveText("Unreviewed");
+    await idle(page);
+    await page.keyboard.press("k");
+    await expect(status).toHaveText("Kept");
+    await expect(head.getByRole("button", { name: "Kept" })).toHaveAttribute("aria-pressed", "true");
+    expect(await decisionOf()).toBe("keep");
+    await head.getByRole("button", { name: "Kept" }).click();
+    await expect(status).toHaveText("Unreviewed");
+    expect(await decisionOf()).toBeNull();
+    // ? shows the keys, Esc closes it and stays on the post.
+    await page.keyboard.press("?");
+    const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+    await expect(help).toContainText("Keep");
+    await page.keyboard.press("Escape");
+    await expect(help).toHaveCount(0);
+    await expect(status).toBeVisible();
+    await idle(page);
+  } finally {
+    await request.post("/api/review", { headers: H, data: { posts: [p.id], decision: null } });
+  }
+});
+
+// #293: the Feed's grid from the keyboard: J / L and the arrows move focus
+// between the cards, Enter opens the one focused.
+test("Feed: J, L and the arrows move between cards, Enter opens one", async ({ page }) => {
+  await openPage(page, PAGES[0]);
+  const cards = page.locator("article.post-card");
+  const focused = () => page.evaluate(() => document.activeElement?.closest("article.post-card")?.dataset.postId ?? null);
+  const ids = await cards.evaluateAll(els => els.map(e => e.dataset.postId));
+  await page.keyboard.press("l");
+  expect(await focused()).toBe(ids[0]);
+  await page.keyboard.press("l");
+  expect(await focused()).toBe(ids[1]);
+  await page.keyboard.press("j");
+  expect(await focused()).toBe(ids[0]);
+  // Right: a card of the next column, not the next one in the list.
+  await page.keyboard.press("ArrowRight");
+  const right = await focused();
+  expect(right).not.toBe(ids[0]);
+  const box = id => page.locator(`article.post-card[data-post-id="${id}"]`).boundingBox();
+  expect((await box(right)).x).toBeGreaterThan((await box(ids[0])).x + 50);
+  await page.keyboard.press("ArrowLeft");
+  expect(await focused()).toBe(ids[0]);
+  await page.keyboard.press("ArrowDown");
+  expect(Math.round((await box(await focused())).x)).toBe(Math.round((await box(ids[0])).x));
+  const href = await page.evaluate(() => document.activeElement.getAttribute("href"));
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(href);
   await idle(page);
 });
 
@@ -949,7 +1050,7 @@ test("Creators: an account's Make a person makes it a person, and the page stays
     const name = await field.inputValue();
     await dialog.getByRole("button", { name: "Create person" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.locator(".toast", { hasText: `@${a.handle} is now a person` })).toBeVisible();
+    await expect(page.locator(".toast", { hasText: new RegExp(`@${a.handle} is now a person|${name} made`) })).toBeVisible();
     await expect(page).toHaveURL(/\/creators$/);
     // Under People now, out of the accounts not linked.
     await expect(card).toHaveCount(0);
@@ -966,6 +1067,63 @@ test("Creators: an account's Make a person makes it a person, and the page stays
 // icon, "×n" for several, its title naming its accounts: no handle cut to
 // "@ju…" (#259). Both views, 1280 and 1440 wide. Two people invented in
 // /api/people's answer (page.route: nothing is written).
+// #294: the demo's three "Juniper Vale" accounts. Making a person of one
+// offers the other two, ticked; one left out says "Link to …?" on its card.
+test("Creators: Make a person offers the same-name accounts, ticked; one left out offers Link to them", async ({ page, request }) => {
+  const juniper = (await unlinkedAccounts(request)).filter(a => ["juniper.makes", "juni.vale", "junipervale"].includes(a.handle));
+  expect(juniper.length, "the demo's three Juniper Vale accounts, linked to nobody").toBe(3);
+  try {
+    await openPage(page, { name: "Creators", path: "/creators" });
+    const cardOf = handle => page.locator(".creator-card").filter({ has: page.getByRole("button", { name: `More for @${handle}`, exact: true }) });
+    await (await menuItem(page, cardOf("juniper.makes"), "More for @juniper.makes", "Make a person")).click();
+    const dialog = page.getByRole("alertdialog");
+    const also = dialog.getByRole("group", { name: "Same name, also link" });
+    for (const h of ["juni.vale", "junipervale"]) await expect(also.getByRole("checkbox", { name: new RegExp(`@${h.replace(".", "\\.")}\\b`) })).toBeChecked();
+    await expect(dialog).toContainText("3 accounts get linked");
+    await also.getByRole("checkbox", { name: /@junipervale\b/ }).uncheck();
+    await expect(dialog).toContainText("2 accounts get linked");
+    const name = await dialog.getByRole("textbox", { name: "Name" }).inputValue();
+    await dialog.getByRole("button", { name: "Create person" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator(".toast", { hasText: `${name} made, with 2 accounts` })).toBeVisible();
+    await expect(cardOf("juni.vale")).toHaveCount(0);
+
+    // The one left out points at them, and links in one click.
+    const left = cardOf("junipervale");
+    const linkTo = left.getByRole("button", { name: `Link to ${name}?` });
+    await expect(linkTo).toBeVisible();
+    await linkTo.click();
+    await expect(page.locator(".toast", { hasText: `@junipervale linked to ${name}` })).toBeVisible();
+    await expect(left).toHaveCount(0);
+    expect((await unlinkedAccounts(request)).filter(a => juniper.some(j => isAccount(j)(a)))).toEqual([]);
+    await idle(page);
+  } finally {
+    await deletePeopleOf(request, juniper);
+  }
+});
+
+// #294: every schedule paused is said once, above the Sources rows, with
+// Resume; the rows keep their interval only.
+test("Creators: Schedules are paused, said once above Sources, with Resume", async ({ page, request }) => {
+  const set = async v => expect((await request.post("/api/config", { headers: H, data: { schedules_paused: v } })).ok()).toBe(true);
+  await set(true);
+  try {
+    await openPage(page, { name: "Creators", path: "/creators" });
+    const fold = page.locator(".creators-manage-btn");
+    if (await fold.getAttribute("aria-expanded") !== "true") await fold.click();
+    const note = page.locator(".sources-paused");
+    await expect(note).toHaveCount(1);
+    await expect(note).toContainText("Schedules are paused");
+    await expect(page.locator(".source-list")).not.toContainText("all schedules paused");
+    await note.getByRole("button", { name: "Resume" }).click();
+    await expect(note).toHaveCount(0);
+    expect((await (await request.get("/api/config", { headers: H })).json()).schedules_paused).toBe(false);
+    await idle(page);
+  } finally {
+    await set(false);
+  }
+});
+
 test("Creators: a card's accounts stay on one line, one chip per platform, the rest in +n", async ({ page }) => {
   const tag = "E2E accounts";
   const acc = (platform, handle) => ({ platform, id: `e2e-${handle}`, handle, name: handle, count: 1, bytes: 10,

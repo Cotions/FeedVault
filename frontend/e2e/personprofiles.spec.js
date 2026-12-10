@@ -5,8 +5,8 @@
 // source of their own that has no account yet. Checked: one row per
 // profile, with its preset, state, Copy, Sync and one ⋯ menu; the details
 // folded until asked for; a failure said in a few words; Copy; Unlink,
-// which takes the account and its source; "More ways to add", folded, with
-// how many are suggested; the head's ⋯ menu, which holds Review … Trash.
+// which takes the account and its source; the suggested accounts, open,
+// with Add; "More ways to add", folded; the head's ⋯ menu, which holds Review … Trash.
 // The person and the sources are made for each test and deleted after;
 // nothing is synced.
 import { test, expect, idle, menuItem, openMenu, openMoreWays, checkLayout, dismissToasts, formatFindings, settle } from "./fixtures.js";
@@ -116,11 +116,13 @@ test("Profiles: one row per profile, an account with its source, its sources, al
     await (await menuItem(page, merged, `More for @${ONE.handle}`, "Hide details")).click();
     await expect(details).toHaveCount(0);
 
-    // A failed sync: its badge and a few words on the line, the sentence
-    // in the title and, in full, in the details.
+    // A failed sync: its badge on the line, its few words in the badge's
+    // title (one status, #294), the sentence in the status's title and,
+    // in full, in the details.
     const bad = profile(page, FAILED);
     await expect(bad.locator(".source-badge")).toHaveText("rate limited");
-    await expect(bad.locator(".source-message")).toHaveText("try again later");
+    await expect(bad.locator(".source-badge")).toHaveAttribute("title", "rate limited: try again later");
+    await expect(bad.locator(".source-message")).toHaveCount(0);
     await expect(bad.locator(".source-status")).toHaveAttribute("title", new RegExp(`^${failed.last_result.message.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
     await (await menuItem(page, bad, `More for @${FAILED.handle}`, "Details")).click();
     await expect(bad.locator(".person-profile-detail-msg")).toContainText(failed.last_result.message);
@@ -222,36 +224,43 @@ test("Profiles: Unlink takes the account and its sources from them", async ({ pa
   });
 });
 
-test("Profiles: one Add account box; the other ways fold behind More ways to add, which counts the suggestions", async ({ page, request }) => {
+test("Accounts: one Add account box, the suggested accounts open with Add, the other ways behind More ways to add", async ({ page, request }) => {
   await withPerson(page, request, async ({ person }) => {
-    const { suggestions } = await (await request.get("/api/people/suggestions", { headers: H })).json();
-    const n = suggestions.filter(s => s.person?.id === person.id).length;
-    expect(n, "the demo suggests more accounts of juni.vale's person").toBeGreaterThan(0);
     const box = page.locator(".person-profile-add");
-    await expect(box.locator(".person-profile-add-title")).toHaveText("Add account");
+    await expect(box.locator(".person-profile-add-title").first()).toHaveText("Add account");
     await expect(box.getByRole("textbox", { name: "Account link, or an Instagram name" })).toBeVisible();
     await expect(box.getByRole("button", { name: "Add account" })).toHaveText("Add");
 
-    // Folded: one quiet line, which says what waits behind it.
+    // The accounts likely theirs, open, each with Add (#294): the demo's
+    // other "Juniper Vale" accounts, by the suggestions and by name.
+    const suggested = page.getByRole("region", { name: "Suggested accounts" });
+    await expect(suggested).toBeVisible();
+    for (const handle of ["juniper.makes", "junipervale"]) {
+      await expect(suggested.getByRole("button", { name: `Add @${handle}` })).toBeVisible();
+    }
+    const n = await suggested.locator(".person-suggested-item").count();
+    await expect(suggested.locator(".page-count")).toHaveText(String(n));
+
+    // Folded: one quiet line.
     const toggle = box.getByRole("button", { name: /^More ways to add/ });
-    await expect(toggle).toHaveText(`More ways to add · ${n} suggested`);
+    await expect(toggle).toHaveText("More ways to add");
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     const picker = page.getByRole("combobox", { name: "Add an account" });
-    const also = page.locator(".person-profile-more .suggestions");
     const bio = page.getByRole("button", { name: "Import from link-in-bio…" });
-    for (const hidden of [picker, also, bio]) await expect(hidden).toBeHidden();
-
+    for (const hidden of [picker, bio]) await expect(hidden).toBeHidden();
     const fold = await openMoreWays(page);
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    for (const shown of [picker, also, bio]) await expect(shown).toBeVisible();
+    for (const shown of [picker, bio]) await expect(shown).toBeVisible();
     await expect(fold).toContainText("An account FeedVault has indexed, or a source linked to nobody");
-    await expect(also).toContainText("Also them?");
-    await expect(also.getByRole("button", { name: /Link$/ })).toHaveCount(n);
-
-    // Folded again by the same line.
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    for (const hidden of [picker, also, bio]) await expect(hidden).toBeHidden();
+
+    // One click adds one: it leaves the list for their accounts.
+    await suggested.getByRole("button", { name: "Add @junipervale" }).click();
+    await expect(page.locator(".toast", { hasText: "@junipervale linked." })).toBeVisible();
+    await expect(suggested.getByRole("button", { name: "Add @junipervale" })).toHaveCount(0);
+    const { accounts } = await (await request.get(`/api/people/${person.id}`, { headers: H })).json();
+    expect(accounts.some(a => a.handle === "junipervale")).toBe(true);
     await idle(page);
   });
 });

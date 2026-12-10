@@ -1692,7 +1692,7 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
 
 .post-head-card { display: flex; flex-direction: column; gap: 16px; animation: statRise 0.4s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
 .post-byline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.post-byline-id { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.post-byline-id { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 160px; }
 .post-byline-handle {
   font-family: var(--display);
   font-size: 17px;
@@ -2585,22 +2585,25 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
 }
 /* Fullscreen, on the media (F from the keyboard): shown with the pointer
    on the stage on a desktop, always on a touch screen. */
+/* Fullscreen and, for a video, Mute: on the media, top left (#293). */
+.review-stage-tools { position: absolute; top: 10px; left: 10px; z-index: 3; display: flex; gap: 6px; }
 .review-fullscreen {
-  position: absolute; top: 10px; left: 10px; z-index: 3;
   display: grid; place-items: center;
   width: 34px; height: 34px; padding: 0;
   color: var(--text); background: rgba(6, 8, 12, 0.62);
-  border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 8px;
   cursor: pointer;
 }
 .review-fullscreen:hover { background: rgba(6, 8, 12, 0.85); }
 @media (hover: hover) {
   .review-fullscreen { opacity: 0; transition: opacity 0.15s; }
   .review-stage:hover .review-fullscreen, .review-fullscreen:focus-visible { opacity: 1; }
+  /* Muted shows its state while a video plays: always in sight. */
+  .review-mute[aria-pressed="true"] { opacity: 1; }
 }
 @media (pointer: coarse) { .review-fullscreen { width: 44px; height: 44px; } }
 /* A text post starts under it. */
-.review-stage:has(.review-fullscreen) .review-text { padding-top: 64px; }
+.review-stage:has(.review-stage-tools) .review-text { padding-top: 64px; }
 /* As tall as what it holds, at most the stage's height (then it scrolls):
    no empty box between the post's details and the bottom. */
 .review-side {
@@ -2616,7 +2619,7 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
 }
 .review-scope { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 /* Each filter on its line, named on the left. */
-.review-field { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 8px; }
+.review-field { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 8px; }
 .review-field > span { font-size: var(--fs-xs); font-weight: 600; color: var(--text-dim); }
 .review-scope .sort-select { width: 100%; min-width: 0; height: 34px; font-size: var(--fs-sm); }
 /* 40px: a touch target on a touch screen. */
@@ -2708,6 +2711,23 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
 .review-filters { display: flex; flex-direction: column; gap: 8px; }
 .review-filters .filters-toggle { align-self: flex-start; }
 .review-filters:not(.is-open) .review-scope { display: none; }
+/* A desktop: open, the filters are a popover beside the panel, over the
+   media's edge, so the panel keeps Keep, Trash post and the caption in
+   sight (#293). Placed against .review: the panel's scroll would cut it. */
+@media (min-width: 1001px) {
+  .review { position: relative; }
+  /* A backdrop filter would make the panel the popover's containing block,
+     and the panel's scroll would cut it off. */
+  .review-side:has(.review-filters.is-open) { backdrop-filter: none; background: rgba(20, 23, 31, 0.94); }
+  .review-filters.is-open .review-scope {
+    position: absolute; top: 0; right: calc(340px + 8px); z-index: 6;
+    width: 340px; max-height: 100%; overflow-y: auto;
+    padding: 14px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.85);
+    animation: modalRise 0.16s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  }
+}
 /* A post with one item has nothing for "Trash this item" to do: no slot. */
 .review-actions > .btn-danger-soft.is-single { visibility: hidden; }  /* keeps its row: Keep and Trash post never move under the pointer */
 /* The small controls say their keys in their titles and the ? sheet. */
@@ -2750,9 +2770,7 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
     order: 1; flex: 2 1 0; min-width: 0; min-height: 40px; padding: 6px 4px;
     justify-content: center; font-size: var(--fs-sm); white-space: nowrap; overflow: hidden;
   }
-  .review-actions-row .review-icon-btn { flex: 1 1 0; min-width: 44px; }
   .review-actions > .review-trash-item { order: 2; }
-  .review-actions-row .review-icon-btn[aria-label="Mute"] { order: 3; }
   /* No keyboard on a phone: no key hints. */
   .review-side .kbd { display: none; }
   .review-wide { display: none; }
@@ -4121,7 +4139,21 @@ button.side-add:hover, a.side-unsorted:hover { background: rgba(var(--accent-rgb
 }
 .link-assign .icon { color: var(--accent-hover); flex-shrink: 0; }
 .link-assign-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.link-assign.is-suggested { border-color: rgba(var(--glow-rgb), 0.4); }
+/* A suggested person (#295): only a guess, so not an assigned person's
+   look: dashed and ghostly, "Name?", with a ▾ beside it for someone else. */
+.link-assign.is-suggested {
+  display: inline-flex; align-items: stretch; padding: 0; gap: 0;
+  border: 1px dashed rgba(var(--glow-rgb), 0.45); border-radius: 7px; background: transparent; color: var(--text-dim);
+}
+.link-assign.is-suggested button {
+  display: inline-flex; align-items: center; gap: 5px; min-width: 0; height: 100%; padding: 0 8px;
+  border: none; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 6px;
+}
+.link-assign.is-suggested .link-suggest-take { flex: 0 1 auto; font-style: italic; }
+.link-suggest-q { margin-left: -4px; flex: none; }
+.link-assign.is-suggested .link-suggest-more { flex: none; padding: 0 6px; border-left: 1px dashed rgba(var(--glow-rgb), 0.35); border-radius: 0 6px 6px 0; }
+.link-assign.is-suggested button:hover:not(:disabled) { color: var(--text); background: rgba(var(--accent-rgb), 0.1); }
+.link-assign.is-suggested button:disabled { cursor: default; opacity: 0.6; }
 .link-unsorted { flex-shrink: 0; color: var(--text-dim); border-style: dashed; }
 /* The card's picker: a popover over the page, under the button (placed by
    AssignPopover); the grid under it never moves. */
@@ -4155,11 +4187,11 @@ button.side-add:hover, a.side-unsorted:hover { background: rgba(var(--accent-rgb
    2 at 1280, 4 at 1920, 1 on a phone. auto-fill keeps the columns a short
    list leaves empty, so one or two links stay a card wide. Every card is
    the same size: three lines (title, address, foot), each kept when it
-   has nothing to say. Only an open picker makes its card taller; its
-   line's others keep their height. */
+   has nothing to say, and a fourth for notes (#295): a card with notes
+   stretches its line's others to its height, their feet at the bottom. */
 .link-list {
   list-style: none; margin: 0; padding: 0;
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); align-items: start; gap: 8px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); align-items: stretch; gap: 8px;
 }
 /* What takes a whole line of the grid: a windowed list's spacer, a site's
    heading, the form of a link being edited. */
@@ -4168,7 +4200,7 @@ button.side-add:hover, a.side-unsorted:hover { background: rgba(var(--accent-rgb
    notes and the foot under the title, each only when there. */
 .link-row {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1px 10px;
-  grid-template-rows: 28px minmax(20px, auto) minmax(28px, auto);
+  grid-template-rows: 28px minmax(20px, auto) auto minmax(28px, auto);
   padding: 7px 8px 8px 12px; min-width: 0;
   background: var(--bg-soft); border: 1px solid var(--border-soft); border-radius: 10px;
   transition: border-color 0.18s, box-shadow 0.3s;
@@ -4180,21 +4212,23 @@ button.side-add:hover, a.side-unsorted:hover { background: rgba(var(--accent-rgb
 /* As wide as its text, not its cell: a click beside it is not a click on the link. */
 .link-row-title { display: block; justify-self: start; max-width: 100%; line-height: 28px; min-width: 0; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline; }
-.link-row > :is(.link-url, .link-row-foot) { grid-column: 2 / -1; margin-right: 4px; }
+.link-row > :is(.link-url, .link-notes, .link-row-foot) { grid-column: 2 / -1; margin-right: 4px; }
 .link-row > .link-url { grid-row: 2; }
-.link-row > .link-row-foot { grid-row: 3; align-self: end; }
+/* Notes on a line of their own under the address (#295), cut at its end (whole in their title). */
+.link-row > .link-notes { grid-row: 3; }
+.link-row > .link-row-foot { grid-row: 4; align-self: end; }
 .link-kind { flex-shrink: 0; }
 .link-kind.is-social { color: var(--accent-text); border-color: rgba(var(--glow-rgb), 0.35); background: rgba(var(--accent-rgb), 0.12); }
 .link-url { min-width: 0; line-height: 1.5; }
 /* The foot, one line: its kind, its download mark, its people (#215: a
    band's account, the band's and each member's; two shown, the rest
-   counted), then its notes in the room left (whole in their title). */
+   counted), then Assign at its right. */
 .link-row-foot { display: flex; align-items: center; gap: 4px; min-width: 0; margin-top: 6px; min-height: 22px; }
 .link-people { display: contents; }
 .link-person { flex: 0 1 auto; min-width: 28px; max-width: 150px; gap: 4px; }
 .link-people-more { flex-shrink: 0; color: var(--text-dim); }
 .link-notes {
-  flex: 1 1 4em; min-width: 0; margin-left: 4px; font-size: var(--fs-sm); color: var(--text-dim);
+  min-width: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--text-dim);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .link-person svg { flex-shrink: 0; }
@@ -4651,7 +4685,6 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
   }
   .review-actions-row .btn-secondary:not(:focus-visible) { box-shadow: none; }
   .review-actions-row .btn-secondary:hover:not(:disabled) { background: rgba(255, 255, 255, 0.05); color: var(--text); }
-  .review-actions-row .review-icon-btn { flex: 0 0 36px; }
   /* Trash item: a quiet line under the two big ones, not a third red button. */
   /* Under the small row: on a single item its held slot is the panel's
      spacing before the post's details, not a hole under Trash post. */
@@ -4764,6 +4797,14 @@ body:has(.modal-overlay, .review-help) .toasts { z-index: 90; }
 .post-step { display: inline-flex; align-items: center; gap: 4px; }
 .post-step-btn { padding: 0; width: 36px; min-height: 36px; justify-content: center; }
 .post-step-count { font-size: var(--fs-sm); color: var(--muted); min-width: 4.5em; text-align: center; font-variant-numeric: tabular-nums; }
+/* The post page's Keep (#293): lit when kept, as the Feed's toggles are. */
+.post-page-head .post-keep.is-on { border-color: rgba(var(--glow-rgb), 0.55); color: var(--glow); }
+.post-page-head .post-help-btn { width: 36px; padding: 0; justify-content: center; }
+/* Names, not the chips' lowercase: "TikTok", "Kept". */
+.post-byline .post-platform, .post-byline .post-status { text-transform: none; }
+.post-status { gap: 5px; }
+.post-status.is-kept { color: var(--text); }
+@media (max-width: 640px) and (hover: none) { .post-page-head .post-help-btn { display: none; } }
 
 /* Feed search: people and accounts the query names (#263). */
 .search-hits { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; }
@@ -4791,3 +4832,42 @@ body:has(.modal-overlay, .review-help) .toasts { z-index: 90; }
 }
 .dup-bulk-pick.is-on { color: var(--text-dim); }
 .dup-bulk-pick input { width: 16px; height: 16px; margin: 0; accent-color: var(--danger-fill); cursor: pointer; }
+
+/* ── Creators: a reason, not just "needs a look" (#294) ── */
+/* A card's last line: why a source needs a look (a link to its row in
+   Sources), and an account's "Link to …?". */
+.creator-card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; min-width: 0; }
+a.card-look { min-height: 24px; font-size: var(--fs-xs); text-decoration: none; }
+a.card-look:hover { text-decoration: underline; }
+.card-link-to { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; font-size: var(--fs-xs); font-weight: 600; }
+/* Sources: the summary line spans the fold, Sync all inside it at the right. */
+.creators-manage-bar { flex-wrap: nowrap; }
+.creators-manage-bar > .sync-all { flex: 0 1 auto; justify-content: flex-end; }
+@media (max-width: 640px) {
+  .creators-manage-bar { flex-wrap: wrap; }
+  .creators-manage-bar > .sync-all { flex: 1 1 auto; }
+}
+/* Every schedule paused: said once, above the rows. */
+.sources-paused {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0 0 10px;
+  font-size: var(--fs-sm); color: #ffd59a;
+}
+.sources-paused .btn-link { min-height: 24px; }
+/* A row's status under its name, beside its health. */
+.source-state-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
+.source-state-line > .source-status { flex-wrap: wrap; max-width: 100%; }
+/* A person's suggested accounts, open, each with Add. */
+.person-suggested { align-self: stretch; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.person-suggested-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.person-suggested-item {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+  padding: 6px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+}
+.person-suggested-handle { flex: none; display: inline-flex; align-items: center; min-height: 24px; font-weight: 600; }
+.person-suggested-why { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person-suggested-actions { display: inline-flex; gap: 6px; flex: none; }
+.person-suggested-actions .btn-secondary { font-size: var(--fs-sm); padding: 5px 10px; }
+@media (max-width: 640px) {
+  .person-suggested-item { flex-wrap: wrap; }
+  .person-suggested-why { flex-basis: 100%; order: 3; white-space: normal; }
+}
