@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   accountChips, ACCOUNTS_SHOWN, attributeChoices, attributeFiltersOn, attributesMatch, cleanGender, countryFlag, countryName, countryOptions, filtersOn,
-  mergeSet, mergeStopping, newPersonName, NO_FILTERS, NO_PERSON, notSynced, personOptions, personText, sameLabels, syncFilter, syncMatch, withLabel,
+  mergeSet, mergeStopping, namedPersonFinder, sameNamed, newPersonName, NO_FILTERS, NO_PERSON, notSynced, personOptions, personText, sameLabels, syncFilter, syncMatch, withLabel,
 } from "../src/lib/people.js";
 
 const person = (over = {}) => ({ name: "Someone", gender: "", country: "", labels: [], accounts: [], ...over });
@@ -167,4 +167,20 @@ test("a new person's name follows the backend's rules", () => {
   assert.equal(newPersonName("   "), null);
   assert.equal(newPersonName('say "hi"'), null);
   assert.equal(newPersonName("x".repeat(65)), null);
+});
+
+test("same-name accounts and the person an account is named like (#294)", () => {
+  const ig = { platform: "instagram", id: "1", handle: "juniper.makes", name: "Juniper Vale" };
+  const tt = { platform: "tiktok", id: "2", handle: "juni.vale", name: "juniper  vale" };
+  const x = { platform: "x", id: "3", handle: "junipervale", name: "Juníper Vale" };
+  const other = { platform: "x", id: "4", handle: "bob", name: "Bob" };
+  assert.deepEqual(sameNamed(ig, [ig, tt, x, other]).map(a => a.id), ["2", "3"]);
+  assert.deepEqual(sameNamed({ ...ig, name: "" }, [tt]), []);
+  const find = namedPersonFinder([{ id: 9, name: "Juni", accounts: [ig] }, { id: 8, name: "Bob", accounts: [] }]);
+  assert.equal(find(tt).id, 9);
+  assert.equal(find(other).id, 8);
+  assert.equal(find({ ...tt, person: { id: 9 } }), null);
+  // Two people named alike: no guess.
+  const twice = namedPersonFinder([{ id: 1, name: "Sam", accounts: [] }, { id: 2, name: "Ann", accounts: [{ name: "sam" }] }]);
+  assert.equal(twice({ name: "Sam" }), null);
 });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { getAuthors, getConfig, getPeople, getSuggestions, getNew, markSeen, createPerson, mergePeople, linkAccounts, dismissSuggestion, createSource } from "../lib/api";
+import { getAuthors, getConfig, getPeople, getSuggestions, getNew, markSeen, createPerson, mergePeople, linkAccounts, dismissSuggestion, createSource, saveSettings } from "../lib/api";
 import { useApi } from "../lib/useApi";
 import { useLiveSearchParams } from "../lib/useLiveSearchParams";
 import { useScan } from "../lib/scan";
@@ -10,7 +10,7 @@ import { useSelection } from "../lib/useSelection";
 import { platformLabel, authorFeedPath, fmtBytes, fmtInt, plural } from "../lib/fmt";
 import {
   accountChips, accountKey, accountRef, mergeSet, mergeStopping, accountText, attributeChoices, attributeFiltersOn, attributesMatch, countryFlag, countryName, filtersOn,
-  matchedFormer, matches, NO_FILTERS, notSynced, personPath, personText, suggestName, syncFilter, syncMatch,
+  matchedFormer, matches, namedPersonFinder, NO_FILTERS, notSynced, personPath, personText, sameNamed, suggestName, syncFilter, syncMatch,
 } from "../lib/people";
 import Icon from "../components/Icon";
 import PlatformIcon from "../components/PlatformIcon";
@@ -81,6 +81,8 @@ function alsoLink(name, accounts) {
   }).slice(0, ALSO_SHOWN);
 }
 
+const toggled = (list, k) => (list.includes(k) ? list.filter(x => x !== k) : [...list, k]);
+
 // Person names are unique; a default that is taken gets " 2", " 3"…
 function freeName(name, people) {
   const taken = new Set(people.map(p => p.name.toLowerCase()));
@@ -122,16 +124,37 @@ function lookReasons(sources) {
   });
 }
 
+// A card's sync while one runs: "syncing…" or "queued".
 function CardSyncMark({ sync }) {
-  if (!sync) return null;
-  if (sync.job) return <SourceStatus source={sync.shown} job={sync.job} compact />;
+  if (!sync?.job) return null;
+  return <SourceStatus source={sync.shown} job={sync.job} compact />;
+}
+
+/* Why a source needs a look, in a word or two for its card (#294): its
+   badge ("login needed", "not found"), "renamed?" for a new name to
+   answer; null when all is well. A script that would fail has its own
+   line on the card (CardWarnings). */
+function lookShort(s) {
+  if (s.health?.rename) return "renamed?";
+  const r = s.last_result;
+  return healthBadge(s.health)?.label || (r?.state === "failed" ? ERRORS[r.error] || "failed" : null)
+    || (s.health?.warning ? "needs a look" : null);
+}
+
+/* A card's warning when a source needs a look: the reason, as a link to
+   that source's row in Sources (opened and scrolled to it, #294). Its
+   title lists every source's reason. Outside the card's own link. */
+function CardLook({ sync }) {
+  if (!sync || sync.job) return null;
+  const bad = sync.sources.filter(lookShort);
+  if (!bad.length) return null;
   const why = lookReasons(sync.sources);
-  if (!why.length) return null;
+  const more = bad.length - 1;
   return (
-    <span className="card-look" title={`${why.join("\n")}\nDetails in Sources`} role="img"
-          aria-label={`Needs a look: ${why.join("; ")}`}>
-      <Icon name="warn" size={11} />needs a look
-    </span>
+    <Link to={`?${new URLSearchParams({ source: bad[0].id, look: "1" })}`} className="card-look"
+          title={`${why.join("\n")}\nOpen it in Sources`}>
+      <Icon name="warn" size={11} />{lookShort(bad[0])}{more > 0 && ` +${more}`}
+    </Link>
   );
 }
 
@@ -165,15 +188,18 @@ function seenItem(fresh, name, onSeen) {
     title: `Mark ${name}'s ${plural(fresh.count, "new post")} seen` };
 }
 
-// A source of the card whose script would fail its next sync: the same
-// line as on a source's row, its See Scripts link with it, under the card's
-// name (#149: only the badge's title said why). Outside the card's link:
-// a link in a link is not allowed. Named when the card has several sources.
-function CardScriptWarnings({ sync }) {
+// A card's last line, outside its link (a link in a link is not allowed):
+// why a source needs a look (CardLook), a source whose script would fail
+// its next sync (the same line as on its row, its See Scripts link with
+// it, #149; named when the card has several sources), and ``extra`` (an
+// account's "Link to …?").
+function CardWarnings({ sync, extra = null }) {
   const bad = (sync?.sources || []).filter(s => s.script_warning);
-  if (!bad.length) return null;
+  const look = !!sync && !sync.job && sync.sources.some(lookShort);
+  if (!bad.length && !extra && !look) return null;
   return (
     <span className="creator-card-warn">
+      {(look || extra) && <span className="creator-card-foot">{look && <CardLook sync={sync} />}{extra}</span>}
       {bad.map(s => <ScriptWarning key={s.id} source={s} name={sync.sources.length > 1 ? sourceName(s) : null} />)}
     </span>
   );
@@ -298,7 +324,7 @@ function PersonCard({ person: p, index, settled, portrait, selectMode, selected,
         </>
       )}
       {actions && <span className={portrait ? "portrait-actions" : "card-actions"}>{actions}</span>}
-      <CardScriptWarnings sync={sync} />
+      <CardWarnings sync={sync} />
       {noSync.dialog}
     </div>
   );
@@ -324,7 +350,7 @@ function presetItems(sync, onEdit) {
 }
 
 function AccountCard({ account: a, index, settled, query, selectMode, selected, onToggle, sync, onSync, onEdit, onMake, fresh, onSeen, muted, onMuted,
-  onNoSync, flash }) {
+  onNoSync, flash, named = null, onLinkTo, busy = false }) {
   const former = matchedFormer(a, query);
   const sub = `${a.name && a.name !== a.handle ? `${a.name} · ` : ""}${platformLabel(a.platform)}${former ? ` · was @${former}` : ""}`;
   const name = `@${a.handle || a.id}`;
@@ -378,9 +404,36 @@ function AccountCard({ account: a, index, settled, query, selectMode, selected, 
           ]} />
         </span>
       )}
-      <CardScriptWarnings sync={sync} />
+      <CardWarnings sync={sync} extra={named && !selectMode && (
+        <button type="button" className="btn-link card-link-to" disabled={busy} onClick={() => onLinkTo(a, named)}
+                title={`Same name as ${named.name}: link ${name} to them`}>
+          <Icon name="userPlus" size={12} />Link to {named.name}?
+        </button>
+      )} />
       {noSync.dialog}
     </div>
+  );
+}
+
+/* "Also link" in a dialog: accounts to link with the person made, ticked
+   or not. ``chosen``: their keys; ``onToggle(key)``. */
+function AlsoLinkField({ accounts, chosen, onToggle, legend = "Also link" }) {
+  if (!accounts.length) return null;
+  return (
+    <fieldset className="dialog-field also-link">
+      <legend>{legend}</legend>
+      {accounts.map(a => {
+        const k = accountKey(a);
+        return (
+          <label key={k} className="also-link-item" title={`${platformLabel(a.platform)} · ${plural(a.count || 0, "post")}`}>
+            <input type="checkbox" checked={chosen.includes(k)} onChange={() => onToggle(k)} />
+            <PlatformIcon platform={a.platform} size={13} />
+            <span className="also-link-handle">@{a.handle || a.id}</span>
+            {a.name && a.name !== a.handle && <span className="creator-sub">{a.name}</span>}
+          </label>
+        );
+      })}
+    </fieldset>
   );
 }
 
@@ -599,7 +652,25 @@ export default function Creators() {
     return sort === "rating" ? [...list].sort(byRating) : list;
   }, [peopleAll, filter, attrs, sort]);
   // The rating colors of this install, for the cards' borders.
-  const { data: config } = useApi(getConfig, refreshKey);
+  const configApi = useApi(getConfig, refreshKey);
+  const config = configApi.data;
+  // Every schedule paused (Settings → Sync): said once above the sources,
+  // with Resume, not on each row (#294).
+  const paused = config?.schedules_paused === true;
+  async function resumeSchedules() {
+    setBusy(true);
+    try {
+      const r = await saveSettings({ schedules_paused: false });
+      if (r?.ok === false) { toast(r.error || "Could not resume them.", "err"); return; }
+      toast("Schedules resumed.");
+      configApi.reload();
+      sources.reload();
+    } catch (err) {
+      toast(err.message, "err");
+    } finally {
+      setBusy(false);
+    }
+  }
   const colors = config?.rating_colors;
   // An account linked to no one has no gender, country or label: none
   // passes those filters. The sync one, by its own switch.
@@ -608,6 +679,8 @@ export default function Creators() {
     const list = (data || []).filter(a => !a.person && syncMatch(a, attrs.sync));
     return filter ? list.filter(a => matches(accountText(a), filter)) : list;
   }, [data, filter, attrs]);
+  // An account linked to nobody named like a person: "Link to …?" on its card.
+  const namedPerson = useMemo(() => namedPersonFinder(peopleAll), [peopleAll]);
   const total = (data || []).reduce((s, a) => s + (a.count || 0), 0);
   // Each grid renders the lines of cards near the viewport once it has many
   // (lib/windowing.js). The browser's find bar sees those only: the
@@ -660,8 +733,13 @@ export default function Creators() {
   const canEach = chosenAccounts.length > 0 && !chosenPeople.length;
   // What the name dialog is about: one card's account (its Make a person
   // button), else the selection.
+  // Make a person of one account: the other accounts linked to nobody with
+  // its display name are offered with it, ticked (#294).
   const mergePeopleList = merge?.account ? [] : chosenPeople;
-  const mergeAccounts = merge?.account ? [merge.account] : chosenAccounts;
+  const unlinkedAll = useMemo(() => (data || []).filter(a => !a.person && a.id != null), [data]);
+  const makeAlso = useMemo(() => (merge?.account ? sameNamed(merge.account, unlinkedAll) : []), [merge?.account, unlinkedAll]);
+  const mergeAccounts = merge?.account
+    ? [merge.account, ...makeAlso.filter(a => merge.also?.includes(accountKey(a)))] : chosenAccounts;
   // The merge's Don't sync warning holds for the set it was given for: a
   // person or account added or dropped since, and it is asked again.
   const mergeKey = mergeSet(mergePeopleList, mergeAccounts);
@@ -669,7 +747,6 @@ export default function Creators() {
 
   function reload() { setVersion(v => v + 1); }
   // New person's "Also link" choices, for the name typed.
-  const unlinkedAll = useMemo(() => (data || []).filter(a => !a.person && a.id != null), [data]);
   const alsoFound = useMemo(() => (adding ? alsoLink(adding.name, unlinkedAll) : []), [adding, unlinkedAll]);
   // Don't sync changed: the cards, and the sources marked Not synced.
   const sourcesReload = sources.reload;
@@ -706,8 +783,10 @@ export default function Creators() {
   // Where the source asked for is shown: its card, else (a new name to
   // answer, or no card) its own row.
   const flashSource = flash == null ? null : sourceList.find(src => src.id === flash);
+  // ?look=1 (a card's warning, #294): its row in Sources, not its card.
+  const lookAsked = params.get("look") === "1";
   const flashKey = !flashSource ? null
-    : flashSource.health?.rename || onItsOwn(flashSource) ? `source:${flashSource.id}`
+    : flashSource.health?.rename || onItsOwn(flashSource) || lookAsked ? `source:${flashSource.id}`
     : flashSource.person ? `person:${flashSource.person.id}`
     : flashSource.account ? `account:${accountKey(flashSource.account)}` : null;
   const manageShown = manageOpen || newSource || flashKey?.startsWith("source:") || params.get("sources") === "custom";
@@ -760,7 +839,8 @@ export default function Creators() {
   // One card's account as a person of its own. The page stays: the next
   // card to go through is still there.
   function askMake(a) {
-    setMerge({ name: freeName(suggestName([a]) || "New person", peopleAll), error: null, account: a });
+    setMerge({ name: freeName(suggestName([a]) || "New person", peopleAll), error: null, account: a,
+      also: sameNamed(a, unlinkedAll).map(accountKey) });
   }
 
   async function runMerge() {
@@ -772,7 +852,8 @@ export default function Creators() {
         const r = await createPerson(name, accounts);
         if (!r?.ok) { setMerge(m => ({ ...m, error: r?.error || "Could not create them." })); return; }
         setMerge(null);
-        toast(`@${merge.account.handle || merge.account.id} is now a person: ${r.person.name}.`);
+        toast(accounts.length > 1 ? `${r.person.name} made, with ${plural(accounts.length, "account")}.`
+          : `@${merge.account.handle || merge.account.id} is now a person: ${r.person.name}.`);
         reload();
         return;
       }
@@ -853,6 +934,19 @@ export default function Creators() {
     }
   }
 
+  async function linkTo(a, p) {
+    setBusy(true);
+    try {
+      const r = await linkAccounts(p.id, { add: [accountRef(a)] });
+      if (!r?.ok) { toast(r?.error || "Could not link.", "err"); return; }
+      toast(`@${a.handle || a.id} linked to ${p.name}.`);
+      reload();
+    } catch (err) {
+      toast(err.message, "err");
+    } finally {
+      setBusy(false);
+    }
+  }
   async function dismiss(s) {
     setBusy(true);
     try {
@@ -887,7 +981,7 @@ export default function Creators() {
       setFlash(null);
       setParams(p => {
         const next = new URLSearchParams(p);
-        for (const k of ["source", "q", ...Object.keys(NO_FILTERS)]) next.delete(k);
+        for (const k of ["source", "look", "q", ...Object.keys(NO_FILTERS)]) next.delete(k);
         return next;
       }, { replace: true });
     }, flashKey ? 2400 : 0);
@@ -1010,6 +1104,9 @@ export default function Creators() {
                       onMuted={onMuted}
                       onNoSync={onNoSync}
                       flash={a.id != null && flashKey === `account:${accountKey(a)}`}
+                      named={a.id != null ? namedPerson(a) : null}
+                      onLinkTo={linkTo}
+                      busy={busy}
                     />
                   ); }, (height, key) => <Gap key={key} height={height} />)}
                 </div>
@@ -1075,13 +1172,22 @@ export default function Creators() {
                   </button>
                 )}
               </div>
+              {paused && sourceList.length > 0 && (
+                <p className="sources-paused" role="status">
+                  <Icon name="clock" size={13} />
+                  <span>Schedules are paused: no source syncs on its own.</span>
+                  <button type="button" className="btn-link" disabled={busy} onClick={resumeSchedules}
+                          title="Turn off Settings → Sync → Pause all schedules">Resume</button>
+                </p>
+              )}
               {addShown && <AddSource onAdded={sources.reload} onDirty={setNewSource} />}
               {listed.length > 0 && (
                 <ul className="source-list">
                   {listed.map(src => (
                     // Linked to a person: it leaves this list for their card, which the cards' reload shows.
                     <SourceRow key={src.id} source={src} job={sources.jobOf(src)} onSync={sources.sync} onRemove={setRemoving}
-                               onSaved={sources.saved} onLinked={onNoSync} flash={flashKey === `source:${src.id}`} />
+                               onSaved={sources.saved} onLinked={onNoSync} flash={flashKey === `source:${src.id}`}
+                               pausedApart={paused} />
                   ))}
                 </ul>
               )}
@@ -1164,25 +1270,8 @@ export default function Creators() {
               onChange={e => setAdding(a => ({ ...a, links: e.target.value, error: null }))}
             />
           </label>
-          {alsoFound.length > 0 && (
-            <fieldset className="dialog-field also-link">
-              <legend>Also link</legend>
-              {alsoFound.map(a => {
-                const k = accountKey(a);
-                const on = adding.also.includes(k);
-                return (
-                  <label key={k} className="also-link-item" title={`${platformLabel(a.platform)} · ${plural(a.count || 0, "post")}`}>
-                    <input type="checkbox" checked={on}
-                           onChange={() => setAdding(x => ({ ...x, error: null,
-                             also: on ? x.also.filter(y => y !== k) : [...x.also, k] }))} />
-                    <PlatformIcon platform={a.platform} size={13} />
-                    <span className="also-link-handle">@{a.handle || a.id}</span>
-                    {a.name && a.name !== a.handle && <span className="creator-sub">{a.name}</span>}
-                  </label>
-                );
-              })}
-            </fieldset>
-          )}
+          <AlsoLinkField accounts={alsoFound} chosen={adding?.also || []}
+                         onToggle={k => setAdding(x => ({ ...x, error: null, also: toggled(x.also, k) }))} />
         </ConfirmDialog>
 
         <ConfirmDialog
@@ -1235,6 +1324,8 @@ export default function Creators() {
               onKeyDown={e => { if (e.key === "Enter" && merge?.name.trim() && !busy) runMerge(); }}
             />
           </label>
+          <AlsoLinkField accounts={makeAlso} chosen={merge?.also || []} legend="Same name, also link"
+                         onToggle={k => setMerge(m => ({ ...m, error: null, also: toggled(m.also || [], k) }))} />
         </ConfirmDialog>
 
         <DiscardDialog open={unsaved.asking} onDiscard={unsaved.discard} onKeep={unsaved.keep}>

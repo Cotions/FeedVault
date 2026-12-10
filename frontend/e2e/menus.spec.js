@@ -138,8 +138,8 @@ test("an account card's ⋯ menu: mouse, keyboard, focus, in the window and on t
 
 // #235: a card with a source has no Sync button of its own (it cut the
 // lines short): Sync heads its ⋯ menu. A source that needs a look is one
-// small mark on the card, what is wrong in its title, and its row, with
-// the details, is listed in Sources. The source's state is faked here.
+// small mark on the card that says why, every reason in its title, and a
+// link to its row in Sources (#294). The source's state is faked here.
 test("an account card with a source: Sync in its menu, one mark when it needs a look", async ({ page, request }) => {
   const a = await looseAccount(request, true);
   let id = null;
@@ -162,8 +162,8 @@ test("an account card with a source: Sync in its menu, one mark when it needs a 
   const label = `More for @${a.handle}`;
   const card = page.locator(".creator-card").filter({ has: page.getByRole("button", { name: label, exact: true }) }).first();
   await expect(card.getByRole("button")).toHaveCount(1);
-  const mark = card.locator(".card-look");
-  await expect(mark).toHaveText("needs a look");
+  const mark = card.getByRole("link", { name: "not found" });
+  await expect(mark).toHaveClass(/card-look/);
   await expect(mark).toHaveAttribute("title", /not found \(renamed or gone\)/);
   await expect(card.locator(".source-badge, .source-schedule")).toHaveCount(0);
   // Its count says what it counts.
@@ -172,13 +172,17 @@ test("an account card with a source: Sync in its menu, one mark when it needs a 
   await expect(menu.getByRole("menuitem").first()).toHaveText("Sync");
   await page.keyboard.press("Escape");
 
-  // Its row in Sources, once the search is cleared.
-  await page.getByRole("textbox", { name: "Search creators, accounts and links" }).fill("");
-  const fold = page.locator(".creators-manage-btn");
-  if (await fold.getAttribute("aria-expanded") !== "true") await fold.click();
+  // The mark opens Sources on its row, lit and in view.
+  await mark.click();
+  await expect(page.locator(".creators-manage-btn")).toHaveAttribute("aria-expanded", "true");
   const row = page.locator(`.source-row[data-source-id="${id}"]`);
-  await expect(row).toBeVisible();
+  await expect(row).toHaveClass(/is-flash/);
+  await expect(row).toBeInViewport();
+  // One status, its few words in the badge's title, not beside it.
   await expect(row.locator(".source-badge")).toHaveText("not found");
+  await expect(row.locator(".source-badge")).toHaveAttribute("title", "not found: renamed or gone");
+  await expect(row.locator(".source-message")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/creators$/, { timeout: 6_000 });
   await idle(page);
 });
 

@@ -448,7 +448,9 @@ test("a failed sync's notification lands on its source, highlighted", async ({ p
     await expect(lit).toContainText(c.name);
     await expect(lit).toBeInViewport();
     if (c.message) {
-      await expect(lit.locator(".source-message")).toHaveText(c.message);
+      // One status: the badge, its few words in its title (#294).
+      await expect(lit.locator(".source-message")).toHaveCount(0);
+      await expect(lit.locator(".source-badge")).toHaveAttribute("title", new RegExp(`: ${c.message}$`));
       await expect(lit.locator(".source-status")).toHaveAttribute("title", c.title);
       await expect(lit.locator(".source-status").getByRole("link", { name: "Settings → Tools" })).toHaveAttribute("href", "/settings#login-yt-dlp");
     }
@@ -1074,7 +1076,7 @@ test("Creators: an account's Make a person makes it a person, and the page stays
     const name = await field.inputValue();
     await dialog.getByRole("button", { name: "Create person" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.locator(".toast", { hasText: `@${a.handle} is now a person` })).toBeVisible();
+    await expect(page.locator(".toast", { hasText: new RegExp(`@${a.handle} is now a person|${name} made`) })).toBeVisible();
     await expect(page).toHaveURL(/\/creators$/);
     // Under People now, out of the accounts not linked.
     await expect(card).toHaveCount(0);
@@ -1091,6 +1093,63 @@ test("Creators: an account's Make a person makes it a person, and the page stays
 // icon, "×n" for several, its title naming its accounts: no handle cut to
 // "@ju…" (#259). Both views, 1280 and 1440 wide. Two people invented in
 // /api/people's answer (page.route: nothing is written).
+// #294: the demo's three "Juniper Vale" accounts. Making a person of one
+// offers the other two, ticked; one left out says "Link to …?" on its card.
+test("Creators: Make a person offers the same-name accounts, ticked; one left out offers Link to them", async ({ page, request }) => {
+  const juniper = (await unlinkedAccounts(request)).filter(a => ["juniper.makes", "juni.vale", "junipervale"].includes(a.handle));
+  expect(juniper.length, "the demo's three Juniper Vale accounts, linked to nobody").toBe(3);
+  try {
+    await openPage(page, { name: "Creators", path: "/creators" });
+    const cardOf = handle => page.locator(".creator-card").filter({ has: page.getByRole("button", { name: `More for @${handle}`, exact: true }) });
+    await (await menuItem(page, cardOf("juniper.makes"), "More for @juniper.makes", "Make a person")).click();
+    const dialog = page.getByRole("alertdialog");
+    const also = dialog.getByRole("group", { name: "Same name, also link" });
+    for (const h of ["juni.vale", "junipervale"]) await expect(also.getByRole("checkbox", { name: new RegExp(`@${h.replace(".", "\\.")}\\b`) })).toBeChecked();
+    await expect(dialog).toContainText("3 accounts get linked");
+    await also.getByRole("checkbox", { name: /@junipervale\b/ }).uncheck();
+    await expect(dialog).toContainText("2 accounts get linked");
+    const name = await dialog.getByRole("textbox", { name: "Name" }).inputValue();
+    await dialog.getByRole("button", { name: "Create person" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator(".toast", { hasText: `${name} made, with 2 accounts` })).toBeVisible();
+    await expect(cardOf("juni.vale")).toHaveCount(0);
+
+    // The one left out points at them, and links in one click.
+    const left = cardOf("junipervale");
+    const linkTo = left.getByRole("button", { name: `Link to ${name}?` });
+    await expect(linkTo).toBeVisible();
+    await linkTo.click();
+    await expect(page.locator(".toast", { hasText: `@junipervale linked to ${name}` })).toBeVisible();
+    await expect(left).toHaveCount(0);
+    expect((await unlinkedAccounts(request)).filter(a => juniper.some(j => isAccount(j)(a)))).toEqual([]);
+    await idle(page);
+  } finally {
+    await deletePeopleOf(request, juniper);
+  }
+});
+
+// #294: every schedule paused is said once, above the Sources rows, with
+// Resume; the rows keep their interval only.
+test("Creators: Schedules are paused, said once above Sources, with Resume", async ({ page, request }) => {
+  const set = async v => expect((await request.post("/api/config", { headers: H, data: { schedules_paused: v } })).ok()).toBe(true);
+  await set(true);
+  try {
+    await openPage(page, { name: "Creators", path: "/creators" });
+    const fold = page.locator(".creators-manage-btn");
+    if (await fold.getAttribute("aria-expanded") !== "true") await fold.click();
+    const note = page.locator(".sources-paused");
+    await expect(note).toHaveCount(1);
+    await expect(note).toContainText("Schedules are paused");
+    await expect(page.locator(".source-list")).not.toContainText("all schedules paused");
+    await note.getByRole("button", { name: "Resume" }).click();
+    await expect(note).toHaveCount(0);
+    expect((await (await request.get("/api/config", { headers: H })).json()).schedules_paused).toBe(false);
+    await idle(page);
+  } finally {
+    await set(false);
+  }
+});
+
 test("Creators: a card's accounts stay on one line, one chip per platform, the rest in +n", async ({ page }) => {
   const tag = "E2E accounts";
   const acc = (platform, handle) => ({ platform, id: `e2e-${handle}`, handle, name: handle, count: 1, bytes: 10,
