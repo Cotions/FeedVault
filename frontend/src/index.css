@@ -2590,7 +2590,7 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
   display: grid; place-items: center;
   width: 34px; height: 34px; padding: 0;
   color: var(--text); background: rgba(6, 8, 12, 0.62);
-  border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 8px;
   cursor: pointer;
 }
 .review-fullscreen:hover { background: rgba(6, 8, 12, 0.85); }
