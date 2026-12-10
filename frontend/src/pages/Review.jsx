@@ -5,7 +5,7 @@ import { setTagColors } from "../lib/tagColors";
 import { useApi } from "../lib/useApi";
 import { useClearToast, useToast } from "../lib/toast";
 import { useJobs } from "../lib/jobs";
-import { KINDS, albumLabel, excerpt, fmtFullDate, fmtIso, fmtShortDate, platformLabel, authorFeedPath } from "../lib/fmt";
+import { KINDS, albumLabel, excerpt, fmtBytes, fmtFullDate, fmtIso, fmtShortDate, platformLabel, authorFeedPath } from "../lib/fmt";
 import { sameTag, tagsMatch, withTags } from "../lib/tags";
 import RichText from "../components/RichText";
 import TagChips from "../components/TagChips";
@@ -61,6 +61,29 @@ const PRELOAD_AHEAD = 2;
 const FULL_KEPT = 80;
 const FULL_KEPT_BEHIND = 30;
 const MUTE_KEY = "feedvault.review.muted";
+// "More from @author": thumbnails of their other posts, under the panel.
+const MORE_SHOWN = 5;
+
+/* The current author's other posts, unreviewed first (recent ones when
+   none is left), from /api/posts: one request per author, kept for the
+   session. Not on a phone, where the strip is not shown (no room). */
+function useMoreFrom(cur) {
+  const [more, setMore] = useState({});   // "platform:authorId" -> { posts, unreviewed }
+  const asked = useRef(new Set());
+  const platform = cur?.platform, authorId = cur?.author?.id;
+  const key = platform && authorId ? `${platform}:${authorId}` : null;
+  useEffect(() => {
+    if (!key || asked.current.has(key) || window.matchMedia(PHONE).matches) return;
+    asked.current.add(key);
+    const base = { platform, author: authorId, sort: "posted", limit: MORE_SHOWN + 2 };
+    const done = v => setMore(m => ({ ...m, [key]: v }));
+    getPosts({ ...base, review: "unreviewed" })
+      .then(r => (r.posts || []).length > 1 ? { posts: r.posts, unreviewed: true }
+        : getPosts(base).then(a => ({ posts: a.posts || [], unreviewed: false })))
+      .then(done, () => done({ posts: [], unreviewed: false }));
+  }, [key, platform, authorId]);
+  return key ? more[key] : undefined;
+}
 
 function readMuted() {
   try { return localStorage.getItem(MUTE_KEY) !== "0"; } catch { return true; }
@@ -480,6 +503,43 @@ function ReviewSession({ scope, scopeControls, againTo }) {
     if (infoRef.current) infoRef.current.scrollTop = 0;
   }, [curId]);
 
+  // "More from @author" takes what the panel has left under the post's
+  // details: two rows of thumbnails, one, or none, so it never squeezes
+  // the caption, Tag or Collection out of sight. The room is the details'
+  // box (it grows to fill the panel) plus the strip's own, less what the
+  // details hold: the same whether the strip shows or not, so it settles.
+  const more = useMoreFrom(cur);
+  const moreShown = (more?.posts || []).filter(p => p.id !== cur?.id && !status[p.id]).slice(0, MORE_SHOWN);
+  const moreRef = useRef(null);
+  const [moreRows, setMoreRows] = useState(0);
+  const hasMore = moreShown.length > 0;
+  useLayoutEffect(() => {
+    const side = infoRef.current?.parentElement;
+    if (!side || !hasMore) return;
+    function fit() {
+      const info = infoRef.current, strip = moreRef.current;
+      if (!info || !strip) return;
+      let rows = 1;
+      if (!window.matchMedia("(max-width: 1000px)").matches) {
+        const kids = info.children;
+        const content = kids.length ? kids[kids.length - 1].getBoundingClientRect().bottom - kids[0].getBoundingClientRect().top + 6 : 0;
+        const gap = parseFloat(getComputedStyle(side).rowGap) || 0;
+        const shown = strip.offsetHeight ? strip.offsetHeight + gap : 0;
+        const room = info.clientHeight + shown - content;
+        // Its title and spacing, then one row of square thumbnails, a
+        // fifth of the width each.
+        const thumb = (info.clientWidth - 6 - 24) / 5;
+        rows = room >= gap + 42 + thumb ? 1 : 0;
+      }
+      setMoreRows(r => r === rows ? r : rows);
+    }
+    fit();
+    const seen = new ResizeObserver(fit);
+    seen.observe(side);
+    for (const el of infoRef.current?.children || []) seen.observe(el);
+    return () => seen.disconnect();
+  });
+
   // On a phone the decision buttons are a bar fixed at the bottom, and the
   // stage gets what the first screen has left between the page above it and
   // that bar (at most 55vh), so the item and its buttons show without a
@@ -531,6 +591,10 @@ function ReviewSession({ scope, scopeControls, againTo }) {
   const doneAll = !cur && exhausted;
   const marked = cur && back?.id === cur.id ? back : null;
   const last = undo.length ? undoLabel(undo[undo.length - 1]) : null;
+  const sessionDone = session.kept + session.trashed;
+  const sessionTotal = sessionDone + (left || 0);
+  const pct = n => sessionTotal ? Math.min(100, (n / sessionTotal) * 100) : 0;
+  const authorName = cur?.author?.name && cur.author.name !== handle ? cur.author.name : null;
 
   let stage;
   if (state.error && !cur) {
@@ -657,8 +721,17 @@ function ReviewSession({ scope, scopeControls, againTo }) {
             <span className="review-left">{left == null ? "…" : left.toLocaleString()}</span>
             <span className="dim">{scope.again ? "left in this pass" : "left to review"}</span>
             <span className="review-session">
-              <span className="ok-text">{session.kept} kept</span> · <span className="warn-text">{session.trashed} trashed</span>
-              {session.items > 0 && <> · {session.items} item{session.items === 1 ? "" : "s"}</>}
+              <span className="review-pill is-kept">{session.kept} kept</span>
+              <span className="review-sep"> · </span>
+              <span className="review-pill is-trashed">{session.trashed} trashed</span>
+              {session.items > 0 && <><span className="review-sep"> · </span><span className="review-pill">{session.items} item{session.items === 1 ? "" : "s"}</span></>}
+            </span>
+            {/* This session's share of what it started with: kept and
+                trashed out of those plus what is left. */}
+            <span className="review-bar" role="progressbar" aria-label="This session's progress"
+                  aria-valuemin={0} aria-valuemax={sessionTotal || 1} aria-valuenow={sessionDone}>
+              <span className="review-bar-kept" style={{ width: `${pct(session.kept)}%` }} />
+              <span className="review-bar-trashed" style={{ width: `${pct(session.trashed)}%` }} />
             </span>
           </div>
 
@@ -702,13 +775,17 @@ function ReviewSession({ scope, scopeControls, againTo }) {
 
           {cur && (
             <div className="review-info" ref={infoRef}>
+              <div className="review-card">
               <div className="review-byline">
                 <PlatformIcon platform={cur.platform} />
                 <Link to={authorFeedPath(cur.platform, cur.author)} className="post-byline-handle" title={`@${handle}`}>@{handle}</Link>
+                {authorName && <span className="review-author-name" title={authorName}>{authorName}</span>}
               </div>
               <div className="review-meta">
                 <time dateTime={fmtIso(cur.posted_at)} title={fmtFullDate(cur.posted_at)}>{fmtShortDate(cur.posted_at)}</time>
                 <span className="dim"> · {cur.kind}</span>
+                {cur.media_count > 1 && <span className="dim"> · {cur.media_count} items</span>}
+                {cur.bytes > 0 && <span className="dim"> · {fmtBytes(cur.bytes)}</span>}
                 {marked && (
                   <span className="chip review-back" title="Undone: this post is back where it was">
                     <Icon name="undo" size={11} />{BACK_LABEL[marked.kind]}
@@ -717,6 +794,7 @@ function ReviewSession({ scope, scopeControls, againTo }) {
                 {cur.decision === "keep" && status[cur.id] !== "trash" && (
                   <span className="chip review-kept" title="Marked as kept before this session"><span className="kept-dot" aria-hidden="true" />Kept</span>
                 )}
+              </div>
               </div>
               {post?.album && <div className="review-album"><span className="dim">{albumLabel(post.platform)}</span> {post.album}</div>}
               {cur.text
@@ -761,6 +839,40 @@ function ReviewSession({ scope, scopeControls, againTo }) {
             <Link className="text-link review-open" to={`/p/${encodeURIComponent(cur.platform)}/${encodeURIComponent(cur.post_id)}`}>
               Open post page
             </Link>
+          )}
+          {/* The author's other posts: one still in this queue is gone to
+              here, any other opens on its page. */}
+          {cur && moreShown.length > 0 && (
+            <section className="review-more" ref={moreRef} data-rows={moreRows} aria-label={`More from @${handle}`}>
+              <h3 className="review-more-title">
+                More from <span className="review-more-handle">@{handle}</span>
+                <span className="dim">{more.unreviewed ? "unreviewed" : "recent"}</span>
+              </h3>
+              <ul className="review-more-grid">
+                {moreShown.map(p => {
+                  const at = queue.findIndex(q => q.id === p.id);
+                  const thumb = p.cover && p.cover.poster !== false ? p.cover.url : null;
+                  const label = excerpt(p.text, 80) || `${p.kind} post, ${fmtShortDate(p.posted_at)}`;
+                  const body = (
+                    <>
+                      {thumb ? <img src={thumb} alt="" loading="lazy" /> : <span className="review-more-text">{excerpt(p.text, 40) || p.kind}</span>}
+                      {p.media_count > 1 && <span className="review-more-count">{p.media_count}</span>}
+                    </>
+                  );
+                  return (
+                    <li key={p.id}>
+                      {at !== -1 ? (
+                        <button type="button" className="review-more-item" title={`Review: ${label}`} aria-label={`Review: ${label}`}
+                                onClick={e => act(e, () => dispatch({ type: "goto", index: at }))}>{body}</button>
+                      ) : (
+                        <Link className="review-more-item" to={`/p/${encodeURIComponent(p.platform)}/${encodeURIComponent(p.post_id)}`}
+                              title={`Open: ${label}`} aria-label={`Open: ${label}`}>{body}</Link>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
           )}
 
         </aside>
