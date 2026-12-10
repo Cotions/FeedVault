@@ -919,7 +919,9 @@ Duplicates come in three kinds, two exact and one visual:
 - `content`: different posts (a repost saved under another id) sharing at
   least one media file with the same size and full sha1. Posts linked
   through any shared file form one group, except through a file more than
-  20 posts share (a placeholder or a watermark card is not a repost).
+  20 posts share (a placeholder or a watermark card is not a repost),
+  unless all of those posts are by one account (`platform` and author id):
+  a creator who reposts the same video many times.
 - `similar`: different posts with a picture that looks the same, though
   its bytes differ (a resized or recompressed repost, a re-upload). Two
   pictures match when their perceptual hashes are at most `threshold` bits
@@ -930,7 +932,9 @@ Duplicates come in three kinds, two exact and one visual:
   post with the most matches is the first centre, then the next among the
   rest. Left out: posts already in one `content` group, flat pictures (a
   solid colour, a smooth gradient, a black frame: 6 bits or fewer set, or
-  unset) and a picture that matches more than 20 other posts. Similar groups
+  unset) and a picture that matches more than 20 other posts, unless they
+  and its own post are all by one account. A group of more than 12 members
+  shows 8 of them (the suggested one among them) until "Show all". Similar groups
   are never `identical`, so they are resolved one by one, except in a call
   that names the threshold they were listed at (one creator's duplicates,
   see `resolve`).
@@ -987,14 +991,14 @@ group at the threshold they are given, so send the one it was listed at.
         "folder": "/abs/cherrieskyl", "meta_path": "/abs/cherrieskyl/….json",
         "paths": ["/abs/cherrieskyl/…_1.jpg"],
         "items": [{ "idx": 1, "kind": "image", "size": 5242880, "path": "…", "hash": "9a0c…", "width": 1080, "height": 1350,
-                    "url": "/media/17", "thumb_url": "/media/17/thumb" }],
+                    "duration": null, "url": "/media/17", "thumb_url": "/media/17/thumb" }],
         "files": 1, "bytes": 5242880, "saved_at": 1727500000, "posted_at": 1727400000, "match": null,
         "kept": false, "thumb_url": "/media/17/thumb" },
       { "id": "copy:3", "type": "copy", "copy_id": 3, "post_id": "instagram:C8x…", "post": null,
         "folder": "/abs/somebody", "meta_path": "/abs/somebody/…_1.jpg",
         "paths": ["/abs/somebody/…_1.jpg"],
         "items": [{ "idx": 1, "kind": "image", "size": 5242880, "path": "…", "hash": "9a0c…", "width": 1080, "height": 1350,
-                    "url": null, "thumb_url": null }],
+                    "duration": null, "url": null, "thumb_url": null }],
         "files": 1, "bytes": 5242880, "saved_at": 1727400000, "posted_at": null, "match": null,
         "kept": false, "thumb_url": "/media/copy/3/thumb" }
     ]
@@ -1014,7 +1018,9 @@ group at the threshold they are given, so send the one it was listed at.
   is its full sha1, `null` until known (only files that may have a twin
   are fully hashed). `width` and `height` are its pixels, `null` when not
   known (images are read while hashing; videos are measured with ffprobe,
-  when installed, once they are in a `content` or `similar` group). `url`
+  when installed, those in a `content` or `similar` group first).
+  `duration`: a video's length in seconds, from the same ffprobe call,
+  `null` when not known (and for images). `url`
   and `thumb_url` serve the file and its thumbnail (`null` for a copy).
 - `match` (content and similar groups): the `idx` of the member's first
   item that matches another member's. The member's `thumb_url` is that
@@ -1039,7 +1045,9 @@ group at the threshold they are given, so send the one it was listed at.
     images; only when known for every member, videos are not counted),
     then the oldest `saved_at`, then the shortest path.
   - `content` and `similar` (different posts): the one marked kept, then
-    the earliest `posted_at` (the original, not whichever was saved
+    the longest video (when every member's `match` item is a video of
+    known `duration`; lengths less than 0.5 s apart count as the same),
+    then the earliest `posted_at` (the original, not whichever was saved
     first), then the highest resolution of the `match` item (when known
     for every member), then the largest `match` file, then the shortest
     path.

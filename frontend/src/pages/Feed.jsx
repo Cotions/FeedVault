@@ -72,6 +72,10 @@ export default function Feed() {
   const busy     = useRef(false);
   const countRef = useRef(0);
   const sentinel = useRef(null);
+  // Posts a delete took off the list while the server moves them: a page
+  // read meanwhile still has them, and must not bring them back.
+  const hiding   = useRef(new Set());
+  const shown    = list => (hiding.current.size ? list.filter(p => !hiding.current.has(p.id)) : list);
 
   useEffect(() => { countRef.current = result.key === filterKey ? result.posts.length : 0; });
 
@@ -81,7 +85,7 @@ export default function Feed() {
     // position still has content under it.
     const limit = Math.min(MAX_LIMIT, Math.max(PAGE, countRef.current));
     getPosts({ ...filters, offset: 0, limit }).then(
-      r     => { if (alive) setResult({ key: filterKey, posts: r.posts || [], total: r.total ?? 0, error: null }); },
+      r     => { if (alive) setResult({ key: filterKey, posts: shown(r.posts || []), total: r.total ?? 0, error: null }); },
       error => { if (alive) setResult(prev => ({ ...prev, key: filterKey, error })); },
     );
     return () => { alive = false; };
@@ -148,7 +152,7 @@ export default function Feed() {
       setResult(prev => {
         if (prev.key !== filterKey) return prev;
         const seen = new Set(prev.posts.map(p => p.id));
-        const more = (r.posts || []).filter(p => !seen.has(p.id));
+        const more = shown(r.posts || []).filter(p => !seen.has(p.id));
         return { ...prev, posts: [...prev.posts, ...more], total: r.total ?? prev.total };
       });
     } catch { /* the button stays, the user can retry */ }
@@ -164,8 +168,6 @@ export default function Feed() {
   const [confirmDel, setConfirmDel] = useState(false);
   const [tagging,    setTagging]    = useState(false);
   const [collecting, setCollecting] = useState(false);
-  const [deleting,   setDeleting]   = useState(false);
-  const [dlgError,   setDlgError]   = useState(null);
   const [delErrors,  setDelErrors]  = useState(null);
   // A new filter shows different cards: drop a selection the user can no longer see.
   const sel = useSelection(posts, { resetKey: filterKey, escapeBlocked: confirmDel || tagging || collecting });
@@ -253,35 +255,54 @@ export default function Feed() {
     toast(`${done.size} post${done.size === 1 ? "" : "s"}: ${parts.join(", ") || "nothing to change"}.`);
   }
 
+  // The cards leave as the delete is confirmed, before the server answers
+  // (a big trash or archive can take it a moment): what it could not
+  // delete comes back where it was, still selected, with the error, and
+  // the Undo comes with its answer.
   async function runDelete() {
-    setDeleting(true);
-    setDlgError(null);
+    const chosen = selectedPosts;
+    const ids = chosen.map(p => p.id);
+    const want = new Set(ids);
+    const at = new Map(posts.map((p, i) => [p.id, i]));
+    const key = result.key;
+    for (const id of ids) hiding.current.add(id);
+    setResult(prev => {
+      const kept = prev.posts.filter(p => !want.has(p.id));
+      return { ...prev, posts: kept, total: Math.max(0, prev.total - (prev.posts.length - kept.length)) };
+    });
+    setConfirmDel(false);
+    setDelErrors(null);
+    const putBack = back => {
+      for (const id of ids) hiding.current.delete(id);
+      if (!back.length) return;
+      setResult(prev => {
+        if (prev.key !== key) return prev;      // another filter's list now: it reads them from the server
+        const list = [...prev.posts];
+        const have = new Set(list.map(p => p.id));
+        const missing = back.filter(p => !have.has(p.id)).sort((a, b) => at.get(a.id) - at.get(b.id));
+        for (const p of missing) list.splice(Math.min(at.get(p.id), list.length), 0, p);
+        return { ...prev, posts: list, total: prev.total + missing.length };
+      });
+    };
     try {
-      const ids = selectedPosts.map(p => p.id);
       const r = await deleteItems({ posts: ids, from: "feed" });
       const gone = new Set(r?.posts || []);
-      if (!r?.ok && gone.size === 0) { setDlgError(r?.error || "Nothing could be deleted."); return; }
-      setResult(prev => ({
-        ...prev,
-        posts: prev.posts.filter(p => !gone.has(p.id)),
-        total: Math.max(0, prev.total - gone.size),
-      }));
+      putBack(chosen.filter(p => !gone.has(p.id)));
       sel.drop(gone);
+      if (!r?.ok && gone.size === 0) { toast(r?.error || "Nothing could be deleted.", "err"); return; }
       // The sidebar's and the chip's new counts come with the jobs poll: now, not in 15 s.
       if (gone.size) { setSummaryTick(t => t + 1); started(); }
-      setConfirmDel(false);
       setDelErrors(r.errors?.length ? r.errors : null);
       if (gone.size) {
         toast(`${plural(gone.size, "post")} moved to the trash (${plural(r.files ?? 0, "file")} including metadata, ${fmtBytes(r.bytes ?? 0)}).`,
-          "ok", undoOf(selectedPosts.filter(p => gone.has(p.id))));
+          "ok", undoOf(chosen.filter(p => gone.has(p.id))));
       }
       if (gone.size < ids.length && !r.errors?.length) {
         toast(`${plural(ids.length - gone.size, "post")} could not be deleted.`, "err");
       }
     } catch (e) {
-      setDlgError(e.message);
-    } finally {
-      setDeleting(false);
+      putBack(chosen);
+      toast(e.message, "err");
     }
   }
 
@@ -663,7 +684,7 @@ export default function Feed() {
                 <button type="button" className="btn-keep" onClick={runKeep} disabled={!selectedCount || keeping}>
                   <Icon name="check" size={14} />{keeping ? "Keeping…" : "Keep"}
                 </button>
-                <button type="button" className="btn-danger" onClick={() => { setDlgError(null); setConfirmDel(true); }} disabled={!selectedCount}>
+                <button type="button" className="btn-danger" onClick={() => setConfirmDel(true)} disabled={!selectedCount}>
                   <Icon name="trash" size={14} />Trash…
                 </button>
               </SelectionBar>
@@ -685,8 +706,6 @@ export default function Feed() {
         <ConfirmDialog
           open={confirmDel}
           danger
-          busy={deleting}
-          error={dlgError}
           title={`Trash ${selectedCount} post${selectedCount === 1 ? "" : "s"}?`}
           confirmLabel={`Trash ${selectedCount} post${selectedCount === 1 ? "" : "s"}`}
           onConfirm={runDelete}

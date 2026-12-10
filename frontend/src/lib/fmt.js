@@ -26,6 +26,14 @@ export function plural(n, word, many = `${word}s`) {
   return `${fmtInt(n)} ${n === 1 ? word : many}`;
 }
 
+// A video's length: "0:42", "12:05", "1:02:09"; null when not known.
+export function fmtDuration(seconds) {
+  if (!(seconds > 0)) return null;
+  const s = Math.round(seconds);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
+}
+
 export function fmtBytes(bytes) {
   if (bytes == null) return "—";
   if (bytes === 0) return "0 B";

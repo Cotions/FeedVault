@@ -821,6 +821,15 @@ def _migrate_35(conn):
 
 
 def _migrate_36(conn):
+    """A video's length in seconds (media_hash.duration), read by the same
+    ffprobe call as its width and height (hashing.video_probe): NULL until
+    probed, 0 when probed and unknown. The hashing worker fills it in for
+    every video, those in a duplicates group first; the keeper rule prefers
+    the longer of two copies of a video."""
+    conn.execute("ALTER TABLE media_hash ADD COLUMN duration REAL")
+
+
+def _migrate_37(conn):
     """The Feed's two orders (list_posts: posted or saved, then the other
     date, then id) read from an index instead of sorting every post in a
     temporary b-tree for each page (60 ms a page on 40k posts, 350 ms at
@@ -839,7 +848,8 @@ MIGRATIONS = [_migrate_1, _migrate_2, _migrate_3, _migrate_4, _migrate_5, _migra
               _migrate_13, _migrate_14, _migrate_15, _migrate_16, _migrate_17, _migrate_18,
               _migrate_19, _migrate_20, _migrate_21, _migrate_22, _migrate_23, _migrate_24, _migrate_25,
               _migrate_26, _migrate_27, _migrate_28, _migrate_29, _migrate_30, _migrate_31,
-              _migrate_32, _migrate_33, _migrate_34, _migrate_35, _migrate_36]
+              _migrate_32, _migrate_33, _migrate_34, _migrate_35, _migrate_36,
+              _migrate_37]
 
 BACKUPS_KEPT = 3
 
@@ -1553,7 +1563,7 @@ def list_posts(conn, q=None, platform=None, author=None, kind=None, sort="posted
     direction = "ASC" if order == "asc" else "DESC"
     first, second = ("saved_at", "posted_at") if sort == "saved" else ("posted_at", "saved_at")
     # New posts and a notification's are a range of posts_first_seen, a few
-    # rows: sorting those beats walking the order index (migration 36) past
+    # rows: sorting those beats walking the order index (migration 37) past
     # every older post to find them. Anything else reads the order index.
     plus = "+" if "p.first_seen" in clause else ""
     order_by = f"{plus}p.{first} {direction}, p.{second} {direction}, p.id {direction}"

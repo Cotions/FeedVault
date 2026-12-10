@@ -2958,7 +2958,7 @@ def _watch_library(cfg):
     """After _open_library: the scan, and the caches filled in the background."""
     scanner.start(cfg["media_roots"])
     archives.warm(db.connect())
-    trash.warm(cfg["media_roots"])
+    trash.warm(cfg["media_roots"], cfg["data_directory"])
 
 
 def _switch_refused():

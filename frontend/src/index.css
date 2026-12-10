@@ -3085,6 +3085,8 @@ a.trash-event-title { line-height: 24px; }
   grid-template-columns: repeat(auto-fill, minmax(max(170px, calc((100% - 36px) / 4)), 1fr));
   gap: 12px;
 }
+.dup-more { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.dup-more-note { font-size: var(--fs-sm); color: var(--muted); }
 .dup-tick-all { width: 18px; height: 18px; margin: 0 2px 0 0; flex-shrink: 0; accent-color: var(--danger-fill); cursor: pointer; }
 /* What the group's resolve does, right under its cards. */
 .dup-group-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }

@@ -103,7 +103,7 @@ def plan(sql_list, needle):
 
 def test_feed_pages_read_the_order_index(env, client):
     """A page of the Feed, newest or oldest first, by posted or saved date,
-    walks an index in that order (migration 36) and stops after the page:
+    walks an index in that order (migration 37) and stops after the page:
     no temporary b-tree sorting every post for each page."""
     write_posts(env["media"], 0, 9)
     index(env)
@@ -121,7 +121,7 @@ def test_feed_pages_read_the_order_index(env, client):
     assert "posts_first_seen" in p, p
 
 
-def test_migration_36_replaces_the_single_date_indexes(env):
+def test_migration_37_replaces_the_single_date_indexes(env):
     names = {r[0] for r in db.connect().execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
     assert {"posts_posted_order", "posts_saved_order"} <= names
     assert not {"posts_posted", "posts_saved"} & names

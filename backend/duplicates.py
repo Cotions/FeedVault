@@ -36,7 +36,9 @@ import trash
 KINDS = ("copies", "content", "similar")
 # A file shared by more posts than this (a placeholder image, a watermark
 # card) does not link them into one group: they are not reposts of each other.
-# The same goes for a picture near that many others.
+# The same goes for a picture near that many others. Unless every one of those
+# posts is by one account: a creator who reposts the same videos many times
+# (see _one_account).
 MAX_SHARED = 20
 # Near matches: how many of the 64 dHash bits may differ, by default (config
 # "similar_threshold") and at most. Past 10 the lookup slows down (see
@@ -47,6 +49,9 @@ SIMILAR_MAX = 10
 # colour, a smooth gradient, a black frame): those match each other whatever
 # they show, so they link nothing.
 FLAT_BITS = 6
+# Two copies of a video whose lengths differ by less than this many seconds
+# are as long as each other, for the keeper rule (suggest_original).
+LENGTH_SLACK = 0.5
 
 
 def group_id(kind, key):
@@ -59,17 +64,17 @@ def _key(members):
     return json.dumps(sorted(m["post_id"] if m["type"] == "post" else m["meta_path"] for m in members))
 
 
-_HASH_COLUMNS = "path, size, mtime_ns, partial, full, width, height, dhash"
+_HASH_COLUMNS = "path, size, mtime_ns, partial, full, width, height, dhash, duration"
 
 
 def _hash_row(r):
     return (r[1], r[2], r[3], r[4], r[5] * r[6] if r[5] and r[6] else None, r[5] or None, r[6] or None,
-            hashing.from_db(r[7]))
+            hashing.from_db(r[7]), r[8] if r[8] and r[8] > 0 else None)
 
 
 class _Hashes:
     """path -> (size, mtime_ns, partial, full, pixels or None, width, height,
-    dhash), read from media_hash as asked for, each path once: groups need
+    dhash, duration in seconds or None), read from media_hash as asked for, each path once: groups need
     the few files of their members, and reading every row up front took
     most of a listing's time on a large archive (#perf). A path, once read,
     keeps its value for the life of the object, so a group and its checks
@@ -123,6 +128,7 @@ def _items(media, hashes):
         out.append({"idx": m["idx"], "kind": m["kind"], "size": m["size"], "path": m["path"],
                     "poster_path": m["poster_path"],
                     "hash": h and h[3], "width": h and h[5], "height": h and h[6],
+                    "duration": h and h[8],
                     "url": media_id and f"/media/{media_id}", "thumb_url": media_id and f"/media/{media_id}/thumb"})
     return out
 
@@ -197,15 +203,27 @@ def _matched(member):
 
 def suggest_original(members):
     """The post to keep among different posts (a repost, a re-upload): kept
-    decision, then the earliest posted (the original, whoever saved it
+    decision, then the longest video (when the matching item of every member
+    is a video of known length; lengths under LENGTH_SLACK apart count as
+    the same), then the earliest posted (the original, whoever saved it
     first), then the highest resolution of the matching picture (when known
     for every member), then the largest file, then the shortest path."""
     def pixels(m):
         i = _matched(m)
         return i["width"] * i["height"] if i and i["width"] and i["height"] else None
+
+    def length(m):
+        i = _matched(m)
+        return i.get("duration") if i and i.get("kind") == "video" else None
     px = {m["id"]: pixels(m) for m in members}
     known = None not in px.values()
-    return min(members, key=lambda m: (not m["kept"], m["posted_at"] is None, m["posted_at"] or 0,
+    lengths = {m["id"]: length(m) for m in members}
+    longest = max(lengths.values()) if None not in lengths.values() else None
+
+    def shorter(m):                                 # 0 for the longest (within the slack), else minus the length
+        return 0 if longest is None or lengths[m["id"]] >= longest - LENGTH_SLACK else -lengths[m["id"]]
+    return min(members, key=lambda m: (not m["kept"], shorter(m) != 0, shorter(m),
+                                       m["posted_at"] is None, m["posted_at"] or 0,
                                        -px[m["id"]] if known else 0, -((_matched(m) or {}).get("size") or 0),
                                        len(m["meta_path"]), m["meta_path"]))
 
@@ -330,16 +348,41 @@ CONTENT_SQL = """
     WHERE m.missing = 0 AND m.size = h.size"""
 
 
+def _accounts(conn, post_ids):
+    """post id -> (platform, author id) of those posts, the author id None
+    when the metadata has none."""
+    ids, out = list(post_ids), {}
+    for n in range(0, len(ids), 500):
+        part = ids[n:n + 500]
+        out.update((r[0], (r[1], r[2] or None)) for r in conn.execute(
+            f"SELECT id, platform, author_id FROM posts WHERE id IN ({', '.join('?' * len(part))})", part))
+    return out
+
+
+def _one_account(posts, accounts):
+    """True when every post of ``posts`` is by one known account: past
+    MAX_SHARED they are still one creator's reposts of one file, not a
+    placeholder shared across accounts."""
+    found = {accounts.get(p) for p in posts}
+    if len(found) != 1:
+        return False
+    account = found.pop()
+    return account is not None and account[1] is not None
+
+
 def _content_components(conn, hashes=None):
     """Lists of posts sharing a file (same size and full sha1), joined: read
     from the digests more than one file has (CONTENT_SQL), not from every
-    media row."""
+    media row. A file shared by more than MAX_SHARED posts links them only
+    when they are all one account's."""
     by_digest = {}
     for post_id, size, full in conn.execute(CONTENT_SQL):
         by_digest.setdefault((size, full), set()).add(post_id)
+    crowded = [posts for posts in by_digest.values() if len(posts) > MAX_SHARED]
+    accounts = _accounts(conn, set().union(*crowded)) if crowded else {}
     links = []
     for posts in by_digest.values():
-        if 1 < len(posts) <= MAX_SHARED:
+        if 1 < len(posts) and (len(posts) <= MAX_SHARED or _one_account(posts, accounts)):
             first, *rest = sorted(posts)
             links += [(first, p) for p in rest]
     return _components(links)
@@ -445,7 +488,8 @@ def _pictures(conn, hashes=None):
 def _near_links(conn, hashes, threshold, pause=None):
     """[(picture a, picture b, bits apart)] between different posts that are
     not already one content group, leaving out pictures near more than
-    MAX_SHARED other posts. ``pause``: see near_pairs_uncached."""
+    MAX_SHARED other posts, unless all of them and the picture's own post are
+    one account's. ``pause``: see near_pairs_uncached."""
     pics = _pictures(conn, hashes)
     content = {p: n for n, ids in enumerate(_content_components(conn, hashes)) for p in ids}
     links, near = [], {}
@@ -456,7 +500,10 @@ def _near_links(conn, hashes, threshold, pause=None):
         links.append((a, b, (a[2] ^ b[2]).bit_count()))
         near.setdefault(a, set()).add(b[0])
         near.setdefault(b, set()).add(a[0])
-    return [link for link in links if len(near[link[0]]) <= MAX_SHARED and len(near[link[1]]) <= MAX_SHARED]
+    crowded = [(pic, posts) for pic, posts in near.items() if len(posts) > MAX_SHARED]
+    accounts = _accounts(conn, {p for pic, posts in crowded for p in (pic[0], *posts)}) if crowded else {}
+    left_out = {pic for pic, posts in crowded if not _one_account(posts | {pic[0]}, accounts)}
+    return [link for link in links if link[0] not in left_out and link[1] not in left_out]
 
 
 def _stars(links):
@@ -511,20 +558,21 @@ def _similar_groups(conn, hashes, threshold):
 
 
 def videos_to_measure(conn, pause=None):
-    """Videos of posts in a content group or near another post at the
-    loosest threshold, whose size is not known yet: hashing.py measures them
-    with ffprobe, for the keeper rule. Videos in no group stay unmeasured,
-    so after a scan that brought new pictures this compares them all again
-    (seconds on a large archive): ``pause``, see near_pairs_uncached."""
-    if not conn.execute("SELECT 1 FROM media m JOIN media_hash h ON h.path = m.path AND h.size = m.size "
-                        "WHERE m.missing = 0 AND m.kind = 'video' AND h.width IS NULL LIMIT 1").fetchone():
+    """Videos not probed yet (no size or no length): hashing.py measures
+    them with ffprobe, for the keeper rule and the length shown. Those of
+    posts in a content group or near another post at the loosest threshold
+    come first; finding them compares every picture again (seconds on a
+    large archive): ``pause``, see near_pairs_uncached."""
+    rows = conn.execute("SELECT m.post_id, m.path FROM media m JOIN media_hash h ON h.path = m.path AND h.size = m.size "
+                        "WHERE m.missing = 0 AND m.kind = 'video' "
+                        "AND (h.width IS NULL OR h.duration IS NULL)").fetchall()
+    if not rows:
         return []                                 # the usual case after the first pass: skip the grouping
     hashes = _hashes(conn)
     posts = {p for ids in _content_components(conn, hashes) for p in ids}
     posts |= {p[0] for link in _near_links(conn, hashes, SIMILAR_MAX, pause) for p in link[:2]}
-    return sorted(path for post_id, path in conn.execute(
-        "SELECT m.post_id, m.path FROM media m JOIN media_hash h ON h.path = m.path AND h.size = m.size "
-        "WHERE m.missing = 0 AND m.kind = 'video' AND h.width IS NULL") if post_id in posts)
+    first = sorted({path for post_id, path in rows if post_id in posts})
+    return first + sorted({path for _, path in rows} - set(first))
 
 
 def all_groups(conn, kind, include_dismissed=False, hashes=None, threshold=SIMILAR_DEFAULT):
