@@ -1,6 +1,7 @@
 """POST /api/save with a post's link from the sites after X and TikTok:
 Reddit, Bluesky, Pixiv, Tumblr, Pinterest, DeviantArt, Imgur, Twitch clips,
-Bilibili, YouTube Shorts and Redgifs. gallery-dl and yt-dlp fakes only."""
+Bilibili, YouTube Shorts, Redgifs, Behance, Patreon, Unsplash and Niconico.
+gallery-dl and yt-dlp fakes only."""
 import os
 
 import pytest
@@ -14,6 +15,7 @@ import save_tools
 BSKY = "3kq2ab4cdefgh"
 BV = "BV1xx411c7mD"
 SHORT = "aBcD_e-F123"
+UNSPLASH = "AbCdEfGh_jK"
 
 GOOD = [
     # Reddit
@@ -71,6 +73,18 @@ GOOD = [
     # Redgifs
     ("https://www.redgifs.com/watch/HappyExcitedCat", {"platform": "redgifs", "id": "happyexcitedcat"}),
     ("https://redgifs.com/ifr/happyexcitedcat", {"platform": "redgifs", "id": "happyexcitedcat"}),
+    # Behance
+    ("https://www.behance.net/gallery/190000001/Poster-Series", {"platform": "behance", "id": "190000001"}),
+    ("https://behance.net/gallery/190000001", {"platform": "behance", "id": "190000001"}),
+    # Patreon
+    ("https://www.patreon.com/posts/sketch-dump-98000001", {"platform": "patreon", "id": "98000001"}),
+    ("https://www.patreon.com/posts/98000001?utm_source=x", {"platform": "patreon", "id": "98000001"}),
+    # Unsplash
+    (f"https://unsplash.com/photos/a-green-hill-{UNSPLASH}", {"platform": "unsplash", "id": UNSPLASH}),
+    (f"https://unsplash.com/photos/{UNSPLASH}", {"platform": "unsplash", "id": UNSPLASH}),
+    # Niconico
+    ("https://www.nicovideo.jp/watch/sm40000001", {"platform": "niconico", "id": "sm40000001"}),
+    ("https://sp.nicovideo.jp/watch/so40000001?ref=x", {"platform": "niconico", "id": "so40000001"}),
 ]
 
 
@@ -161,6 +175,17 @@ BAD = [
     f"https://www.bilibili.com/video/{BV};id",
     "https://www.youtube.com/shorts/--exec=id",
     "https://www.redgifs.com/watch/$(id)",
+    "https://www.behance.net/gallery/$(id)/x",
+    "https://www.behance.net/somedesigner",
+    "https://behance.net.evil.example/gallery/190000001",
+    "https://www.patreon.com/posts/x;id",
+    "https://www.patreon.com/somecreator",
+    "https://unsplash.com/photos/short",
+    "https://unsplash.com/photos/a-hill-AbCdEf;h_jK",
+    "https://unsplash.com/@somephotog",
+    "https://www.nicovideo.jp/watch/sm1;id",
+    "https://www.nicovideo.jp/watch/lv40000001",
+    "https://nico.ms/sm40000001",
     "x; rm -rf ~",
     "--exec=id",
 ]
@@ -207,6 +232,12 @@ BUILT = [
     (f"https://www.youtube.com/shorts/{SHORT}?x=;id", "yt-dlp", f"https://www.youtube.com/shorts/{SHORT}"),
     ("https://www.redgifs.com/watch/HappyExcitedCat?x=$(id)", "gallery-dl",
      "https://www.redgifs.com/watch/happyexcitedcat"),
+    ("https://www.behance.net/gallery/190000001/Poster?x=$(id)", "gallery-dl",
+     "https://www.behance.net/gallery/190000001"),
+    ("https://www.patreon.com/posts/sketch-dump-98000001?x=$(id)", "gallery-dl",
+     "https://www.patreon.com/posts/98000001"),
+    (f"https://unsplash.com/photos/a-hill-{UNSPLASH}?x=;id", "gallery-dl", f"https://unsplash.com/photos/{UNSPLASH}"),
+    ("https://www.nicovideo.jp/watch/sm40000001?x=$(id)", "yt-dlp", "https://www.nicovideo.jp/watch/sm40000001"),
 ]
 
 

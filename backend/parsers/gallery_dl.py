@@ -274,6 +274,26 @@ def _snapchat_url(post, d):
     return f"https://www.snapchat.com/@{post.author_handle}" if post.author_handle else None
 
 
+def _vk_url(post, d):
+    owner = _str(_dig(d, ("user", "id")))
+    return f"https://vk.com/photo{owner}_{post.post_id}" if owner else None
+
+
+def _misskey_fixup(post, d):
+    """A note's author is "name" on its own instance: always "name@host",
+    the one name it has everywhere (as for mastodon); its instance, the
+    host gallery-dl read it from."""
+    host = _str(d.get("instance_remote")) or _str(d.get("instance"))
+    if post.author_handle and "@" not in post.author_handle and host:
+        post.author_handle = f"{post.author_handle}@{host}"
+    post.author_id = post.author_handle.lower() if post.author_handle else None
+
+
+def _misskey_url(post, d):
+    instance = _str(d.get("instance"))
+    return f"https://{instance}/notes/{post.post_id}" if instance else None
+
+
 # One entry per gallery-dl category. Values are a key, a tuple of keys into
 # nested dicts, or a list of those to try in order.
 #   post_id      the key all files of one post share
@@ -288,6 +308,7 @@ def _snapchat_url(post, d):
 #                subtitles): claimed, never shown, trashed with the post
 #   skip         file "type" values that are no post (a profile's avatar):
 #                claimed, never indexed
+#   skip_subcategories   the same for whole subcategories (misskey's avatar)
 #   kinds        subcategory -> post kind, e.g. stories
 #   fixup        function (post, json) for what a table cannot say
 #   profile      where the author's own dict is (bio and links, for link
@@ -452,8 +473,72 @@ SITES = {
         "url": _snapchat_url,
         "skip": {"avatar"},
     },
+    # Added with gallery-dl 1.32's extractors as their source has them.
+    "newgrounds": {
+        # The profile's name (its subdomain) is the account; "index" the
+        # art, audio or movie's number.
+        "post_id": "index",
+        "author_handle": "user",
+        "text": _joined("title", ["comment", "description"]), "date": "date",
+        "likes": "favorites",
+        "hashtags": "tags",
+        "url": _https("post_url"),
+    },
+    "behance": {
+        # A project ("gallery"): its creator's dict, with the name from its link.
+        "post_id": "id",
+        "author_id": ("creator", "id"), "author_handle": [("creator", "name"), ("creator", "username")],
+        "author_name": [("creator", "displayName"), ("creator", "display_name"), "user"],
+        "text": _joined("name", "description"), "date": "date",
+        "likes": [("stats", "appreciations", "all"), ("stats", "appreciations")],
+        "comments": [("stats", "comments", "all"), ("stats", "comments")],
+        "views": [("stats", "views", "all"), ("stats", "views")],
+        "hashtags": "tags",
+        "url": _https("url"),
+    },
+    "vk": {
+        # A photo of a profile's or album's: the profile in "user".
+        "post_id": "id",
+        "author_id": ("user", "id"), "author_handle": ("user", "name"), "author_name": ("user", "nick"),
+        "text": "description", "date": "date",
+        "url": _vk_url,
+    },
+    "unsplash": {
+        "post_id": "id",
+        "author_id": ("user", "id"), "author_handle": ("user", "username"), "author_name": ("user", "name"),
+        "text": ["description", "alt_description"], "date": "date",
+        "likes": "likes", "views": "views",
+        "hashtags": "tags",
+        "url": _https(("links", "html")),
+        "profile": "user",
+    },
+    "patreon": {
+        # A post's attributes; "creator" the campaign's user, "vanity" its name.
+        "post_id": "id",
+        "author_id": ("creator", "id"), "author_handle": [("creator", "vanity"), ("creator", "full_name")],
+        "author_name": ("creator", "full_name"),
+        "text": _joined("title", "content"), "date": "date",
+        "likes": "like_count", "comments": "comment_count",
+        "hashtags": "tags",
+        "url": _https("url"),
+        "profile": "creator",
+    },
+    "misskey": {
+        # Any of gallery-dl's misskey instances (MISSKEY): a note and its user.
+        "post_id": "id",
+        "author_handle": ("user", "username"), "author_name": ("user", "name"),
+        "text": _joined("cw", "text"), "date": ["date", "createdAt"],
+        "comments": "repliesCount",
+        "hashtags": "tags",
+        "url": _misskey_url,
+        "fixup": _misskey_fixup,
+        "skip_subcategories": {"avatar", "background", "info"},
+    },
 }
 SITES["coomer"] = SITES["kemono"]
+
+# gallery-dl's misskey instances: their category is the instance's name.
+MISSKEY = {"misskey.io", "misskey.design", "misskey.art", "sushi.ski"}
 
 # gallery-dl's own mastodon instances (its category for them) and their
 # hosts: their posts are the "mastodon" platform. Another instance, reached
@@ -503,6 +588,7 @@ POST_URLS = {
     "weibo": lambda pid, handle: f"https://m.weibo.cn/detail/{pid}",
     "bilibili": lambda pid, handle: f"https://www.bilibili.com/opus/{pid}",
     "erome": lambda pid, handle: f"https://www.erome.com/a/{pid}",
+    "behance": lambda pid, handle: f"https://www.behance.net/gallery/{pid}",
 }
 
 # Bio text and links in an author dict, by the keys extractors use.
@@ -528,8 +614,11 @@ def _mastodon_like(d):
 def category_of(d):
     """(platform, SITES key) of a gallery-dl JSON: its category, but a
     mastodon instance's status is "mastodon" (one of gallery-dl's own
-    instances) or its host's first part (another one), read as mastodon."""
+    instances) or its host's first part (another one), read as mastodon;
+    a note of one of gallery-dl's misskey instances is "misskey"."""
     category = d["category"]
+    if category in MISSKEY:
+        return "misskey", "misskey"
     if category in SITES or not _mastodon_like(d):
         return category, category
     host = d["instance"].lower()
@@ -719,8 +808,8 @@ def parse_dir(root, dirpath, names):
         site = _site(category)
         pid = _group_key(d, site)
         fname = _file_for(n, d, names_set)
-        if d.get("type") in site.get("skip", ()):
-            # Not a post (snapchat's avatar): its own, claimed with its file.
+        if d.get("type") in site.get("skip", ()) or d.get("subcategory") in site.get("skip_subcategories", ()):
+            # Not a post (snapchat's or misskey's avatar): its own, claimed with its file.
             result.claimed |= {n, fname} - {None}
             continue
         if pid is None or (category not in SITES and _ts(_first(d, _paths(site["date"]))) is None):
@@ -778,6 +867,9 @@ _BARE_IDS = {
     "fanbox": r"\d{4,12}",
     "danbooru": r"\d{1,9}",
     "gelbooru": r"\d{1,9}",
+    "behance": r"\d{6,12}",
+    "newgrounds": r"\d{4,10}",
+    "vk": r"\d{6,12}",
 }
 BARE_CATEGORIES = set(_BARE_IDS)
 # Exactly sync.GALLERY_DL_BARE's names: the number two digits at least, and

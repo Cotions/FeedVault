@@ -322,8 +322,9 @@ with the port of the instance it comes from (in its `API_BASE` and its update
 URLs): installed from the demo on 3389, or with `FEEDVAULT_PORT` set, it
 talks to that instance. It runs on Instagram,
 X (x.com, twitter.com), TikTok (www.tiktok.com), Reddit, Bluesky, Pixiv,
-Tumblr, Pinterest, DeviantArt, Imgur, Twitch, Bilibili, YouTube (Shorts) and
-one more video site, and on the link-in-bio sites below. Saved posts get a
+Tumblr, Pinterest, DeviantArt, Imgur, Twitch, Bilibili, YouTube (Shorts),
+Behance, Patreon, Unsplash, Niconico and one more video site, and on the
+link-in-bio sites below. Saved posts get a
 green "saved" badge in grids (not on Imgur or Twitch, where a link does not
 carry the id FeedVault indexes the post under).
 
@@ -379,8 +380,9 @@ on Imgur and Twitch, no tile does.
   the post's own link is accepted: a short link (t.co, vm.tiktok.com) is
   refused, open it and save from the post's page. The tool's settings apply
   (browser cookies, ignoring your config).
-- Reddit, Bluesky, Pixiv, Tumblr, Pinterest, DeviantArt and Imgur: gallery-dl;
-  Twitch clips, Bilibili videos and YouTube Shorts: yt-dlp. The same as X and
+- Reddit, Bluesky, Pixiv, Tumblr, Pinterest, DeviantArt, Imgur, Behance,
+  Patreon and Unsplash: gallery-dl; Twitch clips, Bilibili and Niconico
+  videos and YouTube Shorts: yt-dlp. The same as X and
   TikTok: one post from its own link (a short link such as pin.it, b23.tv or
   youtu.be is refused), into its owner's folder (`<first media
   root>/reddit/<name>`, …). Only clips are saved from Twitch, and only Shorts
@@ -435,13 +437,14 @@ because its tool is missing, needs a login, or is out of date links there.
 A person (or an account) can have **sources**: a profile link and the folder
 its posts go to. Paste the link (Instagram, X, TikTok, YouTube, Reddit,
 Bluesky, pixiv, Tumblr, Pinterest, DeviantArt, ArtStation, Imgur, Flickr,
-VSCO, Weibo, Mastodon, Telegraph, Snapchat, Twitch, Kick, Bilibili, Douyin,
-Vimeo, Dailymotion and more) and FeedVault picks the tool from **Settings →
+VSCO, Weibo, Mastodon, Misskey, Telegraph, Snapchat, Newgrounds, Behance,
+Unsplash, Patreon, VK, Twitch, Kick, Bilibili, Douyin, Vimeo, Dailymotion,
+Rumble, Niconico, SoundCloud, Mixcloud and more) and FeedVault picks the tool from **Settings →
 Tools → Link routing**: instaloader for Instagram, gallery-dl for X,
 Reddit, Bluesky, pixiv and the image sites, yt-dlp for YouTube, TikTok and
 the video sites. From Twitch and Kick a channel's clips are kept; from the
-sites of long videos (YouTube, Twitch, Kick, Bilibili, Vimeo, Dailymotion)
-only videos up to the short-video limit (3 minutes by default). Threads
+sites of long videos (YouTube, Twitch, Kick, Bilibili, Vimeo, Dailymotion,
+Rumble, Niconico) only videos up to the short-video limit (3 minutes by default). Threads
 is not supported: neither tool reads it. **Sync** runs that tool as a job and
 indexes the folder, so new posts show up in the Feed without a terminal.
 gallery-dl and yt-dlp keep their download archives in FeedVault's data

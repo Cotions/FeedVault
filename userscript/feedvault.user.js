@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FeedVault
 // @namespace    https://github.com/Cotions/feedvault
-// @version      0.8.0
+// @version      0.9.0
 // @description  Marks posts you already have in FeedVault (Instagram, X, TikTok, Reddit, Bluesky, Pixiv, Tumblr, Pinterest, DeviantArt, Imgur, Twitch clips, Bilibili, YouTube Shorts and more), saves the ones you don't, and keeps link-in-bio pages' links in its Links
 // @author       Cotions
 // @match        https://www.instagram.com/*
@@ -31,6 +31,10 @@
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
 // @match        https://www.redgifs.com/*
+// @match        https://www.behance.net/*
+// @match        https://www.patreon.com/*
+// @match        https://unsplash.com/*
+// @match        https://www.nicovideo.jp/*
 // @match        https://linktr.ee/*
 // @match        https://beacons.ai/*
 // @match        https://lnk.bio/*
@@ -312,6 +316,57 @@ const SITES = {
     notProfiles: new Set(),
     resolveQuery: (name) => ({ url: `https://www.redgifs.com/users/${name}` }),
     addBody: (name) => ({ target: `https://www.redgifs.com/users/${name}` }),
+  },
+  behance: {
+    hosts: ["www.behance.net"],
+    platform: "behance",
+    tiles: 'a[href*="/gallery/"]',
+    tileRe: new RegExp(`^/gallery/(${DIGITS})(?:/|$)`),
+    postRe: new RegExp(`^/gallery/(${DIGITS})(?:/${SLUG})?/?$`),
+    saveBody: (m) => ({ url: `https://www.behance.net/gallery/${m[1]}` }),
+    profileRe: /^\/([A-Za-z0-9_-]{3,40})(?:\/(?:projects|moodboards|appreciated))?\/?$/,
+    notProfiles: new Set(["gallery", "search", "galleries", "collection", "joblist", "hire", "assets", "live",
+      "onboarding", "about", "blog", "misc", "privacy", "dev", "for_you", "following", "featured"]),
+    resolveQuery: (name) => ({ url: `https://www.behance.net/${name}` }),
+    addBody: (name) => ({ target: `https://www.behance.net/${name}` }),
+  },
+  patreon: {
+    hosts: ["www.patreon.com"],
+    platform: "patreon",
+    tiles: 'a[href*="/posts/"]',
+    tileRe: new RegExp(`^/posts/(?:${SLUG}-)?(${DIGITS})(?:/|$)`),
+    postRe: new RegExp(`^/posts/(?:${SLUG}-)?(${DIGITS})/?$`),
+    saveBody: (m) => ({ url: `https://www.patreon.com/posts/${m[1]}` }),
+    profileRe: /^\/(?:c\/|cw\/)?([A-Za-z0-9_-]{2,64})(?:\/(?:posts|about))?\/?$/,
+    notProfiles: new Set(["home", "explore", "search", "login", "signup", "settings", "messages", "notifications",
+      "posts", "library", "about", "create", "pricing", "policy", "legal", "privacy", "apps", "c", "cw",
+      "membership", "creators", "product"]),
+    resolveQuery: (name) => ({ url: `https://www.patreon.com/${name}` }),
+    addBody: (name) => ({ target: `https://www.patreon.com/${name}` }),
+  },
+  unsplash: {
+    hosts: ["unsplash.com"],
+    platform: "unsplash",
+    tiles: 'a[href*="/photos/"]',
+    tileRe: /^\/photos\/(?:[A-Za-z0-9%.~-]{0,300}-)?([A-Za-z0-9_-]{11})(?:\/|$)/,
+    postRe: /^\/photos\/(?:[A-Za-z0-9%.~-]{0,300}-)?([A-Za-z0-9_-]{11})\/?$/,
+    saveBody: (m) => ({ url: `https://unsplash.com/photos/${m[1]}` }),
+    profileRe: /^\/@([A-Za-z0-9_]{1,60})(?:\/(?:likes|collections))?\/?$/,
+    notProfiles: new Set(),
+    resolveQuery: (name) => ({ url: `https://unsplash.com/@${name}` }),
+    addBody: (name) => ({ target: `https://unsplash.com/@${name}` }),
+  },
+  niconico: {
+    hosts: ["www.nicovideo.jp"],
+    platform: "niconico",
+    tiles: 'a[href*="/watch/"]',
+    tileRe: /^\/watch\/((?:sm|nm|so)[1-9][0-9]{0,11})(?:\/|$)/,
+    postRe: /^\/watch\/((?:sm|nm|so)[1-9][0-9]{0,11})\/?$/,
+    saveBody: (m) => ({ url: `https://www.nicovideo.jp/watch/${m[1]}` }),
+    profileRe: /^\/user\/([0-9]{1,12})(?:\/(?:video|series|mylist))?\/?$/,
+    notProfiles: new Set(),
+    resolveQuery: (name) => ({ url: `https://www.nicovideo.jp/user/${name}` }),
+    addBody: (name) => ({ target: `https://www.nicovideo.jp/user/${name}` }),
   },
 };
 

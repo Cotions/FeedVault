@@ -17,8 +17,8 @@ Long YouTube videos belong to ChannelVault: one longer than the config's
 ``youtube_max_seconds`` (default 180) is claimed and listed on the Unmatched
 page with that reason, never indexed. The same limit holds for the other
 sites of long videos (LONG_VIDEOS: Twitch, Kick, Bilibili, Vimeo,
-Dailymotion): their clips and short videos are indexed, a stream's VOD or a
-film is not.
+Dailymotion, Rumble, Niconico): their clips and short videos are indexed, a
+stream's VOD or a film is not.
 
 A post's platform is the extractor's key, lowercase, but for the
 extractors of one site that have keys of their own (PLATFORMS: Twitch's
@@ -47,16 +47,21 @@ PLATFORMS = {
     "twitchclips": "twitch", "twitchvod": "twitch", "twitchstream": "twitch",
     "kickclip": "kick", "kickvod": "kick",
     "snapchatspotlight": "snapchat",
+    "rumbleembed": "rumble",                   # a rumble.com video page hands over to it
 }
 # Platforms of long videos: longer than youtube_max_seconds, not indexed.
-LONG_VIDEOS = {"youtube", "twitch", "kick", "bilibili", "vimeo", "dailymotion"}
+LONG_VIDEOS = {"youtube", "twitch", "kick", "bilibili", "vimeo", "dailymotion", "rumble", "niconico"}
 # Where the channel is the account, not the uploader: a YouTube @handle can
 # change (its channel id cannot), a Twitch clip's uploader is whoever cut it.
 CHANNEL_FIRST = {"youtube", "twitch"}
 # Platforms whose info JSON tags are the post's own (YouTube's are search keywords).
-TAGGED = {"bilibili", "vimeo", "dailymotion", "snapchat", "kick"}
+TAGGED = {"bilibili", "vimeo", "dailymotion", "snapchat", "kick", "niconico", "mixcloud"}
+# Where the account's name is only the last part of its profile link
+# (soundcloud.com/<name>, rumble.com/c/<name>): its uploader is a display
+# name, its uploader id a number or nothing.
+NAMED_BY_LINK = {"soundcloud": "uploader_url", "rumble": "channel_url"}
 _NAMES = {"youtube": "YouTube", "twitch": "Twitch", "kick": "Kick", "bilibili": "Bilibili",
-          "vimeo": "Vimeo", "dailymotion": "Dailymotion"}
+          "vimeo": "Vimeo", "dailymotion": "Dailymotion", "rumble": "Rumble", "niconico": "Niconico"}
 
 
 def platform_of(extractor_key):
@@ -74,6 +79,8 @@ def archive_line(platform, pid):
         key = "kickclip" if pid.startswith("clip_") else "kickvod"
     elif platform == "snapchat":
         key = "snapchatspotlight"
+    elif platform == "rumble":
+        key = "rumbleembed"
     else:
         key = platform
     return f"{key} {pid}"
@@ -122,9 +129,15 @@ def _posted_at(d):
 def _handle(platform, d):
     """The account's handle: the last part of its profile URL (``@name``),
     else an uploader id that is not a number (TikTok's are). A Twitch
-    clip's channel is its streamer (the uploader cut it)."""
+    clip's channel is its streamer (the uploader cut it); a SoundCloud or
+    Rumble account's name is the end of its link (NAMED_BY_LINK)."""
     if platform == "twitch" and _str(d.get("channel")):
         return d["channel"]
+    if platform in NAMED_BY_LINK:
+        link = _str(d.get(NAMED_BY_LINK[platform]))
+        last = link.rstrip("/").rsplit("/", 1)[-1] if link and "://" in link else None
+        if last and "." not in last:
+            return last
     url = _str(d.get("uploader_url"))
     if url:
         last = url.rstrip("/").rsplit("/", 1)[-1]
