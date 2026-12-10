@@ -12,6 +12,7 @@ import Icon from "../components/Icon";
 import ConfirmDialog from "../components/ConfirmDialog";
 import DiscardDialog from "../components/DiscardDialog";
 import PageHeader from "../components/PageHeader";
+import PageFrame from "../components/PageFrame";
 import ActionMenu from "../components/ActionMenu";
 
 const PAGE = 60;
@@ -162,26 +163,26 @@ export default function CollectionView() {
   // stand-in title, so nothing jumps when it comes.
   if (error && (!current || !collection)) {
     return (
-      <>
+      <PageFrame>
         <PageHeader title={crumb("Collection")} />
         <div className="card"><div className="empty">
           {error.status === 404 ? "No such collection." : `Could not load the collection: ${error.message}`}{" "}
           <Link to="/collections" className="text-link">All collections</Link>
         </div></div>
-      </>
+      </PageFrame>
     );
   }
   if (!current || !collection) {
     return (
-      <>
+      <PageFrame>
         <PageHeader title={crumb("Collection")} />
         <div className="card"><div className="empty">Loading…</div></div>
-      </>
+      </PageFrame>
     );
   }
 
   return (
-    <>
+    <PageFrame>
       <PageHeader
         title={crumb(collection.name)}
         heading={renaming != null && (
@@ -286,6 +287,6 @@ export default function CollectionView() {
           <p>The new name for “{collection.name}” is not saved.</p>
         </DiscardDialog>
       </div>
-    </>
+    </PageFrame>
   );
 }

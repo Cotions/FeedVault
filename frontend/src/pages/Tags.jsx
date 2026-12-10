@@ -12,6 +12,7 @@ import Icon from "../components/Icon";
 import ConfirmDialog from "../components/ConfirmDialog";
 import DiscardDialog from "../components/DiscardDialog";
 import PageHeader from "../components/PageHeader";
+import PageFrame from "../components/PageFrame";
 import ActionMenu from "../components/ActionMenu";
 import TagChips from "../components/TagChips";
 
@@ -143,7 +144,7 @@ export default function Tags() {
   const total = (data || []).length;
   const unused = (data || []).filter(t => t.unused).map(t => t.name);
   return (
-    <>
+    <PageFrame>
       <PageHeader
         title="Tags"
         sub={!data ? "…" : total > 0 && plural(total, "tag")}
@@ -284,6 +285,6 @@ export default function Tags() {
           <p>The new name for “{editing?.name}” is not saved.</p>
         </DiscardDialog>
       </div>
-    </>
+    </PageFrame>
   );
 }

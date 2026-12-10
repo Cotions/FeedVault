@@ -282,7 +282,28 @@ input[type="text"].header-search:focus {
 }
 .search-clear:hover { color: var(--text); background: rgba(255, 255, 255, 0.07); }
 
-.header-right { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+.header-right { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+/* The header's status area (as in ChannelVault): the running jobs, Rescan,
+   the backend's dot and the app's ⋯ menu (Quit), after "+ Link". */
+.icon-btn.header-scan { width: 30px; height: 28px; border-radius: 8px; }
+.icon-btn.header-scan.is-running { color: var(--accent-hover); }
+.icon-btn.header-scan:disabled { opacity: 1; cursor: default; }
+.header-more .action-menu-btn { width: 30px; height: 28px; border-radius: 8px; }
+.health-dot {
+  flex: none; width: 9px; height: 9px; margin: 0 2px 0 4px; border-radius: 50%;
+  background: var(--muted);
+}
+.health-dot.is-ok   { background: var(--accent-hover); box-shadow: 0 0 0 3px rgba(var(--glow-rgb), 0.14), 0 0 8px rgba(var(--glow-rgb), 0.6); }
+.health-dot.is-warn { background: #f5a524; box-shadow: 0 0 0 3px rgba(245, 165, 36, 0.16); }
+.health-dot.is-off  { background: #e5484d; box-shadow: 0 0 0 3px rgba(229, 72, 77, 0.18); }
+/* Quit's two-step confirm, in place of the ⋯ button. */
+.header-quit-confirm {
+  display: flex; align-items: center; gap: 2px; flex: none;
+  padding: 2px 4px 2px 10px; border-radius: 8px;
+  background: rgba(229, 72, 77, 0.12); border: 1px solid rgba(229, 72, 77, 0.35);
+  font-size: var(--fs-sm); white-space: nowrap;
+}
+.header-quit-confirm .del-btn { padding: 4px; }
 
 /* The profile switcher (only with two profiles or more). The search field
    is centred on the main column and 440px wide: what is left on its right
@@ -293,7 +314,7 @@ input[type="text"].header-search:focus {
 .profile-switch-btn {
   display: inline-flex; align-items: center; gap: 7px;
   height: 32px; padding: 0 10px;
-  max-width: clamp(60px, calc(50vw - 385px), 220px);
+  max-width: clamp(60px, calc(50vw - 520px), 220px);
   font-family: var(--body); font-size: var(--fs-sm); font-weight: 600;
   color: var(--text-dim);
   background: var(--bg);
@@ -513,11 +534,6 @@ input[type="text"].header-search:focus {
   box-shadow: 0 0 10px var(--glow);
 }
 
-.side-sep {
-  height: 1px;
-  margin: 4px 8px;
-  background: linear-gradient(90deg, transparent, var(--border), transparent);
-}
 
 /* Browse, Library, System: each group under a small label in the filters'
    label style, lined up with the links' icons; the space above a label
@@ -555,24 +571,6 @@ input[type="text"].header-search:focus {
   letter-spacing: 0;
   color: var(--muted);
 }
-
-/* Quit sits at the bottom of the sidebar and reads as the one destructive
-   entry there, so it stays muted-red instead of taking the accent on hover.
-   The confirm row reuses the card's two-step buttons. */
-.side-link-quit:hover { color: #ffb3b5; background: rgba(229, 72, 77, 0.12); }
-.side-link-quit:hover .icon { color: #ffb3b5; }
-
-.side-quit-confirm {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px 6px 3px 10px;
-  border-radius: 8px;
-  background: rgba(229, 72, 77, 0.1);
-}
-/* 200px column: the label takes what is left after the two buttons. */
-.side-quit-confirm .del-confirm-label { flex: 1; min-width: 0; }
-.side-quit-confirm .del-btn { flex-shrink: 0; padding: 5px; }
 
 /* Shown after the backend exits: the whole app is gone, so this replaces it
    rather than sitting over it. */
@@ -639,8 +637,10 @@ main {
     clip-path: inset(50%); white-space: nowrap;
   }
   .header-right { gap: 8px; }
+  /* Rescan and the dot wait in the ⋯ menu (its heading says the backend's state). */
+  .header-right > :is(.header-scan, .health-dot) { display: none; }
+  .header-more .action-menu-btn { width: 36px; height: 36px; }
   header .nav-menu-btn { display: inline-flex; position: relative; flex-shrink: 0; width: 36px; height: 36px; }
-  header .nav-jobs-live { display: inline-flex; }
   /* The sidebar is a drawer from the left, over everything, the same column
      as on a desktop. Closed, it is not there at all (nor in the tab order). */
   .sidebar { display: none; }
@@ -673,7 +673,8 @@ main {
   .sidebar .notif-panel { --notif-y: calc(env(safe-area-inset-top) + 56px); }
 }
 /* Phone-only parts of the bar and the drawer. */
-.nav-menu-btn, .nav-jobs-live, .side-drawer-head { display: none; }
+.nav-menu-btn, .side-drawer-head { display: none; }
+.nav-jobs-live { display: inline-flex; flex: none; }
 .side-drawer-head { align-items: center; justify-content: space-between; padding: 0 2px 8px 14px; }
 .side-drawer-head .card-title { margin: 0; }
 .nav-menu-badge, .nav-menu-dot {
@@ -687,7 +688,7 @@ main {
 .nav-menu-dot { top: -2px; right: -2px; width: 9px; height: 9px; }
 .nav-jobs-live {
   align-items: center; gap: 4px;
-  min-height: 32px; padding: 0 8px;
+  min-height: 28px; padding: 0 9px;
   font-family: var(--body); font-variant-numeric: tabular-nums; font-size: var(--fs-xs); font-weight: 700;
   color: var(--accent-hover);
   background: rgba(var(--accent-rgb), 0.14);
@@ -896,6 +897,45 @@ button:disabled, button[aria-disabled="true"] { opacity: 0.4; cursor: default; }
   overflow-wrap: anywhere;
 }
 .page-head-spacer { flex: 1; min-width: 0; }
+
+/* ── Page frame ─────────────────────────────────────────── */
+/* Every page in one panel (components/PageFrame.jsx): the head's title,
+   count and actions in its top row, the page under them, on the card's
+   surface. No backdrop-filter and no overflow here: either would trap the
+   page's fixed parts (the selection bar, the viewer, menus) and its sticky
+   ones inside the panel. */
+.page-frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.018), transparent 120px),
+    rgba(20, 23, 31, 0.92);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px 22px 22px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 18px 40px -30px rgba(0, 0, 0, 0.8);
+}
+/* The page's own cards are sections of the panel, not boxes in it. */
+.page-frame > .card {
+  background: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  padding: 0;
+}
+.page-frame > .card + .card { border-top: 1px solid var(--border-soft); padding-top: 18px; }
+/* Trash lays its parts out with margins, not the panel's gap. */
+.page-frame.trash-page { display: block; }
+.page-frame.trash-page > .card + .card { margin-top: 18px; }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
+  /* A phone's narrow column keeps its width for the posts. */
+  .page-frame { padding: 14px 12px 16px; border-radius: 12px; gap: 14px; }
+}
 
 /* ── Sort ───────────────────────────────────────────────── */
 .sort-select {
@@ -1201,26 +1241,6 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
    whatever the font; it shrinks to 120px before anything wraps. */
 .page-head-actions > input[type="text"].page-filter { width: 220px; min-width: 120px; }
 
-/* ── Sidebar scan ───────────────────────────────────────── */
-.side-scan.is-running { color: var(--accent-hover); }
-.side-scan.is-running .icon { color: var(--accent-hover); }
-.side-scan:disabled { opacity: 1; cursor: default; }
-.side-scan-status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 0 12px 2px 39px;
-  font-family: var(--body); font-variant-numeric: tabular-nums;
-  font-size: var(--fs-xs);
-  color: var(--muted);
-  min-height: 16px;
-}
-.scan-delta { color: var(--text-dim); }
-.scan-live  { color: var(--accent-hover); }
-.scan-errors { color: #ffb3b5; }
-.scan-errors:hover { text-decoration: underline; }
-
 /* ── Offline banner ─────────────────────────────────────── */
 .offline-banner {
   display: flex;
@@ -1242,11 +1262,27 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
 .offline-banner .btn-secondary { padding: 6px 12px; font-size: var(--fs-sm); }
 
 /* ── Feed filters ───────────────────────────────────────── */
-/* The Feed's grid sits on the page itself: no panel around it. */
-.card.feed {
-  padding: 18px 0 0;
-  background: none; border: none; box-shadow: none;
-  backdrop-filter: none; -webkit-backdrop-filter: none;
+/* The Feed's grid sits in the page's panel, right under its head. */
+.page-frame > .card.feed { padding: 0; }
+/* The Feed's Filters toggle, Sort, Clear filters and a creator's Review
+   links: in the head's row, before Mark all seen and Select. The filters
+   the toggle opens take their own rows under the head (#feed-scope). */
+.feed-filters.feed-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin: 0; min-width: 0; }
+.feed-tools > .filter-sort { flex-direction: row; align-items: center; }
+.feed-tools > .filter-sort > span {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.feed-filters.feed-scope#feed-scope { margin: 0 0 18px; padding: 0; }
+.feed-scope[hidden] { display: none; }
+@media (max-width: 640px) {
+  /* A phone: the title, Mark all seen and Select keep their row, the
+     toggle and Sort take the row under it, as wide as the screen. */
+  .feed-head > .page-head-actions { display: contents; }
+  .feed-head { column-gap: 6px; }
+  .feed-head .feed-tools { order: 9; flex: 1 1 100%; justify-content: flex-start; }
+  .feed-tools > .filters-toggle { height: 40px; flex-shrink: 0; }
+  .feed-tools > .filter-sort { flex: 1 1 150px; min-width: 0; }
+  .feed-tools > .filter-sort .sort-select { min-width: 0; width: 100%; height: 40px; }
 }
 .feed-filters {
   display: flex;
@@ -4184,6 +4220,8 @@ button.side-add:hover, a.side-unsorted:hover { background: rgba(var(--accent-rgb
 }
 .drop-overlay-card .icon { color: var(--glow); }
 .links-filters { margin-bottom: 14px; }
+/* The tabs open the filter bar's row, before Filters. */
+.links-filters > .links-tabs { order: -1; margin-bottom: 0; }
 /* The page's "+ Add link", as tall as the head's other buttons. */
 .links-add-open { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; white-space: nowrap; }
 /* The "Download" checkbox of the forms that add links (DownloadCheck). */

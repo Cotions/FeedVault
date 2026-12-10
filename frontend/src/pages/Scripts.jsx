@@ -10,6 +10,7 @@ import { useKeepFocus } from "../lib/layout";
 import Icon from "../components/Icon";
 import { CancelJobDialog, JobLog } from "./Jobs";
 import PageHeader from "../components/PageHeader";
+import PageFrame from "../components/PageFrame";
 
 // What a script is given (docs/API.md "Scripts").
 const NEEDS = {
@@ -271,7 +272,7 @@ export default function Scripts() {
   }
 
   return (
-    <div className="jobs-page" onFocus={onFocus} onBlur={onBlur}>
+    <PageFrame className="jobs-page" onFocus={onFocus} onBlur={onBlur}>
       <PageHeader
         title="Scripts"
         help={"Download commands (.json) and shell scripts (.sh), created and edited in a text editor: "
@@ -350,6 +351,6 @@ export default function Scripts() {
       )}
 
       <CancelJobDialog job={confirm} onClose={() => setConfirm(null)} />
-    </div>
+    </PageFrame>
   );
 }

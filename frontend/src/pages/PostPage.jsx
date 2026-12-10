@@ -17,6 +17,7 @@ import TagChips from "../components/TagChips";
 import TagInput from "../components/TagInput";
 import CollectionDialog from "../components/CollectionDialog";
 import PageHeader from "../components/PageHeader";
+import PageFrame from "../components/PageFrame";
 import { browseAt, browseMoved } from "../lib/browse";
 import { restoreFocus, trapTab } from "../lib/layout";
 
@@ -295,16 +296,16 @@ export default function PostPage() {
 
   if (error && (!matches || error.status === 404)) {
     return (
-      <div className="post-page">
+      <PageFrame className="post-page">
         {head}
         <div className="card"><div className="empty">
           {error.status === 404 ? "This post is not in the index." : `Could not load the post: ${error.message}`}
         </div></div>
-      </div>
+      </PageFrame>
     );
   }
   if (loading || !matches) {
-    return <div className="post-page">{head}<div className="card"><div className="empty">Loading…</div></div></div>;
+    return <PageFrame className="post-page">{head}<div className="card"><div className="empty">Loading…</div></div></PageFrame>;
   }
 
   const handle = post.author?.handle || "unknown";
@@ -326,7 +327,7 @@ export default function PostPage() {
   const src = post.source || {};
 
   return (
-    <div className="post-page">
+    <PageFrame className="post-page">
       {head}
       <DeleteErrors errors={delErrors} onDismiss={() => setDelErrors(null)} />
       <ConfirmDialog
@@ -509,6 +510,6 @@ export default function PostPage() {
           </details>
         </div>
       </div>
-    </div>
+    </PageFrame>
   );
 }
