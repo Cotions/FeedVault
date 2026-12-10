@@ -295,3 +295,101 @@ export function scheduleShort(s, now = Date.now()) {
   if (sch.skipped) return "skipped";
   return sch.next_at * 1000 <= now ? "due" : fmtUntil(sch.next_at, now);
 }
+
+/* A preset's one line, for a picker or a list: what it downloads, or "new
+   posts" when it sets nothing over the built-in choices. ``block``: { tool,
+   platform, choices } (a Settings → Presets block, a resolved link). */
+export const presetLine = (block, options) => optionsSummary({ ...block, options }) || "new posts";
+
+/* The form's fields, one per row of the options form, as differsFrom and
+   resetTo know them: "kind:<k>" (one content kind), media, since, first
+   (the first sync, with its count), schedule, session, script, metadata. */
+function fieldValue(form, field) {
+  if (field.startsWith("kind:")) return form.content.includes(field.slice(5));
+  if (field === "first") return form.first === "last" ? `last:${form.count}` : "new";
+  if (field === "session") return JSON.stringify(form.session || null);
+  return form[field] ?? "";
+}
+
+/* Whether a field of ``form`` differs from ``base`` (the platform's
+   Default, as a form): its row shows a dot and its own Reset. No base (the
+   Default itself): never. */
+export function differsFrom(form, base, field) {
+  return !!base && fieldValue(form, field) !== fieldValue(base, field);
+}
+
+/* ``form`` with one field put back as ``base`` has it. A kind keeps the
+   choices' order. */
+export function resetTo(form, base, field, choices) {
+  if (field.startsWith("kind:")) {
+    const k = field.slice(5);
+    const on = base.content.includes(k);
+    const content = (choices?.content || []).filter(x => (x === k ? on : form.content.includes(x)));
+    return { ...form, content };
+  }
+  if (field === "first") return { ...form, first: base.first, count: base.count };
+  return { ...form, [field]: base[field] };
+}
+
+/* The fields of ``form`` that differ from ``base``. */
+export function differences(form, base, choices) {
+  const fields = [...(choices?.content || []).map(k => `kind:${k}`), "media", "since", "first", "schedule", "session", "script", "metadata"];
+  return fields.filter(f => differsFrom(form, base, f));
+}
+
+/* Starter presets for a platform that only has its Default (Settings →
+   Presets, adding a profile): two or three a user may want, as far as the
+   tool lets one choose; none whose name is taken. Each { name, why,
+   options } (options as a preset is saved: POST /api/presets). Kinds that
+   need a login are left out of "Full archive": it would be refused
+   without one. */
+export function starterPresets(block) {
+  const c = block.choices || {};
+  const kinds = c.content || [];
+  const login = new Set(c.login || []);
+  const open = kinds.filter(k => !login.has(k));
+  const base = kinds.length ? { content: c.content_default } : {};
+  const out = [];
+  out.push({
+    name: "Full archive",
+    why: kinds.length > 1 ? "every kind of post it can fetch, images and videos, checked daily" : "images and videos, checked daily",
+    options: { ...(kinds.length ? { content: open.length ? open : kinds } : {}), media: "all", schedule: "daily" },
+  });
+  if (c.media) {
+    out.push({ name: "Images only", why: "no videos, checked daily", options: { ...base, media: "images", schedule: "daily" } });
+  }
+  if (c.first_posts) {
+    out.push({ name: "Recent only", why: "the last 50 posts on its first sync, then new ones weekly",
+               options: { ...base, first_posts: 50, schedule: "weekly" } });
+  } else if (c.media) {
+    out.push({ name: "Videos only", why: "no images, checked weekly", options: { ...base, media: "videos", schedule: "weekly" } });
+  }
+  const taken = new Set((block.presets || []).map(p => p.name.trim().toLowerCase()));
+  return out.filter(t => !taken.has(t.name.toLowerCase())).slice(0, 3);
+}
+
+/* A Custom source's own options, as a preset made from them saves them
+   ("Save as preset"): what its form holds, last N included while it can
+   still be used (a preset keeps it for the profiles that join later). */
+export function presetFromSource(s) {
+  return optionsOf(formOf(s.options, s.choices), s.choices, true);
+}
+
+/* The sources that follow a preset of one block (Settings → Presets'
+   "Move profiles"): "default", a named preset's id, or "custom". */
+export function followers(sources, block, preset) {
+  return (sources || []).filter(s => s.tool === block.tool && s.platform === block.platform && (
+    preset === "custom" ? s.custom : !s.custom && (preset === "default" ? !s.preset : s.preset?.id === preset)));
+}
+
+/* The choices of a picker: Default and the named presets, each { value,
+   name, line } (``line``: null while their options are not known yet).
+   ``block``: { tool, platform, choices, defaults } or null. */
+export function presetEntries(presets, block) {
+  const line = options => (block && options ? presetLine(block, options) : null);
+  return [
+    { value: "", name: "Default", line: line(block?.defaults) },
+    ...(presets || []).map(p => ({ value: p.id, name: p.name, line: line(p.options) })),
+  ];
+}
+

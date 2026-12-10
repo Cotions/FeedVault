@@ -7,7 +7,7 @@
 // options ask for a folder, the X one's Preset… downloads it again;
 // Settings → Sync has the Profile only card. Sources are
 // added to the throwaway instance and removed after; nothing is synced.
-import { test, expect, idle, checkLayout, dismissToasts, formatFindings, stressData, settle, menuItem } from "./fixtures.js";
+import { test, expect, idle, checkLayout, dismissToasts, formatFindings, stressData, settle, menuItem, pickPreset } from "./fixtures.js";
 
 const H = { "X-FeedVault": "1" };
 const S = stressData();
@@ -60,7 +60,7 @@ test("Profile only: shown with the accounts, never synced, Add account, Download
       const row = accounts.locator(`.person-profile[data-source-id="${s.id}"]`);
       await expect(row).toBeVisible();
       await expect(row.locator(".profile-only-chip")).toBeVisible();
-      await expect(row.getByRole("combobox")).toHaveCount(0);
+      await expect(row.locator(".preset-pick")).toHaveCount(0);
       await expect(row.getByRole("button", { name: /^Sync / })).toHaveCount(0);
     }
     await idle(page);
@@ -86,18 +86,19 @@ test("Profile only: shown with the accounts, never synced, Add account, Download
     const xRow = accounts.locator(`.person-profile[data-source-id="${x.id}"]`);
     await (await menuItem(page, xRow, /^More for /, "Preset…")).click();
     const preset = page.getByRole("alertdialog", { name: /^Preset of / });
-    const pick = preset.getByRole("combobox", { name: /^Preset of / });
-    await expect(pick).toHaveValue("only");
-    await expect(pick).toBeFocused();
+    const pick = preset.getByRole("radiogroup", { name: /^Preset of / });
+    await expect(pick.getByRole("radio", { name: /^Profile only/ })).toBeChecked();
+    // Custom waits behind the Advanced disclosure.
+    await expect(pick.getByRole("radio", { name: /^Custom options/ })).toHaveCount(0);
     await idle(page);
     await checkSizes(page, testInfo, "profile only, Preset", ".modal-overlay");
-    await pick.selectOption("");
+    await pick.getByRole("radio", { name: /^Default/ }).check();
     await preset.getByRole("button", { name: "Save" }).click();
     await expect(preset).toHaveCount(0);
     const back = (await (await request.get(`/api/sources/${x.id}`, { headers: H })).json());
     expect(back).toMatchObject({ profile_only: false, preset: null, custom: false, options: { download: "platform" } });
-    // It downloads: the select and Sync on its row now, no chip.
-    await expect(xRow.getByRole("combobox", { name: /^Preset of / })).toHaveValue("");
+    // It downloads: the picker and Sync on its row now, no chip.
+    await expect(xRow.getByRole("button", { name: /^Preset of / })).toHaveAttribute("data-value", "");
     await expect(xRow.getByRole("button", { name: /^Sync / })).toBeVisible();
     await expect(xRow.locator(".profile-only-chip")).toHaveCount(0);
 
@@ -114,11 +115,11 @@ test("Profile only: shown with the accounts, never synced, Add account, Download
     const line = page.locator(".source-add .source-resolved");
     await expect(line).toContainText("x.com/e2e_profile_only_add");
     await expect(line.locator(".source-folder")).toBeVisible();
-    const choose = line.getByRole("combobox", { name: "Preset" });
-    await expect(choose).toHaveValue("");
+    const choose = line.getByRole("button", { name: "Preset", exact: true });
+    await expect(choose).toHaveAttribute("data-value", "");
     await expect(page.locator(".source-add .source-options")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Add account" })).toBeEnabled();
-    await choose.selectOption("only");
+    await pickPreset(page, line, "Profile only", /^Preset$/);
     await expect(line.locator(".source-folder")).toHaveCount(0);
     await idle(page);
     await checkSizes(page, testInfo, "Add account, a link resolved");

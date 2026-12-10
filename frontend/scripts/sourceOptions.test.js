@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import {
   PRESET_CUSTOM, PRESET_ONLY, customBody, formError, formOf, mediaEffect, metadataEffect, needsLogin, optionsOf, optionsSummary,
   presetBody, presetName, presetValue, resolvedPreset, restoreBody, sameOptions, scheduleShort, scheduleText, today, toggleKind,
+  differences, differsFrom, followers, presetFromSource, presetLine, resetTo, starterPresets,
 } from "../src/lib/sourceOptions.js";
 
 const IG = { content: ["posts", "reels", "stories", "highlights", "tagged"], content_default: ["posts"],
@@ -200,4 +201,45 @@ test("metadata modes say what none loses", () => {
   assert.match(metadataEffect("instaloader", "slim"), /slimmed/);
   assert.equal(formOf({ metadata: "none" }, IG).metadata, "none");
   assert.equal(optionsOf({ ...formOf(null, IG), metadata: "" }, IG).metadata, null);
+});
+
+test("a field differs from the Default's, and goes back to it alone", () => {
+  const base = formOf({ media: "all", schedule: "off" }, IG);
+  const form = { ...base, content: ["posts", "reels"], media: "images", first: "new", schedule: "daily" };
+  assert.deepEqual(differences(form, base, IG), ["kind:reels", "media", "schedule"]);
+  assert.equal(differsFrom(form, null, "media"), false);
+  assert.deepEqual(resetTo(form, base, "kind:reels", IG).content, ["posts"]);
+  assert.deepEqual(resetTo({ ...form, content: ["reels"] }, base, "kind:posts", IG).content, ["posts", "reels"]);
+  const reset = resetTo(form, base, "media", IG);
+  assert.equal(reset.media, "all");
+  assert.equal(reset.schedule, "daily");
+  const last = { ...formOf(null, YT), first: "last", count: "50" };
+  assert.ok(differsFrom(last, formOf(null, YT), "first"));
+  assert.deepEqual(resetTo(last, formOf(null, YT), "first", YT), formOf(null, YT));
+  assert.ok(differsFrom({ ...base, session: { mode: "none" } }, base, "session"));
+});
+
+test("starter presets: what the tool lets one choose, none whose name is taken", () => {
+  const ig = starterPresets({ choices: IG, presets: [] });
+  assert.deepEqual(ig.map(t => t.name), ["Full archive", "Images only", "Videos only"]);
+  // No kind that needs a login in Full archive.
+  assert.deepEqual(ig[0].options, { content: ["posts", "reels"], media: "all", schedule: "daily" });
+  const yt = starterPresets({ choices: YT, presets: [{ id: "a", name: "full ARCHIVE" }] });
+  assert.deepEqual(yt.map(t => t.name), ["Recent only"]);
+  assert.deepEqual(yt[0].options, { first_posts: 50, schedule: "weekly" });
+  for (const t of ig) assert.ok(t.why);
+});
+
+test("a preset's line, a custom source's options as a preset, and who follows what", () => {
+  assert.equal(presetLine({ platform: "instagram", choices: IG }, { content: ["posts"], media: "images" }), "posts · images only");
+  assert.equal(presetLine({ platform: "youtube", choices: YT }, {}), "new posts");
+  assert.deepEqual(presetFromSource({ choices: IG, options: { content: ["posts"], media: "videos", schedule: "daily" } }),
+                   { media: "videos", since: null, schedule: "daily", script: null, session: null, metadata: null,
+                     content: ["posts"], first_posts: null });
+  const block = { tool: "gallery-dl", platform: "twitter" };
+  const s = (id, extra) => ({ id, tool: "gallery-dl", platform: "twitter", custom: false, preset: null, ...extra });
+  const all = [s(1), s(2, { preset: { id: "p" } }), s(3, { custom: true }), s(4, { platform: "bluesky" })];
+  assert.deepEqual(followers(all, block, "default").map(x => x.id), [1]);
+  assert.deepEqual(followers(all, block, "p").map(x => x.id), [2]);
+  assert.deepEqual(followers(all, block, "custom").map(x => x.id), [3]);
 });

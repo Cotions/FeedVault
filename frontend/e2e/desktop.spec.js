@@ -1,7 +1,7 @@
 // Desktop, 1440x900: every page loads clean, the Feed shows posts, Review
 // decides from the keyboard, and a person's link-in-bio import (faked).
 import { test, expect, PAGES, openPage, keepTrashUndo, reviewLeft, stressData, idle, fakeBioImport, BIO_ACCOUNTS,
-  openBioImport, menuItem, openFilters, openFold, openMenu, fakeVideoLengths } from "./fixtures.js";
+  openBioImport, menuItem, openFilters, openFold, openMenu, fakeVideoLengths, pickPreset } from "./fixtures.js";
 
 test.describe("every page in the nav loads, no console error, no failed /api request", () => {
   for (const p of PAGES) {
@@ -986,12 +986,15 @@ test("Browser profile: picked in Settings and on a source, a missing one stays s
     await page.goto("/creators");
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
-    // A source's own: Custom… in its preset select, under Login.
+    // A source's own: Custom options… under Advanced in its preset picker, under Login.
     names = ["cotions", "default", "test", "TRND"];
     const row = page.locator(`.source-row[data-source-id="${made.source.id}"]`);
-    await row.getByRole("combobox", { name: /^Preset of / }).selectOption("custom");
-    const dialog = page.getByRole("alertdialog", { name: /^Custom options for / });
+    await pickPreset(page, row, "custom");
+    const dialog = page.getByRole("dialog", { name: /^Custom options for / });
     const login = dialog.getByRole("combobox", { name: "Login a sync uses" });
+    // Login is under Advanced, folded while nothing there is set.
+    await expect(login).toHaveCount(0);
+    await dialog.getByRole("button", { name: /^Advanced/ }).click();
     await expect(login).toHaveValue("");
     await expect(dialog.getByRole("combobox", { name: "Browser profile" })).toHaveCount(0);
     await login.selectOption("cookies");
@@ -1005,7 +1008,7 @@ test("Browser profile: picked in Settings and on a source, a missing one stays s
     expect(sources.find(s => s.id === made.source.id).options.session)
       .toEqual({ mode: "cookies", browser: "firefox", profile: "TRND" });
     // Custom now: its options are in its ⋯ menu.
-    await expect(row.getByRole("combobox", { name: /^Preset of / })).toHaveValue("custom");
+    await expect(row.getByRole("button", { name: /^Preset of / })).toHaveAttribute("data-value", "custom");
     await (await menuItem(page, row, /^More for /, "Edit custom…")).click();
     await expect(login).toHaveValue("cookies");
     await expect(own).toHaveValue("TRND");

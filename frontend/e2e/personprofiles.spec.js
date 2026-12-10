@@ -94,10 +94,10 @@ test("Profiles: one row per profile, an account with its source, its sources, al
     await expect(merged).toHaveAttribute("data-source-id", String(one.id));
     await expect(merged.locator(".creator-name")).toContainText(`@${ONE.handle}`);
     await expect(merged.locator(".person-profile-id > .creator-sub")).toHaveText(/^Instagram · \d+ posts? · .+ · newest /);
-    await expect(merged.getByRole("combobox", { name: `Preset of @${ONE.handle}` })).toBeVisible();
+    await expect(merged.getByRole("button", { name: `Preset of @${ONE.handle}` })).toBeVisible();
     await expect(merged.getByRole("button", { name: `Copy the address of @${ONE.handle}` })).toBeVisible();
     await expect(merged.getByRole("button", { name: `Sync @${ONE.handle}` })).toBeVisible();
-    await expect(merged.getByRole("button")).toHaveCount(5);       // Copy, Sync, ⋯, and the new name's Accept and Dismiss
+    await expect(merged.getByRole("button")).toHaveCount(6);       // the preset, Copy, Sync, ⋯, and the new name's Accept and Dismiss
     // Its tool reported a new name: asked once, with no "renamed" badge beside it (#235).
     await expect(merged.locator(".source-rename")).toHaveCount(1);
     await expect(merged.locator(".source-rename")).toContainText("Now called");
@@ -134,7 +134,7 @@ test("Profiles: one row per profile, an account with its source, its sources, al
     await expect(lines).toHaveCount(2);
     for (const [k, s] of two.entries()) {
       await expect(lines.nth(k)).toHaveAttribute("data-source-id", String(s.id));
-      await expect(lines.nth(k).getByRole("combobox", { name: /^Preset of / })).toHaveValue("");
+      await expect(lines.nth(k).getByRole("button", { name: /^Preset of / })).toHaveAttribute("data-value", "");
       await expect(lines.nth(k).getByRole("button", { name: /^Sync / })).toBeVisible();
     }
     await expect(several.getByRole("button", { name: /^Sync / })).toHaveCount(2);
@@ -149,7 +149,7 @@ test("Profiles: one row per profile, an account with its source, its sources, al
     // An account with no source: the same row, with no preset and no Sync.
     const bare = profile(page, BARE);
     await expect(bare.locator(".creator-name")).toContainText(`@${BARE.handle}`);
-    await expect(bare.getByRole("combobox")).toHaveCount(0);
+    await expect(bare.locator(".preset-pick")).toHaveCount(0);
     await expect(bare.getByRole("button", { name: /^Sync / })).toHaveCount(0);
     menu = await openMenu(page, bare, `More for @${BARE.handle}`);
     expect(await itemsOf(menu)).toEqual(["Open profile", "Show feed", "Details", "Don't sync", "Unlink"]);
@@ -160,7 +160,7 @@ test("Profiles: one row per profile, an account with its source, its sources, al
     await expect(alone).toHaveAttribute("data-profile", `source:${loose.id}`);
     await expect(alone.locator(".creator-name")).toHaveText(loose.target.replace("https://", ""));
     await expect(alone.locator(".person-profile-id > .creator-sub")).toHaveText("X · first sync not done yet");
-    await expect(alone.getByRole("combobox", { name: /^Preset of / })).toHaveValue("");
+    await expect(alone.getByRole("button", { name: /^Preset of / })).toHaveAttribute("data-value", "");
     await expect(alone.getByRole("button", { name: /^Sync / })).toBeVisible();
     menu = await openMenu(page, alone, /^More for /);
     expect(await itemsOf(menu)).toEqual(["Open profile", "Details", "Sync full history…", "Move to person…", "Unlink", "Remove source"]);
