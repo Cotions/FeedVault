@@ -21,6 +21,7 @@ from flask import Flask, Response, abort, g, jsonify, make_response, request, se
 from werkzeug.exceptions import NotFound
 from werkzeug.routing import IntegerConverter
 from werkzeug.security import safe_join
+from werkzeug.serving import make_server
 from werkzeug.wsgi import FileWrapper
 from zlib import adler32
 
@@ -39,6 +40,7 @@ import library
 import linkimport
 import linklabels
 import links
+import native
 import news
 import nosync
 import notify
@@ -3512,6 +3514,38 @@ def _port_busy(port):
         return sock.connect_ex(("127.0.0.1", port)) == 0
 
 
+def _listen(port):
+    """The public port, bound and listening: the front server (native.py)
+    takes it over. None when another program holds it."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        sock.bind(("127.0.0.1", port))
+        sock.listen(128)
+    except OSError:
+        sock.close()
+        return None
+    return sock
+
+
+# Set once the backend is on its way out: the front server ending then is expected.
+_stopping = threading.Event()
+
+
+def _front_stopped(code):
+    """The front server ended on its own: nothing reaches this backend now,
+    so it stops too (as on SIGTERM: jobs stopped, user data written)."""
+    if _stopping.is_set():
+        return
+    print(f"[front] The front server stopped (exit code {code}); FeedVault stops too.")
+    os.kill(os.getpid(), signal.SIGTERM)
+
+
+def _sigterm(*_):
+    _stopping.set()
+    sys.exit(0)
+
+
 def main():
     if "--version" in sys.argv:
         print(f"FeedVault {config.__version__}")
@@ -3519,8 +3553,15 @@ def main():
     cfg = config.load()
     url = f"http://localhost:{config.PORT}"
     # Before touching the database: a running instance must not see it migrated.
-    if _port_busy(config.PORT):
+    public = None if _port_busy(config.PORT) else _listen(config.PORT)
+    if public is None:
         print(f"[api] Port {config.PORT} already in use — FeedVault may already be running.")
+        sys.exit(1)
+    try:
+        native.path(native.FRONT)
+        native.path(native.LIBRARY)
+    except native.NotBuilt as e:
+        print(f"[api] {e}")
         sys.exit(1)
     # A umask of 002 (or an older FeedVault) left them group-writable: scripts would be refused.
     scripts.tighten()
@@ -3536,8 +3577,15 @@ def main():
     atexit.register(userdata.flush)
     atexit.register(jobs.shutdown)
     atexit.register(scheduler.stop)
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    atexit.register(_stopping.set)
+    signal.signal(signal.SIGTERM, _sigterm)
     _watch_library(cfg)
+    # The Flask app on a loopback port of its own; the public one is the
+    # front server's (native/): it serves the media files and hands it
+    # every other request.
+    server = make_server("127.0.0.1", 0, app, threaded=True)
+    native.start_front(public, server.server_port, _front_stopped)
+    public.close()                             # the front's now
     if "--no-browser" not in sys.argv and os.environ.get("FEEDVAULT_NO_BROWSER") != "1":
         threading.Timer(1.2, lambda: webbrowser.open(url)).start()
     print(f"[api] FeedVault {config.__version__}")
@@ -3546,7 +3594,10 @@ def main():
     if len(config.read()["profiles"]) > 1:
         print(f"[api] Profile     {cfg['profile_name']}")
     print(f"[api] Database    {config.db_path(cfg)}")
-    app.run(host="127.0.0.1", port=config.PORT, debug=False, threaded=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        _stopping.set()
 
 
 if __name__ == "__main__":

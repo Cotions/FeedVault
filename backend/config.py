@@ -135,6 +135,21 @@ def write(raw):
     make_private_dir(os.path.dirname(path))
     with _lock:
         write_private(path, lambda f: json.dump(raw, f, indent=2))
+    library_changed()
+
+
+# Told after every config write and every db.init: the front server
+# (native.start_front) serves the media of the library open now.
+_library_listeners = []
+
+
+def on_library_change(listener):
+    _library_listeners.append(listener)
+
+
+def library_changed():
+    for listener in list(_library_listeners):
+        listener()
 
 
 def active(raw):

@@ -41,6 +41,14 @@ About 1,900 tests (some 800 test functions, many of them parametrized) in
 database and media root from the `env` fixture, and a Flask test client
 from `client` (`backend/tests/conftest.py`).
 
+The native part must be built first (`cargo build --release` in `native/`;
+`./run.sh --test` does it): the duplicates tests call its dHash library, and
+`test_front.py` starts the real `feedvault-front` in front of the Flask app
+and checks every answer through it is the one Flask gives directly.
+`test_native_parity.py` holds the dHash lookup to the Python version it
+replaced (`dhash_reference.py`) on generated data. `cargo test --release`
+in `native/` runs the Rust side's own tests.
+
 ### The tool guard
 
 `backend/tests/toolguard.py`, installed for every test by the autouse
@@ -312,6 +320,12 @@ and prints Markdown tables:
 
 `--lists-only` measures the list pages alone (no API table, no other page).
 It stops the backend by its PID and deletes the tmp dir however it ends.
+
+`scripts/bench_front.py` compares two checkouts on one vault (the front
+server, `native/`): p50/p95 of the GETs the main pages make, a 256 MiB
+video read alone and while four threads ask the API, and with `--dhash`
+the near-match lookup of a hashing pass. Run it once per checkout, on a
+free port that is never 3380 or 3389.
 
 ### Numbers
 

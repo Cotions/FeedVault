@@ -7,7 +7,7 @@
 // the user's ~/.config/feedvault, ~/.cache/feedvault-demo or a real tool.
 // Both run under the backend tests' guard (#56, backend/tests/toolguard.py,
 // through guard_site on PYTHONPATH): starting a program outside the tmp dir
-// and the fakes (this Python aside), importing a downloader's package or
+// and the fakes (this Python and the backend's own front server aside), importing a downloader's package or
 // reaching the network fails, and any refusal fails the run at teardown.
 //
 // The backend listens on a free port, never the live app's (3380) or
@@ -38,6 +38,8 @@ const KILL_WAIT_MS = 2_000;                   // for SIGKILLed processes to be g
 const OWNER = "owner.pid";
 const LAUNCHER = path.join(REPO, "frontend", "e2e", "die-with-runner.py");
 const PROC = fs.existsSync("/proc/self/stat");   // Linux: processes can be checked
+// The backend's front server (native/, Rust): it starts it and stays its parent.
+export const FRONT = path.join(REPO, "native", "target", "release", "feedvault-front");
 
 // Folders the instance must never be in: the user's real config and demo.
 export function protectedDirs(env = process.env, home = os.homedir()) {
@@ -162,7 +164,11 @@ function isolatedEnv(root, python) {
   const home = path.join(root, "home");
   const guard = {
     roots: [fs.realpathSync(root), fs.realpathSync(TESTS)],
-    allowed: { [fs.realpathSync(python)]: "this Python: the backend, and every fake's shebang" },
+    allowed: {
+      [fs.realpathSync(python)]: "this Python: the backend, and every fake's shebang",
+      // Built: startInstance checks before it starts anything.
+      ...(fs.existsSync(FRONT) ? { [fs.realpathSync(FRONT)]: "FeedVault's own front server (native/), which the backend starts" } : {}),
+    },
     interpreters: {},
     log: path.join(root, "guard.log"),
   };
@@ -363,6 +369,7 @@ export async function startInstance({ log = () => {}, stress = false, large = 0,
   if (await portBusy(port)) throw new Error(`e2e: refusing port ${port}: something already listens there`);
   const dist = path.join(REPO, "frontend", "dist", "index.html");
   if (!fs.existsSync(dist)) throw new Error("e2e: the UI is not built (npm run build)");
+  if (!fs.existsSync(FRONT)) throw new Error("e2e: the native part is not built (cargo build --release in native/)");
   const python = findPython();
   const inst = openRun({ python, log });
   const { root, env } = inst;

@@ -23,7 +23,8 @@ end; see [PLANNING.md](PLANNING.md) for what is still open.
 ## Start
 
 This runs FeedVault from the source checkout; to have it as an app of its
-own, see [Install](#install). You need Python 3 (with its `venv` module) and bun or npm. The downloaders
+own, see [Install](#install). You need Python 3 (with its `venv` module), bun or npm, and Rust's
+`cargo` ([rustup.rs](https://rustup.rs)) for the native part. The downloaders
 (instaloader, gallery-dl, yt-dlp) and ffmpeg are optional and installed
 separately: Settings shows the install command for each.
 
@@ -43,8 +44,16 @@ dependencies (`backend/requirements-dev.txt`) into it, installs the UI's
 (`npm ci` in `frontend/`, or `bun install` without npm) and builds the UI. It
 reinstalls the Python ones when a requirements file changes, the UI's when
 `frontend/package.json` or its lockfile does (`./bundle.sh` too), and rebuilds
-the UI when `frontend/src` is newer than the build. If the port is taken,
-it asks before stopping what holds it.
+the UI when `frontend/src` is newer than the build. Every start (and
+`--test`) runs `cargo build --release` in `native/`, which rebuilds only what
+changed. If the port is taken, it asks before stopping what holds it.
+
+The native part (`native/`, Rust) is two files: `feedvault-front`, the
+server on the public port, which streams the media files itself and hands
+every other request to the Flask app on a loopback port of its own; and the
+dHash library the duplicates finder calls. The backend starts the front and
+stays its parent: one command, one process to stop. There is no Python
+stand-in: without them FeedVault does not start, and says how to build them.
 
 Then open **Settings** (Library tab), add the folder your downloader writes into, and the scan
 starts on its own. **Settings → Appearance** changes the accent colour: one of
@@ -128,7 +137,8 @@ template.
 `~/.local/share/applications`, its icon in `~/.local/share/icons`;
 `$XDG_DATA_HOME` if set). Run it again after a `git pull` to update the
 installed copy. `--uninstall` removes those three files and nothing else:
-your config, database, scripts and media stay. The build installs PyInstaller
+your config, database, scripts and media stay. The build needs `cargo` (it
+stops with a message without it), installs PyInstaller
 (`packaging/requirements-build.txt`, pinned) into `backend/venv` and writes
 `build/` and `dist/`, both ignored by git.
 
