@@ -5,8 +5,9 @@
 #   ./bundle.sh --install   build, then install to ~/.local/bin + app menu entry
 #   ./bundle.sh --uninstall remove the installed copy (config and data stay)
 #
-# The binary carries its own Python, the backend, the built UI and the
-# userscript. It reads ~/.config/feedvault/config.json like ./run.sh does and
+# The binary carries its own Python, the backend, the native part (native/:
+# the front server and the dHash library, built with cargo), the built UI and
+# the userscript. It reads ~/.config/feedvault/config.json like ./run.sh does and
 # writes nothing next to itself. The downloaders and ffmpeg are not in it.
 set -euo pipefail
 
@@ -79,6 +80,17 @@ fi
 say "Building UI ($PM)"
 (cd "$ROOT/frontend" && "$PM" run build)
 [ -f "$ROOT/frontend/dist/index.html" ] || die "UI build produced no index.html"
+
+# --- native part ----------------------------------------------------------
+# The front server and the dHash library (native/, Rust), frozen into the
+# binary beside the backend. No Rust, no build: there is no Python stand-in.
+command -v cargo &>/dev/null \
+  || die "cargo not found: FeedVault's native part (native/) is Rust and the binary needs it. Install it from https://rustup.rs"
+say "Building the native part (cargo)"
+cargo build --release --locked --manifest-path "$ROOT/native/Cargo.toml"
+for f in feedvault-front libfeedvault_native.so; do
+  [ -f "$ROOT/native/target/release/$f" ] || die "The native build produced no $f"
+done
 
 # --- binary ---------------------------------------------------------------
 if [ ! -d "$VENV" ]; then

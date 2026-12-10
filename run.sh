@@ -54,6 +54,15 @@ if [ ! -f "$VENV/.deps-ok" ] || [ "$ROOT/backend/requirements.txt" -nt "$VENV/.d
   touch "$VENV/.deps-ok"
 fi
 
+# --- native part ----------------------------------------------------------
+# The front server and the dHash library (native/, Rust): cargo rebuilds
+# only what changed, in a moment when nothing did.
+command -v cargo &>/dev/null \
+  || die "cargo not found: FeedVault's native part (native/) is Rust. Install it from https://rustup.rs"
+say "Building the native part (cargo)"
+cargo build --release --locked --quiet --manifest-path "$ROOT/native/Cargo.toml" \
+  || die "The native part did not build (cargo build --release in native/)"
+
 if [ "$MODE" = test ]; then
   exec "$VENV/bin/python" -m pytest -q "$ROOT/backend/tests"
 fi

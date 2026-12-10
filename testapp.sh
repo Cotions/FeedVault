@@ -51,6 +51,7 @@ LIVE_PORT="${FEEDVAULT_PORT:-3380}"
 
 [ -x "$VENV/bin/python" ] || die "No virtualenv at $VENV. Run ./run.sh once."
 [ -f "$ROOT/frontend/dist/index.html" ] || die "UI not built. Run: ./run.sh --build"
+[ -x "$ROOT/native/target/release/feedvault-front" ] || die "Native part not built. Run: ./run.sh --build"
 
 if python3 -c "import socket,sys; s=socket.socket(); sys.exit(0 if s.connect_ex(('127.0.0.1',$PORT))==0 else 1)"; then
   die "Port $PORT is already in use. Set FEEDVAULT_TEST_PORT to something else."

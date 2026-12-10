@@ -25,6 +25,15 @@ jobs:
       - name: Install dependencies
         run: pip install -r backend/requirements-dev.txt
 
+      # The native part (native/, Rust): the front server and the dHash
+      # library the backend loads; its own tests first. The runner image
+      # carries cargo.
+      - name: Build the native part
+        run: |
+          cargo --version
+          cargo test --release --locked --manifest-path native/Cargo.toml
+          cargo build --release --locked --manifest-path native/Cargo.toml
+
       - name: Tests
         run: python -m pytest -q backend/tests
 
@@ -75,7 +84,8 @@ jobs:
         working-directory: frontend
         run: npm run build
 
-  # The single binary, built as a release builds it (bundle.sh), then started
+  # The single binary, built as a release builds it (bundle.sh, the native
+  # part with cargo included), then started
   # once on a demo vault (scripts/smoke_test.sh): a HOME of its own in a tmp
   # dir and no downloader on its PATH. What release.yml runs before it
   # publishes, so a change that breaks the frozen app fails here first.
@@ -140,6 +150,10 @@ jobs:
 
       - name: Install backend dependencies
         run: pip install -r backend/requirements.txt
+
+      # The backend starts its front server (native/) and loads its dHash library.
+      - name: Build the native part
+        run: cargo build --release --locked --manifest-path native/Cargo.toml
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:

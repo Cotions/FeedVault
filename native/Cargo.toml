@@ -1,0 +1,36 @@
+[package]
+name = "feedvault-native"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "FeedVault's native part: the front server (media, proxy to the Python backend) and the dHash near-match library"
+
+# The library is loaded by the Python backend through ctypes (backend/native.py):
+# a plain C ABI, no Python headers or build tool needed.
+[lib]
+name = "feedvault_native"
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[[bin]]
+name = "feedvault-front"
+path = "src/bin/feedvault-front/main.rs"
+
+[dependencies]
+bytes = "1"
+http-body-util = "0.1"
+httpdate = "1"
+hyper = { version = "1", features = ["http1", "server", "client"] }
+hyper-util = { version = "0.1", features = ["tokio", "client-legacy", "http1"] }
+libc = "0.2"
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde_json = "1"
+sha1_smol = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "fs", "io-util", "macros", "sync", "time"] }
+unicode-normalization = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+debug = false

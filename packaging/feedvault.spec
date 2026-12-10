@@ -1,6 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
-# PyInstaller spec: the Flask backend, the built React UI (its fonts are in
-# frontend/dist/assets) and the userscript in one self-contained executable.
+# PyInstaller spec: the Flask backend, its native part (native/, Rust), the
+# built React UI (its fonts are in frontend/dist/assets) and the userscript
+# in one self-contained executable.
 # Built by ./bundle.sh. The downloaders and ffmpeg are not in it: they stay
 # separate programs, found on PATH or set in Settings.
 import os
@@ -12,6 +13,9 @@ ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
 datas = [
     (os.path.join(ROOT, "frontend", "dist"), "static"),
     (os.path.join(ROOT, "userscript", "feedvault.user.js"), "userscript"),
+    # native.py: the front server and the dHash library (bundle.sh builds them).
+    (os.path.join(ROOT, "native", "target", "release", "feedvault-front"), "native"),
+    (os.path.join(ROOT, "native", "target", "release", "libfeedvault_native.so"), "native"),
 ]
 
 a = Analysis(

@@ -930,6 +930,7 @@ def init(path):
     with _cache_lock:
         _cache.clear()
     connect()
+    config.library_changed()
 
 
 def _data_version():
