@@ -4120,7 +4120,21 @@ button.side-add:hover, a.side-unsorted:hover { background: rgba(var(--accent-rgb
 }
 .link-assign .icon { color: var(--accent-hover); flex-shrink: 0; }
 .link-assign-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.link-assign.is-suggested { border-color: rgba(var(--glow-rgb), 0.4); }
+/* A suggested person (#295): only a guess, so not an assigned person's
+   look: dashed and ghostly, "Name?", with a ▾ beside it for someone else. */
+.link-assign.is-suggested {
+  display: inline-flex; align-items: stretch; padding: 0; gap: 0;
+  border: 1px dashed rgba(var(--glow-rgb), 0.45); border-radius: 7px; background: transparent; color: var(--text-dim);
+}
+.link-assign.is-suggested button {
+  display: inline-flex; align-items: center; gap: 5px; min-width: 0; height: 100%; padding: 0 8px;
+  border: none; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 6px;
+}
+.link-assign.is-suggested .link-suggest-take { flex: 0 1 auto; font-style: italic; }
+.link-suggest-q { margin-left: -4px; flex: none; }
+.link-assign.is-suggested .link-suggest-more { flex: none; padding: 0 6px; border-left: 1px dashed rgba(var(--glow-rgb), 0.35); border-radius: 0 6px 6px 0; }
+.link-assign.is-suggested button:hover:not(:disabled) { color: var(--text); background: rgba(var(--accent-rgb), 0.1); }
+.link-assign.is-suggested button:disabled { cursor: default; opacity: 0.6; }
 .link-unsorted { flex-shrink: 0; color: var(--text-dim); border-style: dashed; }
 /* The card's picker: a popover over the page, under the button (placed by
    AssignPopover); the grid under it never moves. */
@@ -4154,11 +4168,11 @@ button.side-add:hover, a.side-unsorted:hover { background: rgba(var(--accent-rgb
    2 at 1280, 4 at 1920, 1 on a phone. auto-fill keeps the columns a short
    list leaves empty, so one or two links stay a card wide. Every card is
    the same size: three lines (title, address, foot), each kept when it
-   has nothing to say. Only an open picker makes its card taller; its
-   line's others keep their height. */
+   has nothing to say, and a fourth for notes (#295): a card with notes
+   stretches its line's others to its height, their feet at the bottom. */
 .link-list {
   list-style: none; margin: 0; padding: 0;
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); align-items: start; gap: 8px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); align-items: stretch; gap: 8px;
 }
 /* What takes a whole line of the grid: a windowed list's spacer, a site's
    heading, the form of a link being edited. */
@@ -4167,7 +4181,7 @@ button.side-add:hover, a.side-unsorted:hover { background: rgba(var(--accent-rgb
    notes and the foot under the title, each only when there. */
 .link-row {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1px 10px;
-  grid-template-rows: 28px minmax(20px, auto) minmax(28px, auto);
+  grid-template-rows: 28px minmax(20px, auto) auto minmax(28px, auto);
   padding: 7px 8px 8px 12px; min-width: 0;
   background: var(--bg-soft); border: 1px solid var(--border-soft); border-radius: 10px;
   transition: border-color 0.18s, box-shadow 0.3s;
@@ -4179,21 +4193,23 @@ button.side-add:hover, a.side-unsorted:hover { background: rgba(var(--accent-rgb
 /* As wide as its text, not its cell: a click beside it is not a click on the link. */
 .link-row-title { display: block; justify-self: start; max-width: 100%; line-height: 28px; min-width: 0; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline; }
-.link-row > :is(.link-url, .link-row-foot) { grid-column: 2 / -1; margin-right: 4px; }
+.link-row > :is(.link-url, .link-notes, .link-row-foot) { grid-column: 2 / -1; margin-right: 4px; }
 .link-row > .link-url { grid-row: 2; }
-.link-row > .link-row-foot { grid-row: 3; align-self: end; }
+/* Notes on a line of their own under the address (#295), cut at its end (whole in their title). */
+.link-row > .link-notes { grid-row: 3; }
+.link-row > .link-row-foot { grid-row: 4; align-self: end; }
 .link-kind { flex-shrink: 0; }
 .link-kind.is-social { color: var(--accent-text); border-color: rgba(var(--glow-rgb), 0.35); background: rgba(var(--accent-rgb), 0.12); }
 .link-url { min-width: 0; line-height: 1.5; }
 /* The foot, one line: its kind, its download mark, its people (#215: a
    band's account, the band's and each member's; two shown, the rest
-   counted), then its notes in the room left (whole in their title). */
+   counted), then Assign at its right. */
 .link-row-foot { display: flex; align-items: center; gap: 4px; min-width: 0; margin-top: 6px; min-height: 22px; }
 .link-people { display: contents; }
 .link-person { flex: 0 1 auto; min-width: 28px; max-width: 150px; gap: 4px; }
 .link-people-more { flex-shrink: 0; color: var(--text-dim); }
 .link-notes {
-  flex: 1 1 4em; min-width: 0; margin-left: 4px; font-size: var(--fs-sm); color: var(--text-dim);
+  min-width: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--text-dim);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .link-person svg { flex-shrink: 0; }
