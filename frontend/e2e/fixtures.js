@@ -1257,3 +1257,25 @@ export async function fakeOpenLinks(page, { answer = { ok: true } } = {}) {
   });
   return sent;
 }
+
+// Video lengths: the e2e instance has no ffprobe, so media_hash.duration
+// stays NULL there. Fills in ``duration`` on the video covers of /api/posts
+// and on the video items of /api/posts/<platform>/<id>, as the hashing
+// worker would: lengths from under a minute to over an hour (the widest
+// badge). ``target``: a page or a browser context.
+export const VIDEO_LENGTHS = [42.4, 605, 3790.2];
+export async function fakeVideoLengths(target) {
+  // The same length for a media item in the list and on its post: by its id
+  // (a cover's is in its url, /media/<id>/…).
+  const fill = (x, id) => { if (x?.kind === "video" && x.duration == null) x.duration = VIDEO_LENGTHS[id % VIDEO_LENGTHS.length]; };
+  const coverId = c => Number(/\/media\/(\d+)/.exec(c?.url || "")?.[1] || 0);
+  await target.route(url => /^\/api\/posts(\/[^/]+\/[^/]+)?$/.test(url.pathname), async route => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const json = await response.json();
+    for (const p of json.posts || []) fill(p.cover, coverId(p.cover));
+    fill(json.cover, coverId(json.cover));
+    for (const m of json.media || []) fill(m, m.id);
+    await route.fulfill({ response, json });
+  });
+}

@@ -7,7 +7,7 @@ import { useScan } from "../lib/scan";
 import { useToast } from "../lib/toast";
 import { useJobs } from "../lib/jobs";
 import { useUndoDelete } from "../lib/useUndoDelete";
-import { albumLabel, excerpt, fmt, fmtBytes, fmtFullDate, fmtIso, fmtShortDate, platformLabel, plural, safeUrl, authorFeedPath } from "../lib/fmt";
+import { albumLabel, excerpt, fmt, fmtBytes, fmtDuration, fmtFullDate, fmtIso, fmtShortDate, platformLabel, plural, safeUrl, authorFeedPath } from "../lib/fmt";
 import MediaCarousel from "../components/MediaCarousel";
 import RichText from "../components/RichText";
 import Icon from "../components/Icon";
@@ -320,6 +320,9 @@ export default function PostPage() {
   const hasStats = statCells.some(s => s.v != null);
   const totalBytes = media.reduce((s, m) => s + (m.size || 0), 0);
   const item = media.length > 1 ? Math.min(shownItem, media.length - 1) : null;
+  // The length of the video shown (the carousel's current item), when known.
+  const current = media[item ?? 0];
+  const length = current?.kind === "video" ? fmtDuration(current.duration) : null;
   const src = post.source || {};
 
   return (
@@ -415,6 +418,12 @@ export default function PostPage() {
                 <dt>Saved</dt>
                 <dd><time dateTime={fmtIso(post.saved_at)} title={fmtFullDate(post.saved_at)}>{fmtShortDate(post.saved_at)}</time></dd>
               </div>
+              {length && (
+                <div className="post-length">
+                  <dt>Length</dt>
+                  <dd><time dateTime={`PT${Math.round(current.duration)}S`}>{length}</time></dd>
+                </div>
+              )}
               {post.album && (
                 <div>
                   <dt>{albumLabel(post.platform)}</dt>
