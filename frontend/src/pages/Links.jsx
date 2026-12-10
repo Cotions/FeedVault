@@ -51,8 +51,8 @@ import { Gap } from "../components/WinGap";
      do): the links to download with another app, whoever's. FeedVault
      never downloads from Links: "to download" and "downloaded" are the
      user's notes. Filters holds two more selects there: Status (To
-     download, the default | Downloaded | All) and Creator (Anyone | With
-     a creator | No creator: ?person=any or none). Each row's check marks
+     download, the default | Downloaded | All) and Has a person (Anyone | With
+     a person | No person: ?person=any or none). Each row's check marks
      it downloaded: in To download it leaves the list, with an Undo.
 
    The list is a grid of cards, several to a line. A card is its title,
@@ -573,12 +573,12 @@ export default function Links() {
                   </select>
                 </label>
                 <label className="filter">
-                  <span>Creator</span>
+                  <span>Has a person</span>
                   <select className="sort-select" value={person === "any" || person === "none" ? person : ""}
                           onChange={e => setFilters({ person: e.target.value || null })}>
                     <option value="">Anyone</option>
-                    <option value="any">With a creator</option>
-                    <option value="none">No creator</option>
+                    <option value="any">With person</option>
+                    <option value="none">No person</option>
                   </select>
                 </label>
               </>
@@ -609,7 +609,7 @@ export default function Links() {
                 value={typeof person === "number" ? { person } : null}
                 label="Person"
                 allLabel={person === "none" ? "No person" : person === "any" ? "Anyone's" : "Anyone"}
-                placeholder="Search people…"
+                placeholder="Search people and accounts…"
                 onChange={v => setFilters({ person: v?.person ? v.person.id : null })}
               />
             </div>

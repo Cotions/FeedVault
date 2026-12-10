@@ -363,7 +363,7 @@ export default function Storage() {
             <input
               type="text"
               className="page-filter"
-              placeholder="Handle, name or person…"
+              placeholder="Search people and accounts…"
               aria-label="Search creators"
               value={query}
               onChange={e => setQuery(e.target.value)}

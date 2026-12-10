@@ -1605,7 +1605,7 @@ import); `backend/biofetch.py`.
 - `profile_only`: added as is, it would be a [profile only](#profile-only)
   source: its platform is in `profile_only_platforms`, or (`tool`
   `"none"`) no downloader takes its host, for a platform listed there
-  only. The dashboard adds it as such ("Add profile"), each suggestion
+  only. The dashboard adds it as such ("Add account"), each suggestion
   with its own Profile only switch: `options.download` `"off"` or `"on"`
   when it says otherwise than its platform, `tool` `"none"` for no
   downloader.

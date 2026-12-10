@@ -305,7 +305,7 @@ export function useSourceActions({ source: s, job, onSync, onSaved, onLinked = o
   const items = {
     open: url && { label: "Open profile", icon: "external", href: url, title: `Profile on ${platformLabel(s.platform)} (opens the site)` },
     options: !off && none && { label: "Download options…", icon: "settings", onSelect: () => setEditing(true),
-                               title: "Whether this profile is downloaded" },
+                               title: "Whether this account is downloaded" },
     custom: !off && !none && s.custom && { label: "Edit custom…", icon: "settings", disabled: !!job, onSelect: () => setEditing(true),
                                            title: job ? "Its sync is queued or running" : "Its own options" },
     preset: !off && !none && only && { label: "Preset…", icon: "settings", onSelect: () => setPresetting(true),
@@ -313,9 +313,9 @@ export function useSourceActions({ source: s, job, onSync, onSaved, onLinked = o
     history: !quiet && !none && { label: "Sync full history…", icon: "refresh", disabled: !!job,
                                   onSelect: () => { setError(null); setHistory(true); },
                                   title: job ? "Its sync is queued or running" : "Walk the whole profile once, not only its new posts" },
-    move: { label: s.person ? "Move to creator…" : "Link to creator…", icon: "users", onSelect: () => setLinking(true),
+    move: { label: s.person ? "Move to person…" : "Link to person…", icon: "users", onSelect: () => setLinking(true),
             title: s.person ? `Show it with someone other than ${s.person.name}${along}` : `Show it with a person, one there is or a new one${along}` },
-    unlink: s.person && { label: "Unlink from creator", icon: "close", onSelect: unlink,
+    unlink: s.person && { label: "Unlink from person", icon: "close", onSelect: unlink,
                           title: `Back to the sources linked to nobody${s.account ? `; its account leaves ${s.person.name} too` : ""}. No post or file is touched` },
   };
   const dialogs = (
@@ -658,7 +658,7 @@ function DownloadPicker({ value, onChange, platform, platformOnly }) {
   const follow = platformOnly ? "profile only now (Settings → Sync → Profile only)" : "downloads now";
   return (
     <fieldset className="source-opt">
-      <legend>Download this profile</legend>
+      <legend>Download this account</legend>
       {DOWNLOADS.map(([v, label, effect]) => (
         <label key={v} className="source-opt-line">
           <input type="radio" name={`${id}-download`} checked={value === v} onChange={() => onChange(v)} />
@@ -966,12 +966,12 @@ export function SourcePersonDialog({ source: s, onClose, onLinked }) {
         </h2>
         {s.person && <p className="creator-sub">Now {s.person.name}&apos;s{s.account ? "; its account moves with it" : ""}.</p>}
         <div className="link-assign-pick">
-          <PersonPicker people={people ? others : null} recent={[]} active={active} onActive={setActive} label="Creator"
+          <PersonPicker people={people ? others : null} recent={[]} active={active} onActive={setActive} label="Person"
                         none={false} disabled={busy} autoFocus
                         onPick={o => { if (!busy && o?.person) link(o.person); }} />
         </div>
         <form className="source-person-new" onSubmit={e => { e.preventDefault(); if (name.trim()) link(null, name.trim()); }}>
-          <label htmlFor={nameId} className="creator-sub">Or a new creator</label>
+          <label htmlFor={nameId} className="creator-sub">Or a new person</label>
           <input id={nameId} type="text" maxLength={64} value={name} disabled={busy} placeholder="Name"
                  onChange={e => setName(e.target.value)} />
           <button type="submit" className="btn-secondary" disabled={busy || !name.trim()}>
@@ -1057,10 +1057,10 @@ function useResolved(text) {
    a named preset, "Custom…" (added on Default, then its options open), or
    "Profile only" (#218: shown as theirs, never downloaded), picked to
    start with on a platform Settings lists as profile only, and the only
-   way for a site no downloader takes (tool "none", "Add profile").
+   way for a site no downloader takes (tool "none", "Add account").
    onDirty(bool) hears whether something is typed and not added yet (false
    again when the form goes). ``profile`` (a person's page, whose box is
-   headed "Add profile"): the button is "Add" whatever is added. */
+   headed "Add account"): the button is "Add" whatever is added. */
 export function AddSource({ person = null, onAdded, onDirty, profile: asProfile = false }) {
   const toast = useToast();
   const [target, setTarget] = useState("");
@@ -1123,15 +1123,15 @@ export function AddSource({ person = null, onAdded, onDirty, profile: asProfile 
       <input
         type="text"
         className="page-filter"
-        placeholder="Profile link or @handle"
-        aria-label="Profile link, or an Instagram name"
+        placeholder="Account link or @handle"
+        aria-label="Account link, or an Instagram name"
         maxLength={500}
         value={target}
         onChange={e => { setTarget(e.target.value); setError(null); setPick(null); }}
       />
-      <button type="submit" className="btn-secondary" aria-label={asProfile ? "Add profile" : undefined}
+      <button type="submit" className="btn-secondary" aria-label={asProfile ? "Add account" : undefined}
               disabled={busy || (profile ? false : !resolved?.ok || there || off || login.length > 0)}>
-        <Icon name="plus" size={13} />{asProfile ? "Add" : profileOnly ? "Add profile" : "Add source"}
+        <Icon name="plus" size={13} />{asProfile ? "Add" : profileOnly ? "Add account" : "Add source"}
       </button>
       {resolved?.ok && (
         <div className="source-resolved" role="status" title={profileOnly ? undefined : `Synced with ${resolved.tool}`}>

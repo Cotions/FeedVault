@@ -65,7 +65,7 @@ export default function PersonPicker({
         aria-controls={listId}
         aria-autocomplete="list"
         aria-activedescendant={options[at] ? `${listId}-${at}` : undefined}
-        placeholder="Search people…"
+        placeholder="Search people and accounts…"
         autoComplete="off"
         spellCheck={false}
         value={query}
