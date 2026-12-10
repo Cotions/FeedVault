@@ -9,6 +9,7 @@ import { useWindow } from "../lib/windowing";
 import { useToast } from "../lib/toast";
 import ActionMenu from "../components/ActionMenu";
 import PageHeader from "../components/PageHeader";
+import PageFrame from "../components/PageFrame";
 import { GapRow } from "../components/WinGap";
 
 const COLUMNS = 5;
@@ -72,7 +73,7 @@ export default function Unmatched() {
   const files = n => `${fmtInt(n)} file${n === 1 ? "" : "s"}`;
 
   return (
-    <>
+    <PageFrame>
       <PageHeader
         title="Unmatched"
         help="Files inside your media roots that no parser could attach to a post. FeedVault never guesses where they belong, and never moves or deletes them: they are listed here so nothing goes missing silently."
@@ -144,7 +145,7 @@ export default function Unmatched() {
           </div>
         )}
       </div>
-    </>
+    </PageFrame>
   );
 }
 

@@ -30,6 +30,7 @@ import { ERRORS, sourceName, useSources, useSyncAll } from "../lib/sources";
 import { optionsSummary, presetName } from "../lib/sourceOptions";
 import { failureHint, healthBadge } from "../lib/health";
 import PageHeader from "../components/PageHeader";
+import PageFrame from "../components/PageFrame";
 import { useUnsaved } from "../lib/unsaved";
 import { useWindow } from "../lib/windowing";
 import { Gap } from "../components/WinGap";
@@ -990,7 +991,7 @@ export default function Creators() {
   }, [flash, flashKey, flashPerson, flashAccount, scrollPeople, scrollAccounts, ready, setParams, toast]);
 
   return (
-    <>
+    <PageFrame>
       <PageHeader
         title="Creators"
         sub={data && peopleApi.data
@@ -1333,6 +1334,6 @@ export default function Creators() {
           <p>The new source is not added yet.</p>
         </DiscardDialog>
       </div>
-    </>
+    </PageFrame>
   );
 }

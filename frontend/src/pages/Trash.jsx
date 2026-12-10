@@ -14,6 +14,7 @@ import ConfirmDialog from "../components/ConfirmDialog";
 import DeleteErrors from "../components/DeleteErrors";
 import SelectionBar from "../components/SelectionBar";
 import PageHeader from "../components/PageHeader";
+import PageFrame from "../components/PageFrame";
 
 // Where deleted files go, in the title's tooltip (#268: Settings no longer
 // has a Trash card saying so).
@@ -458,7 +459,7 @@ function TrashContents({ tabs }) {
 
   if (!result) {
     return (
-      <div className="trash-page">
+      <PageFrame className="trash-page">
         {head}
         {tabs}
         <div className="card">
@@ -469,7 +470,7 @@ function TrashContents({ tabs }) {
             </div>
           ) : <div className="empty">Loading…</div>}
         </div>
-      </div>
+      </PageFrame>
     );
   }
 
@@ -481,7 +482,7 @@ function TrashContents({ tabs }) {
   const anyFilter = author || person || when;
 
   return (
-    <div className="trash-page">
+    <PageFrame className="trash-page">
       {head}
       {tabs}
       {/* No lede: the empty state says what the trash is, the title's "?" otherwise (#258). */}
@@ -617,7 +618,7 @@ function TrashContents({ tabs }) {
           {bulk ? " Entries off the page count as last measured: a file removed by hand since is not freed again." : ""}
         </p>
       </ConfirmDialog>
-    </div>
+    </PageFrame>
   );
 }
 
@@ -811,7 +812,7 @@ function TrashHistory({ tabs }) {
   }
 
   return (
-    <div className="trash-page">
+    <PageFrame className="trash-page">
       <PageHeader
         title="Trash"
         help={TRASH_HELP}
@@ -863,6 +864,6 @@ function TrashHistory({ tabs }) {
           </>
         )}
       </div>
-    </div>
+    </PageFrame>
   );
 }

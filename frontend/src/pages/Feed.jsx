@@ -28,6 +28,7 @@ import FiltersToggle from "../components/FiltersToggle";
 import ActionMenu from "../components/ActionMenu";
 import { useFiltersOpen } from "../lib/useFiltersOpen";
 import PageHeader from "../components/PageHeader";
+import PageFrame from "../components/PageFrame";
 
 const PAGE = 60;
 const MAX_LIMIT = 200;
@@ -393,8 +394,9 @@ export default function Feed() {
   const reviewScope = { ...(person ? { person } : { ...(platform ? { platform } : {}), author }), ...(newOnly ? { new: "1" } : {}) };
 
   return (
-    <>
+    <PageFrame>
       <PageHeader
+        className="feed-head"
         title={q ? "Results" : notification && !author && !person && !tagFilter.length ? "From one sync"
           : newOnly && !author && !person && !tagFilter.length ? "New since last visit"
           : selectedPerson ? selectedPerson.name : selectedAuthor ? `@${selectedAuthor.handle}`
@@ -414,6 +416,55 @@ export default function Feed() {
           </Link>
         )}
         actions={<>
+          <div className="feed-filters feed-tools" role="group" aria-label="Filters">
+            {newOnly && !author && !person && (
+              <Link className="btn-secondary review-link" to="/review?new=1" title="Keep or trash the new posts, one by one">
+                <Icon name="review" size={14} />Review new posts
+              </Link>
+            )}
+            {scoped && (
+              <>
+                <Link
+                  className="btn-secondary review-link"
+                  to={`/review?${new URLSearchParams(reviewScope)}`}
+                  title={`Keep or trash this ${person ? "person" : "creator"}'s unreviewed posts, one by one`}
+                >
+                  <Icon name="review" size={14} />Review this {person ? "person" : "creator"}
+                </Link>
+                {/* Re-review, and a person's page, wait in its ⋯ menu. */}
+                <ActionMenu
+                  className="feed-scope-menu"
+                  label={`More for this ${person ? "person" : "creator"}`}
+                  items={[
+                    { label: "Re-review", icon: "refresh", to: `/review?${new URLSearchParams({ ...reviewScope, again: "1" })}`,
+                      title: `Go through all of this ${person ? "person" : "creator"}'s posts again, the kept ones too: they stay kept unless you trash them` },
+                    person && { label: "Person", icon: "users", to: personPath(person), title: "Accounts, handles and notes of this person" },
+                    // One account's posts: back to its person, or to its card in
+                    // Creators (its ⋯ menu, its sync) when it has none (#259).
+                    selectedAuthor && !person && (authorPerson
+                      ? { label: `Open ${authorPerson.name}`, icon: "users", to: personPath(authorPerson.id),
+                          title: `${authorPerson.name}: their accounts, sources and notes` }
+                      : { label: "Creator card", icon: "users",
+                          to: `/creators?${new URLSearchParams({ q: selectedAuthor.handle || selectedAuthor.id })}`,
+                          title: `@${selectedAuthor.handle || selectedAuthor.id}'s card in Creators: Sync, Make a person and the rest of its ⋯ menu` }),
+                  ]}
+                />
+              </>
+            )}
+            {otherFilter && (
+              <button type="button" className="btn-ghost filter-clear" onClick={clearFilters}>
+                <Icon name="close" size={12} /> {rawQ && !activeFilters ? "Clear search" : "Clear filters"}
+              </button>
+            )}
+            <FiltersToggle open={filtersOpen} onToggle={() => setFiltersOpen(v => !v)} active={activeFilters} controls="feed-scope" />
+            <label className="filter filter-sort">
+              <span>Sort</span>
+              <select className="sort-select" value={sort} onChange={e => setParam({ sort: e.target.value === "saved" ? "saved" : "" })}>
+                <option value="posted">Newest posted</option>
+                <option value="saved">Newest saved</option>
+              </select>
+            </label>
+          </div>
           {newCount > 0 && !rawQ && !scoped && (
             // Its name in short on a phone, so the head keeps one row.
             <button type="button" className="btn-secondary feed-mark-seen" onClick={runMarkSeen} disabled={marking}
@@ -421,7 +472,6 @@ export default function Feed() {
               <Icon name="eye" size={14} /><span className="feed-head-label">{marking ? "Marking…" : "Mark all seen"}</span>
             </button>
           )}
-          {/* In the head, as on Creators: the filter bar keeps its row. */}
           {posts.length > 0 && (
             <button
               type="button"
@@ -437,149 +487,99 @@ export default function Feed() {
         </>}
       />
       <div className="card feed">
-        <div className={`feed-filters feed-fold${filtersOpen ? " is-open" : ""}`} role="group" aria-label="Filters">
-          <FiltersToggle open={filtersOpen} onToggle={() => setFiltersOpen(v => !v)} active={activeFilters} controls="feed-scope" />
-          <div className="feed-scope" id="feed-scope">
-            <button
-              type="button"
-              className={`btn-secondary select-toggle${newOnly ? " is-on" : ""}`}
-              aria-pressed={newOnly}
-              onClick={() => setParam({ new: newOnly ? "" : "1" })}
-              title="Only posts indexed since you last marked everything seen"
-            >
-              {/* "since last visit" stays in the name, and in sight from 1366px wide. */}
-              <Icon name="refresh" size={13} />
-              <span>New<span className="feed-new-more"> since last visit</span>{newCount > 0 ? ` (${fmtInt(newCount)})` : ""}</span>
-            </button>
-            <label className="filter">
-              <span>Platform</span>
-              <select className="sort-select" value={platform} onChange={e => setParam({ platform: e.target.value, author: "" })}>
-                <option value="">All</option>
-                {platforms.map(p => <option key={p} value={p}>{platformLabel(p)}</option>)}
-              </select>
-            </label>
-            <label className="filter">
-              <span>Kind</span>
-              <select className="sort-select" value={kind} onChange={e => setParam({ kind: e.target.value })}>
-                <option value="">All</option>
-                {KINDS.map(k => <option key={k} value={k}>{k}</option>)}
-              </select>
-            </label>
-            <div className="filter filter-author">
-              <span>Creator</span>
-              <CreatorPicker
-                people={peopleApi.data || []}
-                accounts={authors}
-                platform={person ? "" : platform}
-                value={person ? { person } : author ? { platform, id: author } : null}
-                allLabel="Any creator"
-                onChange={onCreator}
-              />
-            </div>
-            <label className="filter filter-tags">
-              <span>Tag</span>
-              <select className="sort-select" value="" onChange={e => onTagFilter(e.target.value)}>
-                <option value="">{untagged ? "Untagged" : tagFilter.length ? "Add another…" : "Any tag"}</option>
-                {!untagged && <option value="__untagged">Untagged only</option>}
-                {allTags.filter(t => !tagFilter.some(f => sameTag(f, t.name))).map(t => (
-                  <option key={t.name} value={t.name}>{t.name} ({t.count})</option>
-                ))}
-              </select>
-            </label>
-            {notification && (
-              <ul className="tag-chips filter-tag-chips" aria-label="Sync filter">
-                <li className="tag-chip"><span><Icon name="bell" size={11} />this sync&apos;s posts</span>
-                  <button type="button" className="tag-chip-x" onClick={() => setParam({ notification: "" })} aria-label="Remove the sync filter">
+        <div className="feed-filters feed-scope" id="feed-scope" role="group" aria-label="More filters" hidden={!filtersOpen}>
+          <button
+            type="button"
+            className={`btn-secondary select-toggle${newOnly ? " is-on" : ""}`}
+            aria-pressed={newOnly}
+            onClick={() => setParam({ new: newOnly ? "" : "1" })}
+            title="Only posts indexed since you last marked everything seen"
+          >
+            {/* "since last visit" stays in the name, and in sight from 1366px wide. */}
+            <Icon name="refresh" size={13} />
+            <span>New<span className="feed-new-more"> since last visit</span>{newCount > 0 ? ` (${fmtInt(newCount)})` : ""}</span>
+          </button>
+          <label className="filter">
+            <span>Platform</span>
+            <select className="sort-select" value={platform} onChange={e => setParam({ platform: e.target.value, author: "" })}>
+              <option value="">All</option>
+              {platforms.map(p => <option key={p} value={p}>{platformLabel(p)}</option>)}
+            </select>
+          </label>
+          <label className="filter">
+            <span>Kind</span>
+            <select className="sort-select" value={kind} onChange={e => setParam({ kind: e.target.value })}>
+              <option value="">All</option>
+              {KINDS.map(k => <option key={k} value={k}>{k}</option>)}
+            </select>
+          </label>
+          <div className="filter filter-author">
+            <span>Creator</span>
+            <CreatorPicker
+              people={peopleApi.data || []}
+              accounts={authors}
+              platform={person ? "" : platform}
+              value={person ? { person } : author ? { platform, id: author } : null}
+              allLabel="Any creator"
+              onChange={onCreator}
+            />
+          </div>
+          <label className="filter filter-tags">
+            <span>Tag</span>
+            <select className="sort-select" value="" onChange={e => onTagFilter(e.target.value)}>
+              <option value="">{untagged ? "Untagged" : tagFilter.length ? "Add another…" : "Any tag"}</option>
+              {!untagged && <option value="__untagged">Untagged only</option>}
+              {allTags.filter(t => !tagFilter.some(f => sameTag(f, t.name))).map(t => (
+                <option key={t.name} value={t.name}>{t.name} ({t.count})</option>
+              ))}
+            </select>
+          </label>
+          {notification && (
+            <ul className="tag-chips filter-tag-chips" aria-label="Sync filter">
+              <li className="tag-chip"><span><Icon name="bell" size={11} />this sync&apos;s posts</span>
+                <button type="button" className="tag-chip-x" onClick={() => setParam({ notification: "" })} aria-label="Remove the sync filter">
+                  <Icon name="close" size={10} />
+                </button>
+              </li>
+            </ul>
+          )}
+          {(tagFilter.length > 0 || untagged) && (
+            <ul className="tag-chips filter-tag-chips" aria-label="Tag filters">
+              {untagged && (
+                <li className="tag-chip"><span>untagged</span>
+                  <button type="button" className="tag-chip-x" onClick={() => setParam({ untagged: "" })} aria-label="Remove the untagged filter">
                     <Icon name="close" size={10} />
                   </button>
                 </li>
-              </ul>
-            )}
-            {(tagFilter.length > 0 || untagged) && (
-              <ul className="tag-chips filter-tag-chips" aria-label="Tag filters">
-                {untagged && (
-                  <li className="tag-chip"><span>untagged</span>
-                    <button type="button" className="tag-chip-x" onClick={() => setParam({ untagged: "" })} aria-label="Remove the untagged filter">
-                      <Icon name="close" size={10} />
-                    </button>
-                  </li>
-                )}
-                {tagFilter.map(t => (
-                  <li key={t} className="tag-chip"><span><Icon name="tag" size={11} /><span className="tag-chip-name">{t}</span></span>
-                    <button type="button" className="tag-chip-x" onClick={() => setParam({ tag: tagFilter.filter(x => x !== t) })} aria-label={`Remove the ${t} filter`}>
-                      <Icon name="close" size={10} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {(collections.length > 0 || collection) && (
-              <label className="filter filter-collection">
-                <span>Collection</span>
-                <select className="sort-select" value={collection} onChange={e => setParam({ collection: e.target.value })}
-                        title={selectedCollection?.name}>
-                  <option value="">Any</option>
-                  {collection && !selectedCollection && <option value={collection} disabled>collection {collection}</option>}
-                  {collections.map(c => <option key={c.id} value={String(c.id)}>{c.name} ({c.count})</option>)}
-                </select>
-              </label>
-            )}
-            <label className="filter">
-              <span>Review status</span>
-              <select className="sort-select" value={review} onChange={e => setParam({ review: e.target.value })}>
-                <option value="">All</option>
-                <option value="unreviewed">Unreviewed</option>
-                <option value="kept">Kept</option>
+              )}
+              {tagFilter.map(t => (
+                <li key={t} className="tag-chip"><span><Icon name="tag" size={11} /><span className="tag-chip-name">{t}</span></span>
+                  <button type="button" className="tag-chip-x" onClick={() => setParam({ tag: tagFilter.filter(x => x !== t) })} aria-label={`Remove the ${t} filter`}>
+                    <Icon name="close" size={10} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {(collections.length > 0 || collection) && (
+            <label className="filter filter-collection">
+              <span>Collection</span>
+              <select className="sort-select" value={collection} onChange={e => setParam({ collection: e.target.value })}
+                      title={selectedCollection?.name}>
+                <option value="">Any</option>
+                {collection && !selectedCollection && <option value={collection} disabled>collection {collection}</option>}
+                {collections.map(c => <option key={c.id} value={String(c.id)}>{c.name} ({c.count})</option>)}
               </select>
             </label>
-          </div>
-          <label className="filter filter-sort">
-            <span>Sort</span>
-            <select className="sort-select" value={sort} onChange={e => setParam({ sort: e.target.value === "saved" ? "saved" : "" })}>
-              <option value="posted">Newest posted</option>
-              <option value="saved">Newest saved</option>
+          )}
+          <label className="filter">
+            <span>Review status</span>
+            <select className="sort-select" value={review} onChange={e => setParam({ review: e.target.value })}>
+              <option value="">All</option>
+              <option value="unreviewed">Unreviewed</option>
+              <option value="kept">Kept</option>
             </select>
           </label>
-          {otherFilter && (
-            <button type="button" className="btn-ghost filter-clear" onClick={clearFilters}>
-              <Icon name="close" size={12} /> {rawQ && !activeFilters ? "Clear search" : "Clear filters"}
-            </button>
-          )}
-          <div className="page-head-spacer" />
-          {newOnly && !author && !person && (
-            <Link className="btn-secondary review-link" to="/review?new=1" title="Keep or trash the new posts, one by one">
-              <Icon name="review" size={14} />Review new posts
-            </Link>
-          )}
-          {scoped && (
-            <>
-              <Link
-                className="btn-secondary review-link"
-                to={`/review?${new URLSearchParams(reviewScope)}`}
-                title={`Keep or trash this ${person ? "person" : "creator"}'s unreviewed posts, one by one`}
-              >
-                <Icon name="review" size={14} />Review this {person ? "person" : "creator"}
-              </Link>
-              {/* Re-review, and a person's page, wait in its ⋯ menu. */}
-              <ActionMenu
-                className="feed-scope-menu"
-                label={`More for this ${person ? "person" : "creator"}`}
-                items={[
-                  { label: "Re-review", icon: "refresh", to: `/review?${new URLSearchParams({ ...reviewScope, again: "1" })}`,
-                    title: `Go through all of this ${person ? "person" : "creator"}'s posts again, the kept ones too: they stay kept unless you trash them` },
-                  person && { label: "Person", icon: "users", to: personPath(person), title: "Accounts, handles and notes of this person" },
-                  // One account's posts: back to its person, or to its card in
-                  // Creators (its ⋯ menu, its sync) when it has none (#259).
-                  selectedAuthor && !person && (authorPerson
-                    ? { label: `Open ${authorPerson.name}`, icon: "users", to: personPath(authorPerson.id),
-                        title: `${authorPerson.name}: their accounts, sources and notes` }
-                    : { label: "Creator card", icon: "users",
-                        to: `/creators?${new URLSearchParams({ q: selectedAuthor.handle || selectedAuthor.id })}`,
-                        title: `@${selectedAuthor.handle || selectedAuthor.id}'s card in Creators: Sync, Make a person and the rest of its ⋯ menu` }),
-                ]}
-              />
-            </>
-          )}
         </div>
 
         <DeleteErrors errors={delErrors} onDismiss={() => setDelErrors(null)} />
@@ -719,6 +719,6 @@ export default function Feed() {
           </p>
         </ConfirmDialog>
       </div>
-    </>
+    </PageFrame>
   );
 }

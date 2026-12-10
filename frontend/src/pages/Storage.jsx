@@ -12,6 +12,7 @@ import Icon from "../components/Icon";
 import ConfirmDialog from "../components/ConfirmDialog";
 import DeleteErrors from "../components/DeleteErrors";
 import PersonScopeHead from "../components/PersonScopeHead";
+import PageFrame from "../components/PageFrame";
 import { accountText, matches, personPath } from "../lib/people";
 import { useWindow } from "../lib/windowing";
 import { GapRow } from "../components/WinGap";
@@ -245,7 +246,7 @@ export default function Storage() {
   // numbers read "–" and its bars are left out.
   if (!s || (!stats.data && !stats.error)) {
     return (
-      <div className="stats-page">
+      <PageFrame className="stats-page">
         {head}
         <div className="card">
           {error ? (
@@ -255,7 +256,7 @@ export default function Storage() {
             </div>
           ) : <div className="empty">Loading…</div>}
         </div>
-      </div>
+      </PageFrame>
     );
   }
 
@@ -272,7 +273,7 @@ export default function Storage() {
   const noRoots = config.data && !(config.data.media_roots || []).length;
   if (s.totals.posts === 0) {
     return (
-      <div className="stats-page">
+      <PageFrame className="stats-page">
         {head}
         <div className="card">
           <div className="empty">
@@ -293,7 +294,7 @@ export default function Storage() {
           </div>
         </div>
         {trashNote}
-      </div>
+      </PageFrame>
     );
   }
 
@@ -330,7 +331,7 @@ export default function Storage() {
   );
 
   return (
-    <div className="stats-page storage-page">
+    <PageFrame className="stats-page storage-page">
       {head}
       {error && <div className="msg err" role="alert">Could not refresh: {error.message}</div>}
       <StatsHero cells={hero} />
@@ -413,6 +414,6 @@ export default function Storage() {
           </p>
         )}
       </ConfirmDialog>
-    </div>
+    </PageFrame>
   );
 }

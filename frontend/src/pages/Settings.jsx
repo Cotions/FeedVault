@@ -23,6 +23,7 @@ import BrowserPick from "../components/BrowserPick";
 import { cookiesFix, cookiesSession } from "../lib/browserProfiles";
 import { reloadOpenLinks, setOpenDefault, useOpenLinks } from "../lib/openLinks";
 import PageHeader from "../components/PageHeader";
+import PageFrame from "../components/PageFrame";
 import { Stars } from "../components/Rating";
 import { bandsProblem, DEFAULT_RATING_COLORS, MAX_RATING, starsShort, withBand } from "../lib/rating";
 
@@ -1803,7 +1804,7 @@ export default function Settings() {
   const unsaved = useUnsaved(unsavedCards.length > 0);
 
   return (
-    <div className="settings-page">
+    <PageFrame className="settings-page">
       <PageHeader title="Settings" />
       <div className="settings-layout">
         <nav className="settings-tabs" aria-label="Settings sections">
@@ -1907,6 +1908,6 @@ export default function Settings() {
       <DiscardDialog open={unsaved.asking} onDiscard={unsaved.discard} onKeep={unsaved.keep}>
         <p>Not saved: {unsavedCards.join(", ")}.</p>
       </DiscardDialog>
-    </div>
+    </PageFrame>
   );
 }

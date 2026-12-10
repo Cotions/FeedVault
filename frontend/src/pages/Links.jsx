@@ -20,6 +20,7 @@ import DiscardDialog from "../components/DiscardDialog";
 import CreatorPicker from "../components/CreatorPicker";
 import FiltersToggle from "../components/FiltersToggle";
 import PageHeader from "../components/PageHeader";
+import PageFrame from "../components/PageFrame";
 import SelectionBar from "../components/SelectionBar";
 import Icon from "../components/Icon";
 import Bookmarklet from "../components/Bookmarklet";
@@ -514,8 +515,28 @@ export default function Links() {
   };
   const mainMark = !downloadsView ? "move" : download === "done" ? "todo" : "done";
   const tab = (on, to) => ({ className: `links-tab${on ? " is-on" : ""}`, "aria-pressed": on, onClick: () => setFilters(to) });
+  // All links, Unsorted, Downloads: the first thing in the filter bar's row
+  // (one row under the head, not two), or alone where there is no bar.
+  const tabsEl = (
+    <div className="links-tabs" role="group" aria-label="Show" ref={tabsRef}>
+      <button type="button" {...tab(!downloadsView && !unsortedView, { person: typeof person === "number" ? person : null, download: null })}
+              title="Every link that is not a download">
+        All links
+      </button>
+      <button type="button" {...tab(unsortedView, { person: "none", download: null })}
+              title="The links tied to no one yet, to give to a person">
+        Unsorted
+        {unsortedLinks > 0 && <span className="links-tab-count">{fmtInt(unsortedLinks)}</span>}
+      </button>
+      <button type="button" {...tab(downloadsView, { download: "todo", person: typeof person === "number" ? person : null, kind: null })}
+              title="The links to download with another app: FeedVault only keeps the note">
+        Downloads
+        {downloadLinks > 0 && <span className="links-tab-count">{fmtInt(downloadLinks)}</span>}
+      </button>
+    </div>
+  );
   return (
-    <>
+    <PageFrame>
       <PageHeader
         title="Links"
         sub={!data ? "…" : total > 0 && plural(total, "link")}
@@ -542,24 +563,10 @@ export default function Links() {
       />
       <div className="card">
         {bookmarklet && <Bookmarklet onClose={() => setBookmarklet(false)} />}
-        <div className="links-tabs" role="group" aria-label="Show" ref={tabsRef}>
-          <button type="button" {...tab(!downloadsView && !unsortedView, { person: typeof person === "number" ? person : null, download: null })}
-                  title="Every link that is not a download">
-            All links
-          </button>
-          <button type="button" {...tab(unsortedView, { person: "none", download: null })}
-                  title="The links tied to no one yet, to give to a person">
-            Unsorted
-            {unsortedLinks > 0 && <span className="links-tab-count">{fmtInt(unsortedLinks)}</span>}
-          </button>
-          <button type="button" {...tab(downloadsView, { download: "todo", person: typeof person === "number" ? person : null, kind: null })}
-                  title="The links to download with another app: FeedVault only keeps the note">
-            Downloads
-            {downloadLinks > 0 && <span className="links-tab-count">{fmtInt(downloadLinks)}</span>}
-          </button>
-        </div>
+        {bare && tabsEl}
         {!bare && (
         <div className={`feed-filters feed-fold links-filters${filtersOpen ? " is-open" : ""}`} role="group" aria-label="Filters">
+          {tabsEl}
           <FiltersToggle open={filtersOpen} onToggle={() => setFiltersOpen(v => !v)} active={activeFilters} controls="links-scope" />
           <div className="feed-scope" id="links-scope">
             {downloadsView && (
@@ -758,7 +765,7 @@ export default function Links() {
           <p>The changes to the link you are editing are not saved.</p>
         </DiscardDialog>
       </div>
-    </>
+    </PageFrame>
   );
 }
 
