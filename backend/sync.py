@@ -59,11 +59,12 @@ gallery-dl and yt-dlp (archives.py):
 - metadata on (``--write-metadata``; ``--write-info-json --write-thumbnail``),
   into the source's folder; YouTube videos longer than ``youtube_max_seconds``
   are not downloaded (ChannelVault's), nor are the other long-video sites'
-  (Twitch, Kick, Bilibili, Vimeo, Dailymotion, Rumble, Niconico:
+  (Twitch, Kick, Bilibili, Vimeo, Dailymotion, Rumble, Niconico, Odysee:
   parsers.yt_dlp.LONG_VIDEOS).
   A Twitch or Kick channel's link fetches its clips (yt_dlp_target), a
   mastodon profile is given to gallery-dl as "mastodon:<link>"
-  (gallery_dl_target). In the ``none`` metadata mode
+  (gallery_dl_target), a newgrounds, smugmug or bandcamp profile as its
+  own subdomain (subdomain_target). In the ``none`` metadata mode
   neither writes a file beside the media: gallery-dl names it after the
   post's id, number and date (GALLERY_DL_BARE), yt-dlp after the account,
   day and id (yt_dlp_name) and embeds the metadata, chapters and thumbnail
@@ -1625,7 +1626,8 @@ def _build_gallery_dl(params):
 # them: it would stop there every time and never reach a new video. Without
 # it the whole listing is paged through (15 videos a request); the archive
 # still keeps every listed video from being fetched again.
-STOPS_AT_ARCHIVED = {"tiktok": False, "twitch": False, "kick": False}
+# A bandcamp artist's page lists albums in the artist's own order, not newest first.
+STOPS_AT_ARCHIVED = {"tiktok": False, "twitch": False, "kick": False, "bandcamp": False}
 # A channel's own page on Twitch and Kick is its live stream: a source of
 # one gets its clips instead, all of them (Twitch lists a week's top clips
 # by default). Clips come most viewed first, not newest: hence no stop at
@@ -1635,32 +1637,53 @@ CLIPS = {"twitch": "/clips?filter=clips&range=all", "kick": "/clips"}
 
 def yt_dlp_target(platform, target):
     """What yt-dlp gets for a source's link: a Twitch or Kick channel's
-    clips for the channel itself (CLIPS), else the link."""
+    clips for the channel itself (CLIPS), a bandcamp artist at its own
+    subdomain again (subdomain_target), else the link."""
     parts = [p for p in urlsplit(target).path.split("/") if p]
     if platform in CLIPS and len(parts) == 1:
         return target.rstrip("/") + CLIPS[platform]
-    return target
+    return subdomain_target(platform, target)
 
 
-# newgrounds.com's own pages (www.newgrounds.com/art/view/...), never a profile's name.
+# Sites where a profile is its own subdomain (sources._SUBDOMAIN_PAGES),
+# kept as <site>/<name>[/<page>]: the site's own pages there, never a
+# profile's name.
 NEWGROUNDS_PAGES = {"art", "audio", "portal", "games", "movies", "bbs", "search", "social", "login", "account",
                     "dump", "projects", "wiki", "collection", "playlists", "members"}
+SUBDOMAIN_SITES = {
+    "newgrounds": ("newgrounds.com", NEWGROUNDS_PAGES),
+    "smugmug": ("smugmug.com", {"app", "browse", "search", "login", "signup", "pricing", "features", "about",
+                                "help", "popular", "upload", "organize", "gallery", "photos"}),
+    "bandcamp": ("bandcamp.com", {"discover", "tag", "tags", "search", "about", "help", "login", "signup",
+                                  "artists", "fans", "guide", "settings", "feed", "daily", "label"}),
+}
+
+
+def subdomain_target(platform, target):
+    """A newgrounds, smugmug or bandcamp profile kept as <site>/<name>
+    (sources.parse_url) at its own subdomain again; any other link as it is."""
+    site = SUBDOMAIN_SITES.get(platform)
+    parts = urlsplit(target)
+    if site and parts.hostname == site[0]:
+        name, _, rest = parts.path.lstrip("/").partition("/")
+        if re.fullmatch(r"[A-Za-z0-9_-]{1,63}", name) and name.lower() not in site[1]:
+            return f"https://{name}.{site[0]}" + (f"/{rest}" if rest else "")
+    return target
 
 
 def gallery_dl_target(platform, target):
     """What gallery-dl gets for a source's link: a mastodon profile
     (/@name on an instance gallery-dl may not know) as "mastodon:<link>",
-    which it reads on any instance; a newgrounds profile at its own
-    subdomain again (sources.parse_url keeps it as newgrounds.com/<name>)."""
-    parts = urlsplit(target)
-    if platform == "newgrounds" and parts.hostname == "newgrounds.com":
-        name, _, rest = parts.path.lstrip("/").partition("/")
-        if re.fullmatch(r"[A-Za-z0-9_-]{1,63}", name) and name.lower() not in NEWGROUNDS_PAGES:
-            return f"https://{name}.newgrounds.com" + (f"/{rest}" if rest else "")
+    which it reads on any instance; a newgrounds or smugmug profile at its
+    own subdomain again (subdomain_target)."""
+    if platform in SUBDOMAIN_SITES:
+        return subdomain_target(platform, target)
     if platform == "mastodon" or (platform not in sources.HOST_PLATFORMS.values()
                                   and re.fullmatch(r"/@[^/]+(?:/media)?", urlsplit(target).path or "")):
         return "mastodon:" + target
     return target
+
+
 YOUTUBE_TABS = {"videos", "shorts", "streams", "live", "podcasts", "releases", "playlists", "featured"}
 
 

@@ -17,12 +17,12 @@ Long YouTube videos belong to ChannelVault: one longer than the config's
 ``youtube_max_seconds`` (default 180) is claimed and listed on the Unmatched
 page with that reason, never indexed. The same limit holds for the other
 sites of long videos (LONG_VIDEOS: Twitch, Kick, Bilibili, Vimeo,
-Dailymotion, Rumble, Niconico): their clips and short videos are indexed, a
+Dailymotion, Rumble, Niconico, Odysee): their clips and short videos are indexed, a
 stream's VOD or a film is not.
 
 A post's platform is the extractor's key, lowercase, but for the
 extractors of one site that have keys of their own (PLATFORMS: Twitch's
-clips and VODs are "twitch").
+clips and VODs are "twitch", Odysee's LBRY videos "odysee").
 """
 import bisect
 import json
@@ -48,20 +48,23 @@ PLATFORMS = {
     "kickclip": "kick", "kickvod": "kick",
     "snapchatspotlight": "snapchat",
     "rumbleembed": "rumble",                   # a rumble.com video page hands over to it
+    "lbry": "odysee",                          # odysee.com's videos (the LBRY network's)
 }
 # Platforms of long videos: longer than youtube_max_seconds, not indexed.
-LONG_VIDEOS = {"youtube", "twitch", "kick", "bilibili", "vimeo", "dailymotion", "rumble", "niconico"}
+LONG_VIDEOS = {"youtube", "twitch", "kick", "bilibili", "vimeo", "dailymotion", "rumble", "niconico", "odysee"}
 # Where the channel is the account, not the uploader: a YouTube @handle can
-# change (its channel id cannot), a Twitch clip's uploader is whoever cut it.
-CHANNEL_FIRST = {"youtube", "twitch"}
+# change (its channel id cannot), a Twitch clip's uploader is whoever cut it,
+# an Odysee channel's claim id stays when its @name is given up.
+CHANNEL_FIRST = {"youtube", "twitch", "odysee"}
 # Platforms whose info JSON tags are the post's own (YouTube's are search keywords).
-TAGGED = {"bilibili", "vimeo", "dailymotion", "snapchat", "kick", "niconico", "mixcloud"}
+TAGGED = {"bilibili", "vimeo", "dailymotion", "snapchat", "kick", "niconico", "mixcloud", "odysee"}
 # Where the account's name is only the last part of its profile link
 # (soundcloud.com/<name>, rumble.com/c/<name>): its uploader is a display
 # name, its uploader id a number or nothing.
 NAMED_BY_LINK = {"soundcloud": "uploader_url", "rumble": "channel_url"}
 _NAMES = {"youtube": "YouTube", "twitch": "Twitch", "kick": "Kick", "bilibili": "Bilibili",
-          "vimeo": "Vimeo", "dailymotion": "Dailymotion", "rumble": "Rumble", "niconico": "Niconico"}
+          "vimeo": "Vimeo", "dailymotion": "Dailymotion", "rumble": "Rumble", "niconico": "Niconico",
+          "odysee": "Odysee"}
 
 
 def platform_of(extractor_key):
@@ -81,6 +84,8 @@ def archive_line(platform, pid):
         key = "snapchatspotlight"
     elif platform == "rumble":
         key = "rumbleembed"
+    elif platform == "odysee":
+        key = "lbry"
     else:
         key = platform
     return f"{key} {pid}"

@@ -66,6 +66,9 @@ ROUTES = {
     # gallery-dl's own misskey instances.
     "misskey.io": "gallery-dl", "misskey.design": "gallery-dl", "misskey.art": "gallery-dl",
     "sushi.ski": "gallery-dl",
+    "500px.com": "gallery-dl", "cara.app": "gallery-dl", "pexels.com": "gallery-dl",
+    "smugmug.com": "gallery-dl", "plurk.com": "gallery-dl", "boosty.to": "gallery-dl",
+    "facebook.com": "gallery-dl",              # a profile's photos; videos one by one
     "youtube.com": "yt-dlp",
     "tiktok.com": "yt-dlp",                    # or gallery-dl, in Settings
     # Long-video sites: only their short videos and clips are kept (sync.py, parsers.yt_dlp).
@@ -73,7 +76,8 @@ ROUTES = {
     "bilibili.com": "yt-dlp",                  # gallery-dl for a profile's articles (/dynamic)
     "vimeo.com": "yt-dlp", "dailymotion.com": "yt-dlp", "douyin.com": "yt-dlp",
     "rumble.com": "yt-dlp", "nicovideo.jp": "yt-dlp",
-    "soundcloud.com": "yt-dlp", "mixcloud.com": "yt-dlp",
+    "soundcloud.com": "yt-dlp", "mixcloud.com": "yt-dlp", "bandcamp.com": "yt-dlp",
+    "odysee.com": "yt-dlp",
 }
 ROUTES_MAX = 100
 # The platform a host's posts are indexed under (the tools' own names for it);
@@ -87,6 +91,9 @@ HOST_PLATFORMS = {"instagram.com": "instagram", "x.com": "twitter", "twitter.com
                   "unsplash.com": "unsplash", "patreon.com": "patreon",
                   "rumble.com": "rumble", "nicovideo.jp": "niconico", "soundcloud.com": "soundcloud",
                   "mixcloud.com": "mixcloud",
+                  "500px.com": "500px", "cara.app": "cara", "pexels.com": "pexels", "smugmug.com": "smugmug",
+                  "plurk.com": "plurk", "boosty.to": "boosty", "facebook.com": "facebook",
+                  "bandcamp.com": "bandcamp", "odysee.com": "odysee",
                   **{h: "mastodon" for h in gallery_dl.MASTODON_HOSTS},
                   **{h: "misskey" for h in gallery_dl.MISSKEY}}
 BROWSERS = ("firefox", "chrome", "chromium", "brave", "edge")
@@ -135,7 +142,7 @@ URL_MAX = 500
 # Pages that are what their query string says (?v=…, ?list=…, ?q=…): the
 # query is dropped, so they are refused rather than saved as a broken link.
 _QUERY_PAGES = {"watch", "playlist", "results", "search", "hashtag", "explore"}
-_PAGE_WORDS = {"user", "users", "u", "n", "profile", "channel", "c", "en", "ja", "media", "videos", "shorts",
+_PAGE_WORDS = {"user", "users", "u", "n", "p", "profile", "channel", "c", "en", "ja", "media", "videos", "shorts",
                "streams", "tweets", "with_replies", "likes", "submitted", "posts", "artworks", "illustrations",
                "featured", "playlists", "member", "creator", "artist", "photos", "add", "blog", "view"}
 # Profile links whose name is not their first part: a kemono or coomer
@@ -185,8 +192,9 @@ def parse_url(text, table, any_host=False):
     (None, error). The link becomes ``https://<host><path>``: lowercase
     host without ``www.``, ``m.`` or ``mobile.``, no login part, port, query or fragment, no
     trailing slash (a tumblr blog's own host, name.tumblr.com, becomes
-    tumblr.com/name; a newgrounds profile's, name.newgrounds.com/art,
-    newgrounds.com/name/art). Its host must be in the routing table; with
+    tumblr.com/name; a newgrounds, smugmug or bandcamp profile's,
+    name.newgrounds.com/art, newgrounds.com/name/art; an odysee channel's
+    claim id, @name:3, dropped). Its host must be in the routing table; with
     ``any_host`` (a profile-only source) any site's is taken, one not in the
     table as (its site, NONE)."""
     if not isinstance(text, str):
@@ -226,6 +234,8 @@ def parse_url(text, table, any_host=False):
         host, path = found[0], "/" + sub         # name.tumblr.com: tumblr.com/name
     elif found[0] in _SUBDOMAIN_PAGES and sub and "." not in sub:
         host, path = found[0], "/" + sub + path  # name.newgrounds.com/art: newgrounds.com/name/art
+    if found[0] in _CLAIM_SUFFIX:
+        path = _CLAIM_RE.sub(r"\1", path)       # odysee.com/@name:3: odysee.com/@name
     if not path:
         return None, "paste a link to a profile, not to the site's home page"
     if path.rsplit("/", 1)[-1].lower() in _QUERY_PAGES:
@@ -239,8 +249,12 @@ def parse_url(text, table, any_host=False):
 _SUBDOMAIN_PROFILES = {"tumblr.com"}
 # Sites where a profile and its pages are only under its subdomain
 # (name.newgrounds.com/art): kept as <site>/<name>/<page>, and given to
-# the tool as the subdomain again (sync.gallery_dl_target).
-_SUBDOMAIN_PAGES = {"newgrounds.com"}
+# the tool as the subdomain again (sync.subdomain_target).
+_SUBDOMAIN_PAGES = {"newgrounds.com", "smugmug.com", "bandcamp.com"}
+# Sites whose channel link may end in its claim id (odysee.com/@name:3):
+# dropped, as the tool finds the channel by its name alone.
+_CLAIM_SUFFIX = {"odysee.com"}
+_CLAIM_RE = re.compile(r"^(/@[^/:]+):[0-9a-fA-F]{1,40}(?=/|$)")
 
 
 def platform_of(table_host):

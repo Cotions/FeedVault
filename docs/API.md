@@ -2587,10 +2587,10 @@ entries). The defaults:
 |---|---|
 | `instagram.com` | `instaloader` |
 | `x.com`, `twitter.com`, `reddit.com`, `bsky.app`, `pixiv.net` | `gallery-dl` |
-| `tumblr.com`, `pinterest.com`, `deviantart.com`, `artstation.com`, `imgur.com`, `flickr.com`, `vsco.co`, `weibo.com`, `weibo.cn`, `telegra.ph`, `snapchat.com`, `mastodon.social`, `mastodon.art`, `pawoo.net`, `baraag.net`, `newgrounds.com`, `behance.net`, `vk.com`, `vk.ru`, `unsplash.com`, `patreon.com`, `misskey.io`, `misskey.design`, `misskey.art`, `sushi.ski`, and a few more gallery-dl sites (`sources.ROUTES`) | `gallery-dl` |
+| `tumblr.com`, `pinterest.com`, `deviantart.com`, `artstation.com`, `imgur.com`, `flickr.com`, `vsco.co`, `weibo.com`, `weibo.cn`, `telegra.ph`, `snapchat.com`, `mastodon.social`, `mastodon.art`, `pawoo.net`, `baraag.net`, `newgrounds.com`, `behance.net`, `vk.com`, `vk.ru`, `unsplash.com`, `patreon.com`, `misskey.io`, `misskey.design`, `misskey.art`, `sushi.ski`, `500px.com`, `cara.app`, `pexels.com`, `smugmug.com`, `plurk.com`, `boosty.to`, `facebook.com`, and a few more gallery-dl sites (`sources.ROUTES`) | `gallery-dl` |
 | `youtube.com` | `yt-dlp` |
 | `tiktok.com` | `yt-dlp` (or `gallery-dl`) |
-| `twitch.tv`, `kick.com`, `bilibili.com`, `vimeo.com`, `dailymotion.com`, `douyin.com`, `rumble.com`, `nicovideo.jp`, `soundcloud.com`, `mixcloud.com` | `yt-dlp` |
+| `twitch.tv`, `kick.com`, `bilibili.com`, `vimeo.com`, `dailymotion.com`, `douyin.com`, `rumble.com`, `nicovideo.jp`, `soundcloud.com`, `mixcloud.com`, `bandcamp.com`, `odysee.com` | `yt-dlp` |
 
 - Another mastodon instance: add its host with `gallery-dl`. A profile
   link there (`/@name`) is given to gallery-dl as `mastodon:<link>`, which
@@ -2598,13 +2598,23 @@ entries). The defaults:
   first part (gallery-dl's own instances above: `mastodon`).
 - Twitch and Kick: a channel's own link fetches its clips (Twitch: all of
   them, `/clips?filter=clips&range=all`), not its live stream. Twitch,
-  Kick, Bilibili, Vimeo, Dailymotion, Rumble and Niconico videos longer than
+  Kick, Bilibili, Vimeo, Dailymotion, Rumble, Niconico and Odysee videos longer than
   `youtube_max_seconds` are neither downloaded nor indexed, as YouTube's.
-  SoundCloud and Mixcloud tracks are kept whatever their length.
-- Newgrounds: a profile is its own subdomain (`<name>.newgrounds.com`,
-  optionally `/art`, `/movies`, `/audio`, …). The link is kept as
-  `newgrounds.com/<name>[/<page>]` and given to gallery-dl as the subdomain
-  again.
+  SoundCloud, Mixcloud and Bandcamp tracks are kept whatever their length.
+- Newgrounds, SmugMug and Bandcamp: a profile is its own subdomain
+  (`<name>.newgrounds.com`, optionally `/art`, `/movies`, `/audio`, …;
+  `<name>.smugmug.com[/<folder>]`; `<name>.bandcamp.com[/music]`). The link
+  is kept as `<site>/<name>[/<page>]` and given to the tool as the
+  subdomain again. A Bandcamp sync goes through the whole artist page (its
+  albums are in the artist's order, not newest first).
+- Odysee: a channel link's claim id is dropped (`odysee.com/@name:3` is kept
+  as `odysee.com/@name`); its videos are indexed as `odysee` (yt-dlp's
+  archive key stays `lbry`), the account as the channel's claim id.
+- Facebook: gallery-dl reads a profile's photos (each its own post; the
+  avatar and info pages are claimed, never posts). A profile may need the
+  browser's cookies (the source's Session).
+- 500px: a profile link with or without `/p/`. Plurk: the author is the
+  plurk's owner id (a timeline does not carry the name).
 - Misskey: gallery-dl's own instances above; their notes are indexed as
   `misskey`, the author as `name@host`.
 - bilibili.com goes to yt-dlp for a space's videos; routed to gallery-dl,
