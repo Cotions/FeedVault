@@ -549,7 +549,7 @@ export default function Feed() {
                         title: `${authorPerson.name}: their accounts, sources and notes` }
                     : { label: "Creator card", icon: "users",
                         to: `/creators?${new URLSearchParams({ q: selectedAuthor.handle || selectedAuthor.id })}`,
-                        title: `@${selectedAuthor.handle || selectedAuthor.id}'s card in Creators: Sync, Make creator and the rest of its ⋯ menu` }),
+                        title: `@${selectedAuthor.handle || selectedAuthor.id}'s card in Creators: Sync, Make a person and the rest of its ⋯ menu` }),
                 ]}
               />
             </>

@@ -157,7 +157,7 @@ test("presets: made in Settings, picked on a source's row; Custom opens at its t
     await expect(dialog.locator(".modal-title")).toBeInViewport();
     await expect(dialog.getByRole("radio", { name: /^videos only/i })).toBeChecked();
     await expect(dialog.locator(".source-default, .source-inherits")).toHaveCount(0);
-    await expect(dialog.getByRole("group", { name: "Download this profile" })).toHaveCount(0);
+    await expect(dialog.getByRole("group", { name: "Download this account" })).toHaveCount(0);
     await expect(dialog.getByRole("radio", { name: /full history/i })).toHaveCount(0);
     await idle(page);
     const inDialog = await checkLayout(page, testInfo, { view: "custom options", size: "1440x900", scope: ".modal" });

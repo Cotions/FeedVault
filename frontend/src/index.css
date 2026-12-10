@@ -2510,7 +2510,7 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
 .creator-card { padding: 0; gap: 0; }
 .creator-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; padding: 11px 10px 11px 14px; }
 /* An account's or a person's buttons, on the card's one row: Sync when it
-   has a source, then its ⋯ menu (Review, Options, Make creator, Mark seen,
+   has a source, then its ⋯ menu (Review, Options, Make a person, Mark seen,
    Mute, Don't sync), so the name keeps its room. */
 .card-actions { display: flex; align-items: center; gap: 4px; margin-right: 10px; flex-shrink: 0; }
 
@@ -4146,7 +4146,7 @@ button.side-add:hover, a.side-unsorted:hover { background: rgba(var(--accent-rgb
 .assign-modal .modal-title .icon { color: var(--accent-hover); }
 .assign-modal .link-assign-pick { padding: 0; }
 .assign-modal .person-pick-input, .assign-modal .person-pick-list, .assign-modal .link-assign-foot { max-width: none; }
-/* A source's "Link to creator…": or a new person, by name, under the list. */
+/* A source's "Link to person…": or a new person, by name, under the list. */
 .source-person-new { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .source-person-new label { flex: none; }
 .source-person-new input[type="text"] { flex: 1 1 auto; min-width: 0; padding: 7px 11px; height: 34px; font-family: var(--body); }

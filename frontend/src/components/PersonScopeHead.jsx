@@ -15,7 +15,7 @@ export default function PersonScopeHead({ title, person, people, setParams }) {
         <CreatorPicker
           label="Person"
           allLabel="Everyone"
-          placeholder="Search people…"
+          placeholder="Search people and accounts…"
           people={people || []}
           value={person ? { person } : null}
           onChange={c => setParams(c ? { person: String(c.person.id) } : {}, { replace: true })}

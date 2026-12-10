@@ -1736,7 +1736,7 @@ function RatingColorsCard({ saved, onSaved, msg, setMsg, onDirty }) {
 
 const TABS = [
   { id: "library",    label: "Library",    icon: "folder" },
-  { id: "profiles",   label: "Profiles",   icon: "vault" },
+  { id: "profiles",   label: "Libraries",  icon: "vault" },
   { id: "sync",       label: "Sync",       icon: "refresh" },
   { id: "tools",      label: "Tools",      icon: "download" },
   { id: "appearance", label: "Appearance", icon: "palette" },

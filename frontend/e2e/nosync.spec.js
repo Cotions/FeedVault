@@ -69,7 +69,7 @@ test("Don't sync: asked first, the source kept and marked, the filter, no overla
     await expect(rowMenu.getByRole("menuitem", { name: "Remove" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(rowMenu).toHaveCount(0);
-    await expect(page.getByRole("textbox", { name: "Profile link, or an Instagram name" })).toHaveCount(0);
+    await expect(page.getByRole("textbox", { name: "Account link, or an Instagram name" })).toHaveCount(0);
     // The page says so beside the Feed … Trash line, and its ⋯ menu turns it off.
     await expect(page.locator(".person-state .nosync-chip")).toBeVisible();
     await expect(await menuItem(page, page, head, "Sync again")).toBeVisible();

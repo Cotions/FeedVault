@@ -80,11 +80,11 @@ async function checkSizes(page, testInfo, view) {
 
 test("Profiles: one row per profile, an account with its source, its sources, alone, and a source alone", async ({ page, request }, testInfo) => {
   await withPerson(page, request, async ({ one, failed, two, loose }) => {
-    const list = page.getByRole("region", { name: "Profiles", exact: true });
-    await expect(list.locator(".person-section-head .card-title")).toHaveText("Profiles 5");
+    const list = page.getByRole("region", { name: "Accounts", exact: true });
+    await expect(list.locator(".person-section-head .card-title")).toHaveText("Accounts 5");
     await expect(list.locator(".person-profile")).toHaveCount(5);
     // One list: no Accounts, no Sources, none of their rows.
-    await expect(page.getByRole("region", { name: /^(Accounts|Sources)$/ })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Sources", exact: true })).toHaveCount(0);
     await expect(page.locator(".person-account, .source-row")).toHaveCount(0);
     await expect(list.getByRole("button", { name: "Sync all 5" })).toBeVisible();
 
@@ -106,7 +106,7 @@ test("Profiles: one row per profile, an account with its source, its sources, al
     await expect(merged.locator(".person-profile-details, .tool-chip, .source-folder")).toHaveCount(0);
     let menu = await openMenu(page, merged, `More for @${ONE.handle}`);
     expect(await itemsOf(menu)).toEqual(["Open profile", "Show feed", "Details", "Sync full history…", "Don't sync",
-      "Move to creator…", "Unlink", "Remove source"]);
+      "Move to person…", "Unlink", "Remove source"]);
     await expect(menu.getByRole("separator")).toHaveCount(3);
     await menu.getByRole("menuitem", { name: "Details" }).click();
     const details = merged.locator(".person-profile-details");
@@ -138,7 +138,7 @@ test("Profiles: one row per profile, an account with its source, its sources, al
     await expect(several.getByRole("button", { name: /^Sync / })).toHaveCount(2);
     await expect(several.getByRole("button", { name: /^Copy the address of / })).toHaveCount(1);
     menu = await openMenu(page, several.locator(".person-profile-line").first(), `More for @${TWO.handle}`);
-    expect(await itemsOf(menu)).toEqual(["Open profile", "Show feed", "Details", "Don't sync", "Move to creator…", "Unlink"]);
+    expect(await itemsOf(menu)).toEqual(["Open profile", "Show feed", "Details", "Don't sync", "Move to person…", "Unlink"]);
     await page.keyboard.press("Escape");
     menu = await openMenu(page, lines.nth(1), `More for x.com/${TWO.handle}/media`);
     expect(await itemsOf(menu)).toEqual(["Open profile", "Sync full history…", "Remove source"]);
@@ -161,7 +161,7 @@ test("Profiles: one row per profile, an account with its source, its sources, al
     await expect(alone.getByRole("combobox", { name: /^Preset of / })).toHaveValue("");
     await expect(alone.getByRole("button", { name: /^Sync / })).toBeVisible();
     menu = await openMenu(page, alone, /^More for /);
-    expect(await itemsOf(menu)).toEqual(["Open profile", "Details", "Sync full history…", "Move to creator…", "Unlink", "Remove source"]);
+    expect(await itemsOf(menu)).toEqual(["Open profile", "Details", "Sync full history…", "Move to person…", "Unlink", "Remove source"]);
     await page.keyboard.press("Escape");
 
     await idle(page);
@@ -217,20 +217,20 @@ test("Profiles: Unlink takes the account and its sources from them", async ({ pa
     await expect(profile(page, TWO)).toHaveCount(0);
     expect(await theirs()).toEqual([key(FAILED), key(BARE)]);
     for (const s of two) expect(await personOf(s.id)).toBeNull();
-    await expect(page.getByRole("region", { name: "Profiles", exact: true }).locator(".person-section-head .card-title")).toHaveText("Profiles 2");
+    await expect(page.getByRole("region", { name: "Accounts", exact: true }).locator(".person-section-head .card-title")).toHaveText("Accounts 2");
     await idle(page);
   });
 });
 
-test("Profiles: one Add profile box; the other ways fold behind More ways to add, which counts the suggestions", async ({ page, request }) => {
+test("Profiles: one Add account box; the other ways fold behind More ways to add, which counts the suggestions", async ({ page, request }) => {
   await withPerson(page, request, async ({ person }) => {
     const { suggestions } = await (await request.get("/api/people/suggestions", { headers: H })).json();
     const n = suggestions.filter(s => s.person?.id === person.id).length;
     expect(n, "the demo suggests more accounts of juni.vale's person").toBeGreaterThan(0);
     const box = page.locator(".person-profile-add");
-    await expect(box.locator(".person-profile-add-title")).toHaveText("Add profile");
-    await expect(box.getByRole("textbox", { name: "Profile link, or an Instagram name" })).toBeVisible();
-    await expect(box.getByRole("button", { name: "Add profile" })).toHaveText("Add");
+    await expect(box.locator(".person-profile-add-title")).toHaveText("Add account");
+    await expect(box.getByRole("textbox", { name: "Account link, or an Instagram name" })).toBeVisible();
+    await expect(box.getByRole("button", { name: "Add account" })).toHaveText("Add");
 
     // Folded: one quiet line, which says what waits behind it.
     const toggle = box.getByRole("button", { name: /^More ways to add/ });
