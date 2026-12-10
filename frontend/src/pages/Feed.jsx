@@ -20,6 +20,7 @@ import ConfirmDialog from "../components/ConfirmDialog";
 import DeleteErrors from "../components/DeleteErrors";
 import SelectionBar from "../components/SelectionBar";
 import { setBrowse } from "../lib/browse";
+import { useCardKeys } from "../lib/cardKeys";
 import BulkTagDialog from "../components/BulkTagDialog";
 import CollectionDialog from "../components/CollectionDialog";
 import CreatorPicker from "../components/CreatorPicker";
@@ -169,6 +170,7 @@ export default function Feed() {
   // A new filter shows different cards: drop a selection the user can no longer see.
   const sel = useSelection(posts, { resetKey: filterKey, escapeBlocked: confirmDel || tagging || collecting });
   const selectedPosts = sel.selectedItems;
+  useCardKeys({ selectMode: sel.active, onToggle: sel.toggle });
   const selectedCount = sel.count;
   function noteOpened(e) {
     if (sel.active) return;
@@ -177,7 +179,7 @@ export default function Feed() {
     OPENED.set(location.key, card.dataset.postId);
     // The post page steps along the loaded posts; Back lands on the last one shown.
     const key = location.key;
-    setBrowse(posts, postPath, id => OPENED.set(key, String(id)));
+    setBrowse(posts, postPath, id => OPENED.set(key, String(id)), result.total);
   }
   const selectedBytes = selectedPosts.reduce((n, p) => n + (p.bytes || 0), 0);
   // Text-only posts have none: their dialog says no "(0 media, 0 B)".
@@ -454,9 +456,9 @@ export default function Feed() {
               />
             </div>
             <label className="filter filter-tags">
-              <span>Tags</span>
+              <span>Tag</span>
               <select className="sort-select" value="" onChange={e => onTagFilter(e.target.value)}>
-                <option value="">{untagged ? "Untagged" : tagFilter.length ? "Add another…" : "Any"}</option>
+                <option value="">{untagged ? "Untagged" : tagFilter.length ? "Add another…" : "Any tag"}</option>
                 {!untagged && <option value="__untagged">Untagged only</option>}
                 {allTags.filter(t => !tagFilter.some(f => sameTag(f, t.name))).map(t => (
                   <option key={t.name} value={t.name}>{t.name} ({t.count})</option>
@@ -502,7 +504,7 @@ export default function Feed() {
               </label>
             )}
             <label className="filter">
-              <span>Review</span>
+              <span>Review status</span>
               <select className="sort-select" value={review} onChange={e => setParam({ review: e.target.value })}>
                 <option value="">All</option>
                 <option value="unreviewed">Unreviewed</option>
@@ -552,7 +554,7 @@ export default function Feed() {
                         title: `${authorPerson.name}: their accounts, sources and notes` }
                     : { label: "Creator card", icon: "users",
                         to: `/creators?${new URLSearchParams({ q: selectedAuthor.handle || selectedAuthor.id })}`,
-                        title: `@${selectedAuthor.handle || selectedAuthor.id}'s card in Creators: Sync, Make creator and the rest of its ⋯ menu` }),
+                        title: `@${selectedAuthor.handle || selectedAuthor.id}'s card in Creators: Sync, Make a person and the rest of its ⋯ menu` }),
                 ]}
               />
             </>

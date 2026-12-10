@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { getRecentLinkPeople, openLink } from "../lib/api";
+import { createPerson, getRecentLinkPeople, openLink } from "../lib/api";
 import { plural, safeUrl } from "../lib/fmt";
 import { personPath } from "../lib/people";
 import {
@@ -143,7 +143,7 @@ export function LinkForm({
             value={null}
             label={chosen.length ? "Add a person" : "Person"}
             allLabel={chosen.length ? "Add another…" : "No one"}
-            placeholder="Search people…"
+            placeholder="Search people and accounts…"
             onChange={v => { if (v?.person) setChosen(c => [...c, v.person.id]); }}
           />
         </div>
@@ -219,9 +219,10 @@ const PEOPLE_SHOWN = 2;
    The one button: ``assign`` (the Links page's All links and Unsorted)
    puts it on a link of no one, at the right of its foot (the title keeps
    the first line's room, #261): the person its address names
-   (``link.suggested``, GET /api/links), given it in one click
-   (``onAssignTo(link, person)``), else "Assign…", which opens the picker
-   (``onAssign``; the menu's Assign… too, to pick someone else). With
+   (``link.suggested``, GET /api/links), shown as a guess ("Name?",
+   dashed, #295) and given in one click (``onAssignTo(link, person)``),
+   with a ▾ beside it for someone else; else "Assign…". Both open the
+   picker (``onAssign``; the menu's Assign… too). With
    ``unsortedMark`` (All links, where most links have people) the foot
    says "Unsorted" too. Otherwise a download link gets its done toggle
    (``onDone``): a check that marks it downloaded, lit once it is (a click
@@ -232,7 +233,7 @@ const PEOPLE_SHOWN = 2;
    one that has people), Move to Downloads or Not a download
    (``onDownload(link, on)``), Mark downloaded or Mark to download
    (``onDone(link, on)``), Move up and Move down (``onUp``, ``onDown``:
-   { ok, run }, a person's page), Remove from this creator (``onRemove``,
+   { ok, run }, a person's page), Remove from this person (``onRemove``,
    a shared link, taken from them only) and Delete (``onDelete``).
    Without any of them (a search's results) the row is read only: Copy,
    and the menu only when there is another browser to open it in.
@@ -268,7 +269,9 @@ export function LinkRow({
   // The buttons' names: the title or the address, one per link (two links of
   // a site share its label).
   const label = linkName(l);
-  const named = !!(l.title || l.label);           // shown is not the address: the address goes under it
+  // shown is not the address: the address goes under it (not a site's
+  // name over that site's bare address, "quiet-kiln.example" twice, #295).
+  const named = !!(l.title || (l.label && shortUrl(l.url) !== shown));
   const state = downloadState(l);
   const { browsers, default: dflt } = useOpenLinks();
   const toast = useToast();
@@ -330,7 +333,7 @@ export function LinkRow({
     onDown && { label: "Move down", icon: "arrowDown", disabled: busy || !onDown.ok, onSelect: onDown.run },
     "separator",
     onRemove && others.length > 0 && {
-      label: "Remove from this creator", icon: "close", disabled: busy, onSelect: () => onRemove(l),
+      label: "Remove from this person", icon: "close", disabled: busy, onSelect: () => onRemove(l),
       title: `Not theirs any more: it stays ${namesText(others.map(p => p.name))}'s`,
     },
     onDelete && { label: "Delete", icon: "trash", danger: true, disabled: busy, onSelect: () => onDelete(l) },
@@ -371,7 +374,8 @@ export function LinkRow({
         {menu && <ActionMenu className="link-menu" label={`More for ${label}`} items={menu} />}
       </span>
       {named && <span className="link-url creator-sub" title={l.url}>{shortUrl(l.url)}</span>}
-      {(foot || l.notes) && (
+      {l.notes && <span className="link-notes" title={l.notes}>{l.notes}</span>}
+      {foot && (
         <span className="link-row-foot">
           {kindHere && (
             <span className={`chip link-kind is-${l.kind}`} title={l.kind === "social" ? "A social or creator platform" : "Any other site"}>
@@ -404,13 +408,19 @@ export function LinkRow({
             </span>
           )}
           {unsortedHere && <span className="chip link-unsorted" title="Tied to no one yet">Unsorted</span>}
-          {l.notes && <span className="link-notes" title={l.notes}>{l.notes}</span>}
           {assignHere && (suggested ? (
-            <button type="button" className="btn-secondary link-assign is-suggested" disabled={busy}
-                    onClick={() => onAssignTo(l, suggested)} aria-label={`Assign ${label} to ${suggested.name}`}
-                    title={`Matches ${suggested.match}: assign it to ${suggested.name}`}>
-              <Icon name="userPlus" size={13} /><span className="link-assign-name">{suggested.name}</span>
-            </button>
+            /* Only a guess: dashed, "Name?", one click gives it; the ▾ opens the picker for someone else. */
+            <span className="link-assign is-suggested">
+              <button type="button" className="link-suggest-take" disabled={busy}
+                      onClick={() => onAssignTo(l, suggested)} aria-label={`Assign ${label} to ${suggested.name} (suggested)`}
+                      title={`Suggested: matches ${suggested.match}. Click to assign it to ${suggested.name}`}>
+                <Icon name="userPlus" size={13} /><span className="link-assign-name">{suggested.name}</span><span className="link-suggest-q">?</span>
+              </button>
+              <button type="button" className="link-suggest-more" disabled={busy} aria-expanded={!!children}
+                      onClick={() => onAssign(l)} aria-label={`Assign ${label} to someone else`} title="Pick someone else">
+                <Icon name="chevDown" size={12} />
+              </button>
+            </span>
           ) : (
             <button type="button" className="btn-secondary link-assign" disabled={busy} aria-expanded={!!children}
                     onClick={() => onAssign(l)} aria-label={`Assign ${label} to a person`} title="Give it to a person">
@@ -429,23 +439,43 @@ export function LinkRow({
    (``suggested``, { id, name, match }: "Matches @handle"), then the
    recent people, read afresh each time it opens, so the one just used
    comes first. Focus starts in its search field; Escape cancels. A pick
-   while ``busy`` is ignored.
+   while ``busy`` is ignored. With ``create``, a name typed that is
+   nobody's offers "Create …": the person is made here (POST /api/people),
+   then given to ``onPick(person, true)``.
 
-   Props: people, label (the field's name), onPick(person), onCancel, busy, suggested */
-export function AssignPicker({ people, label, onPick, onCancel, busy = false, suggested = null }) {
+   Props: people, label (the field's name), onPick(person, created), onCancel, busy, suggested, create */
+export function AssignPicker({ people, label, onPick, onCancel, busy = false, suggested = null, create = false }) {
   const [recent, setRecent] = useState(null);
   const [active, setActive] = useState(null);
+  const [making, setMaking] = useState(false);
+  const [error, setError] = useState(null);
   useEffect(() => {
     let alive = true;
     getRecentLinkPeople(10).then(r => { if (alive) setRecent(r.people); }, () => { if (alive) setRecent([]); });
     return () => { alive = false; };
   }, []);
+  async function pick(o) {
+    if (busy || making || !o) return;
+    if (o.person) { onPick(o.person, false); return; }
+    if (!o.create) return;
+    setMaking(true);
+    setError(null);
+    try {
+      const r = await createPerson(o.create);
+      if (r?.ok) onPick(r.person, true);
+      else setError(r?.error || "Could not create the person.");
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setMaking(false);
+    }
+  }
   return (
-    <div className="link-assign-pick" aria-busy={busy || undefined}
+    <div className="link-assign-pick" aria-busy={busy || making || undefined}
          onKeyDown={e => { if (e.key === "Escape" && !e.nativeEvent.isComposing) { e.stopPropagation(); e.preventDefault(); onCancel(); } }}>
       <PersonPicker people={people} recent={recent} suggested={suggested} active={active} onActive={setActive} label={label}
-                    none={false} autoFocus
-                    onPick={o => { if (!busy && o?.person) onPick(o.person); }} />
+                    none={false} create={create} autoFocus onPick={pick} />
+      {error && <div className="msg err" role="alert">{error}</div>}
       <div className="link-assign-foot">
         {/* A card's popover is too narrow for all of it: there, Cancel beside it says the last part. */}
         <span className="quick-add-hint dim">
@@ -506,8 +536,9 @@ export function AssignPopover({ anchor, onAway, children }) {
    Escape or a click beside it closes it, Tab stays inside, focus goes back
    where it was.
 
-   Props: count, people, onPick(person), onClose, busy, error, also */
-export function AssignDialog({ count, people, onPick, onClose, busy = false, error = null, also = false }) {
+   Props: count, people, onPick(person, created), onClose, busy, error, also,
+   create (AssignPicker's) */
+export function AssignDialog({ count, people, onPick, onClose, busy = false, error = null, also = false, create = false }) {
   const boxRef = useRef(null);
   const titleId = useId();
   useEffect(() => {
@@ -533,7 +564,7 @@ export function AssignDialog({ count, people, onPick, onClose, busy = false, err
          onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={boxRef} className="modal assign-modal" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <h2 id={titleId} className="modal-title"><Icon name="users" size={16} />{also ? `Also link ${what} to…` : `Assign ${what} to…`}</h2>
-        <AssignPicker people={people} label="Person" onPick={onPick} onCancel={onClose} busy={busy} />
+        <AssignPicker people={people} label="Person" onPick={onPick} onCancel={onClose} busy={busy} create={create} />
         {error && <div className="msg err" role="alert">{error}</div>}
       </div>
     </div>,

@@ -76,8 +76,8 @@ test("a person's Links: add, reorder, edit and delete", async ({ page }) => {
     await form.getByRole("button", { name: "Add link" }).click();
     // Socials first, then the others in the order added.
     const titles = section.locator(".link-row .link-row-title");
-    // No title: its site's own name (FeedVault does not sync patreon.com, linklabels.py).
-    await expect(titles).toHaveText(["Patreon.com", "First", "Second"]);
+    // No title: its site, as written (FeedVault does not sync patreon.com, linklabels.py; #295: no capital).
+    await expect(titles).toHaveText(["patreon.com", "First", "Second"]);
     await expect(section.locator(".link-group-title")).toHaveText(["Socials", "Other"]);
     // The first of its group: no way up; the last: none down.
     const menu = await openLinkMenu(page, section.locator(".link-row", { hasText: "First" }));
@@ -86,20 +86,20 @@ test("a person's Links: add, reorder, edit and delete", async ({ page }) => {
     await page.keyboard.press("Escape");
 
     await linkAct(page, section.locator(".link-row", { hasText: "Second" }), "Move up");
-    await expect(titles).toHaveText(["Patreon.com", "Second", "First"]);
+    await expect(titles).toHaveText(["patreon.com", "Second", "First"]);
     await page.reload();
-    await expect(titles).toHaveText(["Patreon.com", "Second", "First"]);
+    await expect(titles).toHaveText(["patreon.com", "Second", "First"]);
 
     await linkAct(page, section.locator(".link-row", { hasText: "First" }), "Edit");
     const edit = section.locator(".link-row.is-editing");
     await edit.getByLabel("Title").fill("First, edited");
     await edit.getByRole("button", { name: "Save" }).click();
-    await expect(titles).toHaveText(["Patreon.com", "Second", "First, edited"]);
+    await expect(titles).toHaveText(["patreon.com", "Second", "First, edited"]);
     await expectSafeAnchor(section.locator(".link-row", { hasText: "First, edited" }), `https://e2e-${stamp}.example/one`);
 
     await linkAct(page, section.locator(".link-row", { hasText: "Second" }), "Delete");
     await page.getByRole("alertdialog").getByRole("button", { name: "Delete link" }).click();
-    await expect(titles).toHaveText(["Patreon.com", "First, edited"]);
+    await expect(titles).toHaveText(["patreon.com", "First, edited"]);
     await idle(page);
   } finally {
     // The person's links stay, tied to no one, once the person is gone: both cleared.
@@ -133,7 +133,7 @@ test("a link-in-bio import shows the links it saved in the person's Links", asyn
     await expect(box.locator(".bio-import-kept")).toHaveText("3 links saved to their Links");
 
     const titles = section.locator(".link-row .link-row-title");
-    await expect(titles).toHaveText(["Linktr.ee", "My Patreon", "<img src=x onerror=alert(1)>"]);
+    await expect(titles).toHaveText(["linktr.ee", "My Patreon", "<img src=x onerror=alert(1)>"]);
     await expect(section.locator(".link-group-title:visible")).toHaveText(["Socials", "Other"]);
     expect(await section.locator("img").count(), "a label is text, never markup").toBe(0);
     for (const [i, link] of found.entries()) await expectSafeAnchor(section.locator(".link-row").nth(i), link.url);
@@ -143,12 +143,12 @@ test("a link-in-bio import shows the links it saved in the person's Links", asyn
     const edit = section.locator(".link-row.is-editing");
     await edit.getByLabel("Title").fill("Patreon, mine");
     await edit.getByRole("button", { name: "Save" }).click();
-    await expect(titles).toHaveText(["Linktr.ee", "Patreon, mine", "<img src=x onerror=alert(1)>"]);
+    await expect(titles).toHaveText(["linktr.ee", "Patreon, mine", "<img src=x onerror=alert(1)>"]);
     await box.getByRole("button", { name: "Import" }).click();
     await expect(box.locator(".bio-import-kept")).toHaveText("No new link to save · 3 links already there");
-    await expect(titles).toHaveText(["Linktr.ee", "Patreon, mine", "<img src=x onerror=alert(1)>"]);
+    await expect(titles).toHaveText(["linktr.ee", "Patreon, mine", "<img src=x onerror=alert(1)>"]);
     await page.reload();
-    await expect(titles).toHaveText(["Linktr.ee", "Patreon, mine", "<img src=x onerror=alert(1)>"]);
+    await expect(titles).toHaveText(["linktr.ee", "Patreon, mine", "<img src=x onerror=alert(1)>"]);
     await idle(page);
   } finally {
     const { links } = await (await page.request.get(`/api/links?person=${pid}`, { headers: H })).json();
@@ -171,7 +171,7 @@ test("Link labels: a rule names the untitled links of its site", async ({ page }
   const titles = rows.locator(".link-row-title");
   try {
     await page.goto(`/links?q=e2e-label-${stamp}`);
-    await expect(titles).toHaveText([`Titled ${stamp}`, "Patreon.com"]);   // no rule, a site FeedVault does not sync
+    await expect(titles).toHaveText([`Titled ${stamp}`, "patreon.com"]);   // no rule, a site FeedVault does not sync
 
     await page.goto("/settings#link-labels");
     const card = page.locator("#link-labels");
@@ -209,7 +209,7 @@ test("Link labels: a rule names the untitled links of its site", async ({ page }
     await card.getByRole("button", { name: "Save" }).click();
     await expect(card.getByRole("textbox", { name: "Site", exact: true })).toHaveCount(0);
     await page.goto(`/links?q=e2e-label-${stamp}`);
-    await expect(titles).toHaveText([`Titled ${stamp}`, "Patreon.com"]);
+    await expect(titles).toHaveText([`Titled ${stamp}`, "patreon.com"]);
     await idle(page);
   } finally {
     await page.request.post("/api/config", { headers: H, data: { link_labels: {} } });
@@ -823,6 +823,8 @@ test("Unsorted: the tab, and the nav's count that follows saves, deletes and ass
     await expect(badge).toHaveText(String(before));
     await expect(badge).toHaveAttribute("href", "/links?person=none");
     await expect(badge).toHaveAccessibleName(`Unsorted links: ${before}`);
+    // It says what it counts (#295), as the Feed's "N new" does.
+    await expect(badge).toHaveAttribute("title", /^\S+ unsorted: /);
 
     // One click to the queue, from the tab: only links of no one.
     const tab = page.locator(".links-tabs").getByRole("button", { name: /^Unsorted/ });
@@ -931,8 +933,19 @@ test("Unsorted: the person a link names, in one click; the picker over the grid;
     await idle(page);
     const named = rows.filter({ hasText: `Named ${stamp}` });
     const plain = rows.filter({ hasText: `Plain ${stamp}` });
-    const one = named.getByRole("button", { name: `Assign Named ${stamp} to ${name}` });
-    await expect(one).toHaveAttribute("title", `Matches ${key}: assign it to ${name}`);
+    // A guess (#295): "Name?", dashed, never an assigned person's chip; its ▾ picks someone else.
+    const one = named.getByRole("button", { name: `Assign Named ${stamp} to ${name} (suggested)` });
+    await expect(one).toHaveText(`${name}?`);
+    await expect(one).toHaveAttribute("title", `Suggested: matches ${key}. Click to assign it to ${name}`);
+    await expect(named.locator(".link-assign.is-suggested")).toHaveCSS("border-top-style", "dashed");
+    await expect(named.locator(".person-chip")).toHaveCount(0);
+    const other = named.getByRole("button", { name: `Assign Named ${stamp} to someone else` });
+    await other.click();
+    await expect(page.locator(".link-assign-pop")).toBeVisible();
+    await expect(page.getByRole("combobox", { name: `Assign Named ${stamp} to` })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".link-assign-pop")).toHaveCount(0);
+    await expect(other).toBeFocused();
     await expect(plain.getByRole("button", { name: `Assign Plain ${stamp} to a person` })).toBeVisible();
 
     // The picker: over the grid, which keeps every card where it was.
@@ -977,6 +990,48 @@ test("Unsorted: the person a link names, in one click; the picker over the grid;
     const { links } = await (await request.get(`/api/links?q=${key}`, { headers: H })).json();
     for (const l of links) await request.delete(`/api/links/${l.id}`, { headers: H });
     await request.delete(`/api/people/${pid}`, { headers: H });
+  }
+});
+
+// #295: the card's picker makes a person of a name that is nobody's, and
+// says so: its field ("Search or create a person…") and, with no people
+// yet, its empty list.
+test("Assign picker: type a name to create a person, said when there are no people", async ({ page, request }) => {
+  const stamp = Date.now();
+  const host = `e2e-create-${stamp}.example`;
+  const name = `E2E Made ${stamp}`;
+  let pid = null;
+  try {
+    await request.post("/api/links", { headers: H, data: { url: `https://${host}/x`, title: `Make ${stamp}` } });
+    // No people yet (the list stubbed empty): the list says how to make one.
+    await page.route(url => url.pathname === "/api/people" || url.pathname === "/api/people/recent-links", route =>
+      route.request().method() === "GET"
+        ? route.fulfill({ json: route.request().url().includes("recent-links") ? { people: [] } : [] })
+        : route.fallback());
+    await request.post("/api/links", { headers: H, data: { url: `https://${host}` } });
+    await page.goto(`/links?person=none&q=${host}`);
+    const row = page.locator(".link-list > li").filter({ hasText: `Make ${stamp}` });
+    await idle(page);
+    // A link of a bare host and no title: its host as written, once (no "E2e-create-….example" over it).
+    const bare = page.locator(".link-list > li").filter({ hasNotText: `Make ${stamp}` });
+    await expect(bare.locator(".link-row-title")).toHaveText(host);
+    await expect(bare.locator(".link-url")).toHaveCount(0);
+    await row.getByRole("button", { name: `Assign Make ${stamp} to a person` }).click();
+    const pop = page.locator(".link-assign-pop");
+    const field = pop.getByRole("combobox", { name: `Assign Make ${stamp} to` });
+    await expect(field).toHaveAttribute("placeholder", "Search or create a person…");
+    await expect(pop.locator(".picker-empty")).toHaveText("No people yet: type a name to create one");
+    await field.fill(name);
+    await expect(pop.getByRole("option").first()).toContainText(name);
+    await field.press("Enter");
+    await expect(page.locator(".toast", { hasText: `Make ${stamp}: assigned to ${name}` })).toBeVisible();
+    const link = await linkByUrl(request, `https://${host}/x`);
+    expect(link.people.map(p => p.name)).toEqual([name]);
+    pid = link.people[0].id;
+    await idle(page);
+  } finally {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await cleanUp(request, host, pid);
   }
 });
 
@@ -1384,7 +1439,7 @@ test("Links: a link shared by two people, on both, each one removable alone", as
     await page.goto(`/people/${mid}`);
     const theirs = page.locator(".person-links-section .link-row", { hasText: "Shared account" });
     await expect(theirs.locator(".link-person")).toHaveText([band]);
-    await linkAct(page, theirs, "Remove from this creator");
+    await linkAct(page, theirs, "Remove from this person");
     const toast = page.locator(".toast", { hasText: `Shared account: no longer ${member}'s` });
     await expect(toast).toBeVisible();
     await expect(theirs).toHaveCount(0);
@@ -1471,11 +1526,11 @@ test("Downloads: moved from Unsorted, kept by an assign; marked downloaded with 
     await expect(rows).toHaveCount(3);
     await expect(rows.nth(1).locator(".link-person")).toHaveText([name]);
     await expect(rows.locator(".link-dl-mark")).toHaveCount(0);
-    // Status and Creator are in Filters (#261), To download and Anyone by default.
+    // Status and Has a person are in Filters (#261), To download and Anyone by default.
     await openFilters(page);
     const filters = page.locator(".links-filters");
     const shown = filters.getByRole("combobox", { name: "Status", exact: true });
-    const whose = filters.getByRole("combobox", { name: "Creator", exact: true });
+    const whose = filters.getByRole("combobox", { name: "Has a person", exact: true });
     await expect(shown).toHaveValue("todo");
     await whose.selectOption("any");
     await expect(page).toHaveURL(/person=any/);
@@ -1593,7 +1648,7 @@ test("Downloads: added with the Download box; a creator's Downloads block, apart
     await page.goto(`/people/${pid}`);
     const links = page.locator(".person-links-section");
     const downloads = page.locator(".person-downloads-section");
-    await expect(links.locator(".link-row-title")).toHaveText(["Patreon.com"]);
+    await expect(links.locator(".link-row-title")).toHaveText(["patreon.com"]);
     await expect(links.locator(".link-group-title")).toHaveText(["Socials"]);
     const rows = downloads.locator(".link-row");
     await expect(rows.locator(".link-row-title")).toHaveText(["Second set"]);
@@ -1610,11 +1665,11 @@ test("Downloads: added with the Download box; a creator's Downloads block, apart
 
     // The social, moved to Downloads from its menu: out of Links; back with Not a download.
     await linkAct(page, links.locator(".link-row"), "Move to Downloads");
-    await expect(page.locator(".toast", { hasText: "Patreon.com: moved to Downloads" })).toBeVisible();
+    await expect(page.locator(".toast", { hasText: "patreon.com: moved to Downloads" })).toBeVisible();
     await expect(links.locator(".link-row")).toHaveCount(0);
     await expect(rows).toHaveCount(2);
-    await linkAct(page, rows.filter({ hasText: "Patreon.com" }), "Not a download");
-    await expect(links.locator(".link-row-title")).toHaveText(["Patreon.com"]);
+    await linkAct(page, rows.filter({ hasText: "patreon.com" }), "Not a download");
+    await expect(links.locator(".link-row-title")).toHaveText(["patreon.com"]);
     await expect(rows).toHaveCount(1);
 
     // The check: downloaded, it moves to the other list; Undo brings it back.
@@ -1727,7 +1782,7 @@ test("Links: cards sit three to a line; a heading and an edited link take the wh
   try {
     for (const [url, title] of [[`https://${a}/1`, "Card A1"], [`https://${a}/2`, "Card A2"], [`https://${b}/1`, "Card B1"],
       [`https://${b}/2`, "Card B2"], [long, "Card B3"]]) {
-      // One has notes over several lines: its card is no taller for it.
+      // One has notes over several lines: one line of them under its address (#295).
       const notes = title === "Card A2" ? "A note.\nIts second line, long enough to be cut short where the card ends, and then some more." : undefined;
       expect((await request.post("/api/links", { headers: H, data: { url, title, notes } })).ok()).toBe(true);
     }
@@ -1748,8 +1803,19 @@ test("Links: cards sit three to a line; a heading and an edited link take the wh
     expect(at[3].x).toBe(at[0].x);
     expect(at[4].y).toBe(at[3].y);
     for (const c of at) expect(c.width).toBeLessThanOrEqual(560);
-    // Every card is the same size, whatever it holds.
-    for (const c of at) expect([c.width, c.height]).toEqual([at[0].width, at[0].height]);
+    // Every card is as wide; the cards of a line as tall, whatever they hold:
+    // notes (Card A2) add one line, cut short, to their card and its line's others.
+    for (const c of at) expect(c.width).toBe(at[0].width);
+    expect(at.slice(1, 3).map(c => c.height)).toEqual([at[0].height, at[0].height]);
+    expect(at[4].height).toBe(at[3].height);
+    expect(at[3].height).toBeGreaterThan(at[0].height);
+    expect(at[3].height - at[0].height).toBeLessThan(30);
+    const noted = cards.filter({ hasText: "Card A2" }).locator(".link-notes");
+    await expect(noted).toHaveAttribute("title", /^A note\.\nIts second line/);
+    const [n] = await boxes(noted);
+    const [u] = await boxes(cards.filter({ hasText: "Card A2" }).locator(".link-url"));
+    expect(n.y).toBeGreaterThanOrEqual(u.y + u.height - 1);              // under the address, not in the foot
+    expect(n.height, "one line").toBeLessThan(30);
 
     // The address: short, the whole one in its title; Copy (in sight with
     // the pointer away) copies the whole one.

@@ -931,7 +931,9 @@ Duplicates come in three kinds, two exact and one visual:
   rest. Left out: posts already in one `content` group, flat pictures (a
   solid colour, a smooth gradient, a black frame: 6 bits or fewer set, or
   unset) and a picture that matches more than 20 other posts. Similar groups
-  are never `identical`, so they are resolved one by one, never in bulk.
+  are never `identical`, so they are resolved one by one, except in a call
+  that names the threshold they were listed at (one creator's duplicates,
+  see `resolve`).
 
 Hashes are computed by a background worker after every scan, at the lowest
 CPU and disk priority, and cached by path, size and mtime: each phase reads
@@ -951,7 +953,7 @@ A picture that cannot be decoded is tried again only when its file changes.
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/api/duplicates?kind=&offset=&limit=&threshold=` | groups of one kind, see below |
+| GET | `/api/duplicates?kind=&offset=&limit=&threshold=&person=&platform=&author=` | groups of one kind, see below |
 | GET | `/api/duplicates/status` | the hashing worker's progress, see below |
 | POST | `/api/duplicates/resolve` | body `{ "group": "…", "keep": "…" }` (trash every other member) or `{ "group": "…", "trash": ["member id", { "member": "…", "items": [2] }, …] }` (trash just those, or just those items of a post), or `{ "groups": [those, …] }` (at most 500), plus `"threshold"` for a similar group; see below |
 | POST | `/api/duplicates/dismiss` | body `{ "group": "…" }`, plus `"threshold"` for a similar group → `{ "ok": true }`: "not a duplicate", until restored |
@@ -962,6 +964,13 @@ A picture that cannot be decoded is tried again only when its file changes.
 `similar` (anything else is a 400), `offset` (default 0), `limit` (default
 50, max 500), `threshold` (used by similar only: 0 to 10, default from the
 config; anything else is a 400, whatever the kind).
+`person` (an id) or `platform` and `author` (one account, its folder-name
+aliases too) list one creator's duplicates: only the groups whose members
+are all that creator's posts (an extra copy counts as its post's), as the
+Feed's filters of the same name take them; the totals count those groups
+only. Both at once, or `author` without `platform`, is a 400; a person
+that does not exist has none. The groups are filtered once built, so a
+scoped list costs one query more than the whole one.
 Groups come biggest saving first. Resolve and dismiss rebuild a similar
 group at the threshold they are given, so send the one it was listed at.
 
@@ -1087,8 +1096,10 @@ checked first, and refused (listed in `skipped`, nothing of it moved) when:
 - a file of a member that stays is gone;
 - a member to trash whole is one another group of the same call keeps
   (every member that group does not trash whole);
-- it is a similar group sent along with other groups (similar groups are
-  resolved one at a time).
+- it is a similar group sent along with other groups, and the body names no
+  `threshold` (similar groups are resolved one at a time unless the call
+  says the threshold they were listed at; the groups of one call are all
+  checked against the same build, so they never overlap).
 
 What stays has one heir: the suggested member if it stays, else the first
 that does. The heir takes on the tags and collections of the posts trashed
@@ -1100,8 +1111,13 @@ moves with it (the other copies left stay copies of it).
 ```json
 { "ok": true, "resolved": ["4c1d9e0b7a2f3e5d6c8b"],
   "skipped": [{ "group": "…", "error": "a file changed since it was hashed; wait for the next pass" }],
-  "posts": ["instagram:R9…"], "copies": [3], "media": [812], "files": 7, "bytes": 10485760, "errors": [] }
+  "posts": ["instagram:R9…"], "copies": [3], "media": [812], "files": 7, "bytes": 10485760, "errors": [],
+  "keys": ["0b9e…"] }
 ```
+
+`keys` are the trash entries this call made: `POST /api/trash/restore`
+with `{ "keys": […] }` puts back exactly what it moved (the dashboard's
+Undo).
 
 `posts`, `copies` and `media` are what was moved (`media`: media ids of
 items trashed on their own). `resolved` lists the groups where every member
@@ -1617,7 +1633,7 @@ import); `backend/biofetch.py`.
 - `profile_only`: added as is, it would be a [profile only](#profile-only)
   source: its platform is in `profile_only_platforms`, or (`tool`
   `"none"`) no downloader takes its host, for a platform listed there
-  only. The dashboard adds it as such ("Add profile"), each suggestion
+  only. The dashboard adds it as such ("Add account"), each suggestion
   with its own Profile only switch: `options.download` `"off"` or `"on"`
   when it says otherwise than its platform, `tool` `"none"` for no
   downloader.

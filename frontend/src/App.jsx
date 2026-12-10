@@ -628,7 +628,7 @@ export default function App() {
               {unsorted > 0 && (
                 <span className="side-row-end">
                   <Link to={UNSORTED_PATH} className="side-badge side-unsorted"
-                        title={`${plural(unsorted, "link")} tied to no one yet: sort them`}
+                        title={`${fmtInt(unsorted)} unsorted: ${unsorted === 1 ? "a link" : "links"} with no person yet`}
                         aria-label={`Unsorted links: ${fmtInt(unsorted)}`}>
                     {unsorted > 99 ? "99+" : unsorted}
                   </Link>

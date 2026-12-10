@@ -102,7 +102,8 @@ export default function MediaCarousel({ media, alt, onIndex }) {
   useEffect(() => {
     if (n < 2) return;
     function onKey(e) {
-      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      // Shift+← / → step between posts on the post page.
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       const tag = e.target.tagName;
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) || e.target.isContentEditable) return;
       if (e.key === "ArrowLeft")  { e.preventDefault(); setIdx(i => (i - 1 + n) % n); }
