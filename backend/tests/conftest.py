@@ -30,7 +30,7 @@ import toolguard  # noqa: E402
 #   thumbs.ffmpeg_path          jobs.tool_path("ffmpeg"): Settings' path, else PATH's absolute folders
 #   thumbs.ffprobe_path         jobs._which("ffprobe"): PATH's absolute folders (shutil.which)
 #   thumbs._video_frame         subprocess.run([ffmpeg_path(), ...]); never a bare name
-#   hashing.video_size          subprocess.run([ffprobe_path(), ...]); never a bare name
+#   hashing.video_probe         subprocess.run([ffprobe_path(), ...]); never a bare name
 #   sync.py, hashing.py         ctypes: statfs and ioprio_set syscalls, no program
 # No os.exec*, os.spawn*, os.system or posix_spawn; gallery_dl is only
 # imported by gallery-dl's own Python (archives), never in this process.

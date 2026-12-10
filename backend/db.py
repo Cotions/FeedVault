@@ -820,6 +820,15 @@ def _migrate_35(conn):
                  "AND author_id IS NULL AND author_handle IS NOT NULL")
 
 
+def _migrate_36(conn):
+    """A video's length in seconds (media_hash.duration), read by the same
+    ffprobe call as its width and height (hashing.video_probe): NULL until
+    probed, 0 when probed and unknown. The hashing worker fills it in for
+    every video, those in a duplicates group first; the keeper rule prefers
+    the longer of two copies of a video."""
+    conn.execute("ALTER TABLE media_hash ADD COLUMN duration REAL")
+
+
 # Ordered: MIGRATIONS[i] takes a database from version i to version i + 1.
 # Append only; never edit one that has shipped.
 MIGRATIONS = [_migrate_1, _migrate_2, _migrate_3, _migrate_4, _migrate_5, _migrate_6, _migrate_7, _migrate_8,
@@ -827,7 +836,7 @@ MIGRATIONS = [_migrate_1, _migrate_2, _migrate_3, _migrate_4, _migrate_5, _migra
               _migrate_13, _migrate_14, _migrate_15, _migrate_16, _migrate_17, _migrate_18,
               _migrate_19, _migrate_20, _migrate_21, _migrate_22, _migrate_23, _migrate_24, _migrate_25,
               _migrate_26, _migrate_27, _migrate_28, _migrate_29, _migrate_30, _migrate_31,
-              _migrate_32, _migrate_33, _migrate_34, _migrate_35]
+              _migrate_32, _migrate_33, _migrate_34, _migrate_35, _migrate_36]
 
 BACKUPS_KEPT = 3
 

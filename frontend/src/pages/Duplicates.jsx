@@ -8,7 +8,7 @@ import { useScan } from "../lib/scan";
 import { useToast } from "../lib/toast";
 import { useSelection } from "../lib/useSelection";
 import { focusLost, restoreFocus } from "../lib/layout";
-import { distinctTail, fmtBytes, fmtFullDate, fmtInt, fmtShortDate, plural, postPath } from "../lib/fmt";
+import { distinctTail, fmtBytes, fmtDuration, fmtFullDate, fmtInt, fmtShortDate, plural, postPath } from "../lib/fmt";
 import Icon from "../components/Icon";
 import ConfirmDialog from "../components/ConfirmDialog";
 import DeleteErrors from "../components/DeleteErrors";
@@ -163,6 +163,9 @@ function planWords(g, md) {
 
 const matchOf = m => m.items.find(i => i.idx === m.match) || m.items[0];
 const resolution = i => (i?.width && i?.height ? `${i.width}×${i.height}` : null);
+// A video's length, then its resolution and file size: "0:42 · 720×1280 · 3.1 MB".
+const measures = i => [i?.kind === "video" ? fmtDuration(i.duration) : null, resolution(i) || "size unknown",
+  fmtBytes(i?.size)].filter(Boolean).join(" · ");
 
 function Member({ m, group, md, picture, onTrash, onMode, onView, disabled }) {
   const [broken, setBroken] = useState(false);
@@ -228,8 +231,9 @@ function Member({ m, group, md, picture, onTrash, onMode, onView, disabled }) {
           {m.kept && <> · <span className="dup-kept" title="Marked kept in Review">kept in Review</span></>}
         </span>
         {match && (
-          <span className="dup-member-sub mono" title="The picture that matched: its resolution and file size">
-            {resolution(match) || "size unknown"} · {fmtBytes(match.size)}
+          <span className="dup-member-sub mono"
+            title={match.kind === "video" ? "The video that matched: its length, resolution and file size" : "The picture that matched: its resolution and file size"}>
+            {measures(match)}
           </span>
         )}
         {diff && <span className="dup-diff">{diff}</span>}
@@ -547,7 +551,7 @@ function Compare({ g, at, md, onMove, onTrash, onKeepOnly, onClose }) {
           <span className="mono">{at + 1} / {g.members.length}</span>
           <strong>{who}</strong>
           <span title={fmtFullDate(m.posted_at)}>posted {fmtShortDate(m.posted_at)}</span>
-          <span className="mono">{resolution(item) || "size unknown"} · {fmtBytes(item?.size)}</span>
+          <span className="mono">{measures(item)}</span>
           {g.suggested === m.id && <span className="trash-badge dup-badge-suggested">suggested</span>}
           {m.kept && <span className="trash-badge dup-badge-kept">kept</span>}
           <div className="page-head-spacer" />

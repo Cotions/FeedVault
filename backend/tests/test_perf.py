@@ -310,8 +310,8 @@ def test_grouping_videos_to_measure_gives_way_to_requests(env, monkeypatch):
     monkeypatch.setattr(duplicates, "near_pairs_uncached", lambda v, t, pause=None: (
         given.append((t, pause)), real(v, t, pause))[-1])
     monkeypatch.setattr(duplicates, "_near", {})
-    monkeypatch.setattr(thumbs, "ffprobe_path", lambda: "/usr/bin/ffprobe")     # never run: video_size is stubbed
-    monkeypatch.setattr(hashing, "video_size", lambda path, ffprobe=None: None)
+    monkeypatch.setattr(thumbs, "ffprobe_path", lambda: "/usr/bin/ffprobe")     # never run: video_probe is stubbed
+    monkeypatch.setattr(hashing, "video_probe", lambda path, ffprobe=None: None)
     assert hashing.run_pass(db.connect())
     assert given == [(duplicates.SIMILAR_MAX, hashing._wait_idle)]
 

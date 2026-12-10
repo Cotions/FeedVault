@@ -397,6 +397,7 @@ test("Duplicates: one creator's groups, every kind kept one in one go, and one U
 test("Duplicates: a group of 60 reposts shows a few, the suggested one among them, until Show all", async ({ page }) => {
   const g = fakeGroup("similar", "BIG", 60);
   g.suggested = g.members[59].id;                     // past the first ones: still shown
+  Object.assign(g.members[0].items[0], { kind: "video", duration: 42.4 });
   await page.route(url => url.pathname === "/api/duplicates" && url.searchParams.get("kind") === "similar", route =>
     route.fulfill({ json: { kind: "similar", threshold: 6, total: 1, reposts: 0, identical: 0, pending: 0, frees: g.frees,
       identical_frees: 0, dismissed: 0, groups: [g] } }));
@@ -407,6 +408,7 @@ test("Duplicates: a group of 60 reposts shows a few, the suggested one among the
   const cards = group.locator(".dup-member");
   await expect(cards).toHaveCount(8);
   await expect(cards.nth(7)).toHaveClass(/is-keep/);
+  await expect(cards.nth(0)).toContainText("0:42 · 1080×1350");     // a video's length, next to its size
   await expect(group.locator(".dup-more")).toContainText("52 more not shown");
   // The hidden ones keep their marks: the trash button counts all 59, as
   // it does with every card shown.
