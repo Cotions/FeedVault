@@ -3,6 +3,7 @@ import { browse, createProfile, renameProfile, deleteProfile } from "../lib/api"
 import { useProfiles, switchProfile, profileCount } from "../lib/profiles";
 import ConfirmDialog from "./ConfirmDialog";
 import Icon from "./Icon";
+import PathText from "./PathText";
 
 const EMPTY = { name: "", data: "", roots: [], typed: "" };
 
@@ -138,10 +139,10 @@ export default function ProfileSettings({ onDirty }) {
                     <span className="dim profile-row-count">{profileCount(p)}</span>
                   </div>
                 )}
-                <code className="profile-row-path" title="Data directory">{p.data_directory}</code>
+                <PathText path={p.data_directory} what="Data directory" className="profile-row-path" />
                 {p.media_roots.length === 0
                   ? <span className="dim profile-row-path">No media roots yet</span>
-                  : p.media_roots.map(r => <code key={r} className="profile-row-path dim" title="Media root">{r}</code>)}
+                  : p.media_roots.map(r => <PathText key={r} path={r} what="Media root" className="profile-row-path dim" />)}
               </div>
               {editing?.id !== p.id && (
                 <div className="profile-row-actions">
@@ -201,7 +202,7 @@ export default function ProfileSettings({ onDirty }) {
                 {form.roots.map(r => (
                   <li key={r} className="root-row">
                     <Icon name="folder" size={15} className="root-icon" />
-                    <code className="root-path" title={r}>{r}</code>
+                    <PathText path={r} what="Media root" className="root-path" />
                     <button type="button" className="del-btn del-btn-danger" aria-label={`Remove ${r}`} title="Remove"
                             onClick={() => edit({ roots: form.roots.filter(x => x !== r) })}>
                       <Icon name="trash" size={15} />
