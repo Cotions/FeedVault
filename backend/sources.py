@@ -1302,7 +1302,9 @@ def row(conn, sid):
 
 def listing(conn, roots, active=None):
     """Every source, by target, and the folders that could be one."""
-    accounts, cfg, flags = db.accounts(conn), config.load(), nosync.flags(conn)
+    # The rows without bytes: no source shows them, and adding them up again
+    # after a write to the posts is a third of the accounts' cost.
+    accounts, cfg, flags = db._accounts(conn, sizes=False), config.load(), nosync.flags(conn)
     cache = {"roots": cfg["media_roots"]}
     rows = conn.execute("SELECT * FROM sources ORDER BY target, tool").fetchall()
     return {"sources": [_public(conn, r, accounts, active or {}, cfg, flags, cache) for r in rows],
@@ -1380,28 +1382,45 @@ def _folder_counts(conn, rows, roots, accounts):
     it (itself included), and instaloader's under it. Folders inside a media
     root only: posts right in a root are in no folder."""
     direct, under, insta = {}, {}, {}
-
-    def add(table, folder, key, n):
-        if n:
-            f = table.setdefault(folder, {})
-            f[key] = f.get(key, 0) + n
-
     alias = db.aliases(conn)                   # people.canonical, without a _memo call per row
-    for platform, aid, folder, n, ni in rows:
-        folder = folder.rstrip(os.sep)
-        root = _under_root(folder, roots)
-        if root is None:
+    # Per folder as stored: (folder, the folders holding it up to its root's
+    # child), or None outside every root. Folders hold many accounts' rows.
+    paths = {}
+    for platform, aid, stored, n, ni in rows:
+        p = paths.get(stored, False)
+        if p is False:
+            folder = stored.rstrip(os.sep)
+            root = _under_root(folder, roots)
+            if root is None:
+                p = None
+            else:
+                parts = folder[len(root) + 1:].split(os.sep)
+                p = (folder, [os.path.join(root, *parts[:i]) for i in range(1, len(parts) + 1)])
+            paths[stored] = p
+        if p is None:
             continue
         target = alias.get((platform, aid))
         key = (platform, target) if target is not None else (platform, aid)
         if key not in accounts:
             continue
-        add(direct, folder, key, n)
-        parts = folder[len(root) + 1:].split(os.sep)
-        for i in range(1, len(parts) + 1):
-            f = os.path.join(root, *parts[:i])
-            add(under, f, key, n)
-            add(insta, f, key, ni)
+        folder, holding = p
+        # Each table: {folder: {key: posts}}, a count of 0 never added.
+        if n:
+            c = direct.get(folder)
+            if c is None:
+                c = direct[folder] = {}
+            c[key] = c.get(key, 0) + n
+        for f in holding:
+            if n:
+                c = under.get(f)
+                if c is None:
+                    c = under[f] = {}
+                c[key] = c.get(key, 0) + n
+            if ni:
+                c = insta.get(f)
+                if c is None:
+                    c = insta[f] = {}
+                c[key] = c.get(key, 0) + ni
     return direct, under, insta
 
 
@@ -1480,6 +1499,21 @@ def platform_folder(folder, roots, table):
             and os.path.basename(folder).lower() in names)
 
 
+def _taken(folder, taken):
+    """Whether ``folder`` is one of ``taken`` (a set of folders, no
+    trailing separator) or under one: the same as testing each with
+    ``folder == t or folder.startswith(t + os.sep)``, a lookup per
+    separator in ``folder`` instead of a test per source."""
+    if folder in taken:
+        return True
+    i = folder.find(os.sep)
+    while i >= 0:
+        if folder[:i] in taken:
+            return True
+        i = folder.find(os.sep, i + 1)
+    return False
+
+
 def suggestions(conn, roots):
     """Profile folders with instaloader posts and no source yet, offered as
     sources for the user to confirm (never created on their own): one per
@@ -1493,11 +1527,13 @@ def suggestions(conn, roots):
     def compute(conn):
         accounts = db._accounts(conn, sizes=False)     # no bytes: those read every media row
         off = nosync.flags(conn)[0]
-        taken = [r[0].rstrip(os.sep) for r in conn.execute("SELECT folder FROM sources WHERE folder != ''")]
+        taken = {r[0].rstrip(os.sep) for r in conn.execute("SELECT folder FROM sources WHERE folder != ''")}
         taken_targets = {r[0] for r in conn.execute("SELECT target FROM sources WHERE tool = 'instaloader'")}
         # Posts in _saved left out, or they could stand for an account's folder.
         saved = [os.path.join(r.rstrip(os.sep), SAVED) + os.sep for r in roots]
-        rows = conn.execute(
+        cur = conn.cursor()
+        cur.row_factory = None                 # plain tuples: some 9k rows
+        rows = cur.execute(
             _BY_FOLDER + "".join(" AND substr(folder, 1, ?) != ?" for _ in saved),
             [x for d in saved for x in (len(d), d)]).fetchall()
         direct, under, insta = _folder_counts(conn, rows, roots, accounts)
@@ -1506,7 +1542,7 @@ def suggestions(conn, roots):
             n = insta.get(folder, {}).get(key, 0)
             if key[0] != "instagram" or not n or key in off:
                 continue
-            if any(folder == t or folder.startswith(t + os.sep) for t in taken):
+            if _taken(folder, taken):
                 continue                       # a source has it already
             if key not in best or (n, folder) > best[key]:
                 best[key] = (n, folder)
@@ -1801,11 +1837,32 @@ def _handle_account(conn, platform, handle, accounts=None):
     db.accounts, when the caller has it."""
     if not handle:
         return None
-    handle = handle.lower()
-    accounts = accounts if accounts is not None else db.accounts(conn)
-    found = [key for key, a in accounts.items() if key[0] == platform and handle in
-             {h.lower() for h in [a["handle"], *a["handles"]] if isinstance(h, str)}]
+    accounts = accounts if accounts is not None else db._accounts(conn, sizes=False)
+    found = _handle_index(accounts).get((platform, handle.lower()), ())
     return found[0] if len(found) == 1 else None
+
+
+_handles = (None, None)                        # (the accounts dict indexed, its index)
+
+
+def _handle_index(accounts):
+    """{(platform, lowercased handle): [account keys, in ``accounts``' order]}
+    of ``accounts``, made once per accounts dict (db.accounts gives the same
+    one until a write changes it): /api/sources asks for every source not
+    tied to an account yet, and a pass over every account each time cost
+    some 2 ms a source on a library of 6k accounts. The handles looked at
+    are those _handle_account always compared: the strings among the
+    account's handle and its "handles" entries."""
+    global _handles
+    held, index = _handles
+    if held is accounts:
+        return index
+    index = {}
+    for key, a in accounts.items():
+        for h in {h.lower() for h in [a["handle"], *a["handles"]] if isinstance(h, str)}:
+            index.setdefault((key[0], h), []).append(key)
+    _handles = (accounts, index)
+    return index
 
 
 def _folder_account(conn, platform, folder, roots, accounts=None):
