@@ -71,8 +71,20 @@ _lock = threading.Lock()
 _thread = None
 _pass = threading.Lock()                         # held by the pass under way, and by paused()
 _pausing = 0                                     # paused() callers: no pass starts
-_state = {"running": False, "paused": False, "phase": None, "done": 0, "total": 0,
-          "bytes": 0, "started_at": None, "finished_at": None, "errors": []}
+def _idle_state():
+    return {"running": False, "paused": False, "phase": None, "done": 0, "total": 0,
+            "bytes": 0, "started_at": None, "finished_at": None, "errors": []}
+
+
+_state = _idle_state()
+
+
+def reset_state():
+    """Forget the last pass's progress and errors (tests: each opens a
+    library of its own, and the errors named another one's files)."""
+    with _lock:
+        _state.clear()
+        _state.update(_idle_state())
 
 
 def status(conn=None):

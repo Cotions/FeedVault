@@ -841,6 +841,37 @@ def _migrate_37(conn):
     conn.execute("DROP INDEX IF EXISTS posts_saved")
 
 
+# Tables whose writes are counted (table_versions, bumped by triggers), so a
+# cached value (_memo) that read only counted tables outlives a write to
+# any other: a review decision no longer drops the account list. Left out:
+# the FTS index (a virtual table takes no trigger), meta and the internal
+# tables. A value that read any table not counted is dropped by any write,
+# as before. The triggers' writes add to conn.total_changes: count a
+# statement's own changes with cursor.rowcount instead.
+_VERSIONED_38 = ("posts", "media", "decisions", "people", "person_accounts", "person_aliases",
+                 "person_labels", "account_aliases", "account_files", "handle_renames",
+                 "no_sync_accounts", "no_sync_people", "muted_accounts", "muted_people", "profiles",
+                 "dismissed_suggestions", "dismissed_duplicates", "sources", "links", "link_people",
+                 "seen_at", "seen_marks", "notifications", "unmatched", "copies", "tags", "collections",
+                 "saved_posts", "media_hash", "jobs", "post_tags", "collection_posts")
+
+
+def _migrate_38(conn):
+    """A write counter per table (see _VERSIONED_38), for _memo. And the
+    account list's per-handle history (_history) read from an index alone,
+    in its GROUP BY order (44 ms to 15 ms on 40k posts); it replaces
+    posts_author, the two columns it starts with."""
+    conn.execute("CREATE INDEX IF NOT EXISTS posts_account_names "
+                 "ON posts(platform, author_id, author_handle, author_name, posted_at, tool)")
+    conn.execute("DROP INDEX IF EXISTS posts_author")
+    conn.execute("CREATE TABLE IF NOT EXISTS table_versions (name TEXT PRIMARY KEY, v INTEGER NOT NULL)")
+    for t in _VERSIONED_38:
+        conn.execute("INSERT OR IGNORE INTO table_versions(name, v) VALUES (?, 0)", (t,))
+        for op in ("INSERT", "UPDATE", "DELETE"):
+            conn.execute(f"CREATE TRIGGER IF NOT EXISTS tv_{t}_{op.lower()} AFTER {op} ON {t} BEGIN "
+                         f"UPDATE table_versions SET v = v + 1 WHERE name = '{t}'; END")
+
+
 # Ordered: MIGRATIONS[i] takes a database from version i to version i + 1.
 # Append only; never edit one that has shipped.
 MIGRATIONS = [_migrate_1, _migrate_2, _migrate_3, _migrate_4, _migrate_5, _migrate_6, _migrate_7, _migrate_8,
@@ -849,17 +880,19 @@ MIGRATIONS = [_migrate_1, _migrate_2, _migrate_3, _migrate_4, _migrate_5, _migra
               _migrate_19, _migrate_20, _migrate_21, _migrate_22, _migrate_23, _migrate_24, _migrate_25,
               _migrate_26, _migrate_27, _migrate_28, _migrate_29, _migrate_30, _migrate_31,
               _migrate_32, _migrate_33, _migrate_34, _migrate_35, _migrate_36,
-              _migrate_37]
+              _migrate_37, _migrate_38]
 
 BACKUPS_KEPT = 3
 
 _local = threading.local()
-# (path, key) -> (data_version, value); see _memo.
+# (path, key) -> (tables read, their versions or the data_version, value); see _memo.
 _cache = {}
 _cache_lock = threading.Lock()
 CACHE_MAX = 128
 _watch = None                                 # (path, connection) that only reads data_version
 _watch_lock = threading.Lock()
+_versions = None                              # (path, data_version, {table: write count}) last read
+UNVERSIONED = "\0any"                         # read by a value: any write drops it (see _memo)
 class _WriteLock:
     """A threading.Lock that counts who waits for it: a holder that lets go
     between steps (a scan, between folders) lets them in first (let_in),
@@ -929,6 +962,7 @@ def init(path):
     _local.__dict__.clear()
     with _cache_lock:
         _cache.clear()
+    _forget_watch()
     connect()
     config.library_changed()
 
@@ -944,6 +978,35 @@ def _data_version():
                 _watch[1].close()
             _watch = (_path, sqlite3.connect(_path, check_same_thread=False))
         return _watch[1].execute("PRAGMA data_version").fetchone()[0]
+
+
+def _forget_watch():
+    """Open the watch connection again on next use: the file at the same
+    path may be a new one (a lost database rebuilt), which the old
+    connection, holding the old file, would never see change."""
+    global _watch, _versions
+    with _watch_lock:
+        if _watch:
+            _watch[1].close()
+        _watch = _versions = None
+
+
+def _snapshot():
+    """(data_version, {table: write count}), the counts read again only when
+    the data_version moved. Read in that order: a commit in between makes
+    the counts newer than their label, never older."""
+    global _versions
+    gen = _data_version()
+    with _watch_lock:
+        if _watch is None:                            # closed meanwhile (db.init): count nothing
+            return gen, {}
+        if _versions is None or _versions[:2] != (_path, gen):
+            try:
+                counts = dict(_watch[1].execute("SELECT name, v FROM table_versions"))
+            except sqlite3.OperationalError:          # not migrated (a test's bare file)
+                counts = {}
+            _versions = (_path, gen, counts)
+        return gen, _versions[2]
 
 
 def schema_version(conn):
@@ -1384,43 +1447,104 @@ _SELECT = f"SELECT p.*, d.decision AS decision {_FROM}"
 
 
 def _memo(conn, key, compute):
-    """``compute(conn)``, cached until anything is committed to the database
-    (a scan, a delete, a restore, a decision), whichever code path wrote it.
+    """``compute(conn)``, cached until a table it read is written to (a scan,
+    a delete, a restore, a decision), whichever code path or process wrote
+    it. The tables are those SQLite reports while compute's statements are
+    prepared (an authorizer, see _Reads), its nested memos' included. When
+    one of them is not counted (table_versions, see _VERSIONED_38), any
+    commit to the database drops the value instead.
 
-    The version is read before the read transaction starts, so a commit
+    The versions are read before the read transaction starts, so a commit
     landing in between can only make the cached value newer than its label,
     never older. Callers must not modify the result.
     """
     key = (_path, key)
     outer = getattr(_local, "memo", None)
     # Inside another _memo's compute, on its read transaction: that one's
-    # version stands for this one too (aliases() under accounts(), canonical()
+    # versions stand for this one too (aliases() under accounts(), canonical()
     # in a loop), so the value is cached and reused instead of computed again
     # on every call (aliases() ran once per account and folder in
     # /api/sources: 8,600 times, 3.4 s, on a library of 200 sources).
     nested = outer is not None and outer[0] is conn
     own = not conn.in_transaction
-    gen = outer[1] if nested else _data_version()
+    gen, counts = (outer[1], outer[2]) if nested else _snapshot()
     with _cache_lock:
         hit = _cache.get(key)
-    if (own or nested) and hit and hit[0] == gen:
-        return hit[1]
+    if (own or nested) and hit and hit[1] == _label(hit[0], gen, counts):
+        if nested:
+            outer[3].add_all(hit[0])
+        return hit[2]
     if own:
         conn.execute("BEGIN")
-        _local.memo = (conn, gen)
+        reads = _Reads(conn)
+        _local.memo = (conn, gen, counts, reads)
+    elif nested:
+        reads = outer[3]
+        reads.push()
+    tables = None
     try:
         value = compute(conn)
     finally:
         if own:
             _local.memo = outer
+            reads.stop()
+            tables = frozenset(reads.tables)
             conn.commit()
+        elif nested:
+            tables = frozenset(reads.pop())
     if own or nested:                         # never cache what an open write may still roll back
         with _cache_lock:
             _cache.pop(key, None)
             while len(_cache) >= CACHE_MAX:     # the oldest goes, not every one (accounts() among them)
                 _cache.pop(next(iter(_cache)))
-            _cache[key] = (gen, value)
+            _cache[key] = (tables, _label(tables, gen, counts), value)
     return value
+
+
+def _label(tables, gen, counts):
+    """What a value read from ``tables`` is valid for: their write counts,
+    or the data_version when one is not counted."""
+    if all(t in counts for t in tables):
+        return tuple(counts[t] for t in sorted(tables))
+    return ("any", gen)
+
+
+class _Reads:
+    """The tables the statements prepared on ``conn`` read, while _memo
+    computes, one set per memo (nested ones on a stack; each adds its own
+    to the one around it). An authorizer only sees a statement prepared:
+    setting one expires those prepared already (sqlite3_set_authorizer), so
+    a statement in the connection's cache is prepared again and seen."""
+
+    def __init__(self, conn):
+        self.conn = conn
+        self.stack = [set()]
+        conn.set_authorizer(self._authorize)
+
+    @property
+    def tables(self):
+        return self.stack[-1]
+
+    def _authorize(self, action, arg1, arg2, dbname, source):
+        if action == sqlite3.SQLITE_READ and arg1:
+            # No database name: a table read only in a join's ON clause (seen
+            # with _flagged). Only the main database's tables are counted.
+            self.stack[-1].add(arg1 if dbname in ("main", None) else UNVERSIONED)
+        return sqlite3.SQLITE_OK
+
+    def add_all(self, tables):
+        self.stack[-1].update(tables)
+
+    def push(self):
+        self.stack.append(set())
+
+    def pop(self):
+        done = self.stack.pop()
+        self.stack[-1].update(done)
+        return done
+
+    def stop(self):
+        self.conn.set_authorizer(None)
 
 
 # The accounts of a person (by id, three times): those linked, and their
@@ -1542,7 +1666,7 @@ def post_filter(q=None, platform=None, author=None, kind=None, review=None, tags
                      "ON t.platform = s.platform AND t.author_id = s.author_id WHERE t.alias_id = ?))")
         args += [author] * 4
     if person is not None:
-        # The person's posts found through posts_author, account by account:
+        # The person's posts found through posts_account_names, account by account:
         # "(p.platform, p.author_id) IN (...)" read every post instead.
         where.append(f"p.n IN (SELECT pp.n FROM ({PERSON_ACCOUNTS}) pa "
                      "JOIN posts pp ON pp.platform = pa.platform AND pp.author_id = pa.author_id)")
@@ -1731,18 +1855,34 @@ def _spans(table, key):
 
 def _accounts(conn, sizes=True):
     """{(platform, id): account row}, aliases merged into the account they
-    stand for. ``sizes``: add up the bytes of every account's media too."""
+    stand for. ``sizes``: add up the bytes of every account's media too.
+
+    Two cached parts (_memo), each dropped only by writes to what it read:
+    the rows (_account_rows) and the bytes (_account_bytes, half the cost),
+    so Storage, which needs no bytes, shares the rows with the other pages."""
+    rows = _memo(conn, ("account-rows",), _account_rows)
+    if not sizes:
+        return rows
+    size = _memo(conn, ("account-bytes",), _account_bytes)
+    return {key: dict(a, bytes=(size.get(key) or 0) + sum(size.get((key[0], x)) or 0 for x in a["aliases"]))
+            for key, a in rows.items()}
+
+
+def _account_bytes(conn):
+    """{(platform, id as indexed): bytes of its media not missing}."""
+    # Per account through posts_account_names: twice as fast as one join over every post.
+    return {(r[0], r[1]): r[2] for r in conn.execute("""
+        SELECT platform, author_id,
+               (SELECT SUM(m.size) FROM posts p2 JOIN media m ON m.post_id = p2.id AND m.missing = 0
+                WHERE p2.platform = p.platform AND p2.author_id = p.author_id)
+        FROM posts p WHERE author_id IS NOT NULL GROUP BY 1, 2""")}
+
+
+def _account_rows(conn):
+    """_accounts() without the bytes ("bytes" is left at 0: never shown)."""
     hist, alias = _history(conn), aliases(conn)
     people = {(r[0], r[1]): {"id": r[2], "name": r[3]} for r in conn.execute(
         "SELECT pa.platform, pa.author_id, p.id, p.name FROM person_accounts pa JOIN people p ON p.id = pa.person_id")}
-    size = {}
-    if sizes:
-        # Per account through posts_author: twice as fast as one join over every post.
-        size = {(r[0], r[1]): r[2] for r in conn.execute("""
-            SELECT platform, author_id,
-                   (SELECT SUM(m.size) FROM posts p2 JOIN media m ON m.post_id = p2.id AND m.missing = 0
-                    WHERE p2.platform = p.platform AND p2.author_id = p.author_id)
-            FROM posts p WHERE author_id IS NOT NULL GROUP BY 1, 2""")}
     out = {}
     # Own ids first, so a merged row takes its handle from the account's own posts.
     for key in sorted(hist, key=lambda k: k in alias):
@@ -1756,7 +1896,6 @@ def _accounts(conn, sizes=True):
         if key != canon:
             a["aliases"].append(key[1])
         a["count"] += h["count"]
-        a["bytes"] += size.get(key) or 0
         if h["newest"] is not None and (a["newest"] is None or h["newest"] > a["newest"]):
             a["newest"] = h["newest"]
         a["person"] = a["person"] or people.get(key)
@@ -1793,8 +1932,6 @@ def _accounts(conn, sizes=True):
         a["url"] = profile_url(a["platform"], a["handle"])
         a["handles"] = _spans(a["handles"], "handle")
         a["names"] = _spans(a["names"], "name")
-        if not sizes:
-            del a["bytes"]
     return out
 
 
@@ -1815,11 +1952,44 @@ LARGEST = 100
 def storage(conn, person=None):
     """Disk use by creator, kind and year, and the largest files, of every
     post or of one person's. Media marked missing are left out. The trash
-    total is added by the caller."""
-    return _memo(conn, ("storage", person), lambda c: _storage(c, person))
+    total is added by the caller.
+
+    Cached in two parts (_memo): the sizes, which no review decision
+    changes, and each creator's kept and unreviewed bytes, a smaller query
+    over the decided posts only; a decision drops the second only."""
+    def compute(c):
+        base = _memo(c, ("storage-sizes", person), lambda c: _storage(c, person))
+        decided = _memo(c, ("storage-decided", person), lambda c: _storage_decided(c, person))
+        by_author = []
+        for row in base["by_author"]:
+            d = decided.get((row["platform"], row["id"]), {})
+            by_author.append(dict(row, kept_bytes=d.get("keep", 0),
+                                  unreviewed_bytes=row["bytes"] - sum(d.values())))
+        return {**base, "by_author": by_author}
+    return _memo(conn, ("storage", person), compute)
+
+
+def _storage_decided(conn, person=None):
+    """{(platform, author id, aliases merged): {decision: bytes}}, of the
+    posts that have a decision."""
+    clause, args = post_filter(person=person)
+    alias, names = aliases(conn), _accounts(conn, sizes=False)
+    out = {}
+    for platform, aid, decision, size in conn.execute(f"""
+            SELECT p.platform, p.author_id, d.decision,
+                   SUM((SELECT SUM(size) FROM media m WHERE m.post_id = p.id AND m.missing = 0))
+            FROM decisions d JOIN posts p ON p.id = d.post_id
+            WHERE p.author_id IS NOT NULL {clause.replace("WHERE", "AND", 1)}
+            GROUP BY 1, 2, 3""", args):
+        key = (platform, aid)
+        key = (platform, alias[key]) if key in alias and (platform, alias[key]) in names else key
+        by = out.setdefault(key, {})
+        by[decision] = by.get(decision, 0) + (size or 0)
+    return out
 
 
 def _storage(conn, person=None):
+    """storage() without the review decisions (kept_bytes, unreviewed_bytes)."""
     # The same filter as /api/posts, so a person's totals match the Feed's.
     clause, args = post_filter(person=person)
     # One pass over the posts, grouped as finely as any table below needs and
@@ -1827,13 +1997,12 @@ def _storage(conn, person=None):
     rows = conn.execute(f"""
         SELECT p.platform, p.author_id, p.kind,
                CAST(strftime('%Y', p.posted_at, 'unixepoch') AS INTEGER) AS year,
-               d.decision, COUNT(*) AS posts,
-               COALESCE(SUM(pm.media), 0) AS media, COALESCE(SUM(pm.bytes), 0) AS bytes
-        {_FROM}
+               COUNT(*) AS posts, COALESCE(SUM(pm.media), 0) AS media, COALESCE(SUM(pm.bytes), 0) AS bytes
+        FROM posts p
         LEFT JOIN (SELECT post_id, COUNT(*) AS media, SUM(size) AS bytes FROM media
                    WHERE missing = 0 GROUP BY post_id) pm ON pm.post_id = p.id
         {clause}
-        GROUP BY 1, 2, 3, 4, 5
+        GROUP BY 1, 2, 3, 4
     """, args).fetchall()
 
     def bucket(table, key, **extra):
@@ -1852,15 +2021,8 @@ def _storage(conn, person=None):
             key = (r["platform"], r["author_id"])
             key = (key[0], alias[key]) if key in alias and (key[0], alias[key]) in names else key
             a = names[key]
-            row = bucket(by_author, key, platform=key[0], id=key[1], handle=a["handle"], name=a["name"],
-                         aliases=a["aliases"], person=a["person"])
-            row.setdefault("kept_bytes", 0)
-            row.setdefault("unreviewed_bytes", 0)
-            if r["decision"] == "keep":
-                row["kept_bytes"] += r["bytes"]
-            elif r["decision"] is None:
-                row["unreviewed_bytes"] += r["bytes"]
-            targets.append(row)
+            targets.append(bucket(by_author, key, platform=key[0], id=key[1], handle=a["handle"], name=a["name"],
+                                  aliases=a["aliases"], person=a["person"]))
         for t in targets:
             t["posts"] += r["posts"]
             t["media"] += r["media"]
@@ -1870,7 +2032,7 @@ def _storage(conn, person=None):
     for m in conn.execute(f"""
             SELECT m.id, m.post_id, m.kind, m.size, m.poster_path,
                    p.platform, p.post_id AS short_id, p.author_id, p.author_handle
-            FROM media m JOIN posts p ON p.id = m.post_id LEFT JOIN decisions d ON d.post_id = p.id
+            FROM media m JOIN posts p ON p.id = m.post_id
             WHERE m.missing = 0 AND m.size IS NOT NULL {clause.replace("WHERE", "AND", 1)}
             ORDER BY m.size DESC LIMIT ?""", (*args, LARGEST)):
         thumb = m["kind"] != "video" or m["poster_path"] or thumbs.have_ffmpeg()
