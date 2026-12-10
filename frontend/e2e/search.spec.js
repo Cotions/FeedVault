@@ -129,7 +129,7 @@ test("Feed: a search that names a person or an account offers them above the pos
     await page.goto(`/?q=${encodeURIComponent(made.account.handle)}`);
     const hits = page.getByRole("navigation", { name: "People and accounts matching the search" });
     await expect(hits.getByRole("link", { name: made.person.name })).toHaveAttribute("href", `/people/${made.person.id}`);
-    const account = hits.getByRole("button", { name: new RegExp(`^${made.account.handle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} `) });
+    const account = hits.getByRole("button", { name: new RegExp(`^@${made.account.handle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} `) });
     await expect(account.first()).toBeVisible();
     await account.first().click();
     await expect(page).toHaveURL(new RegExp(`author=${encodeURIComponent(made.account.id)}`));
