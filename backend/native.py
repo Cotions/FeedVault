@@ -123,6 +123,12 @@ def stars(links):
 # The front server
 # ---------------------------------------------------------------------------
 
+# How often the front's idea of ffmpeg is checked against thumbs.have_ffmpeg()
+# (seconds): an ffmpeg installed (or removed) while FeedVault runs changes a
+# video's cover URL, here as in the backend, without a restart.
+FFMPEG_POLL = 5
+
+
 class Front:
     """The running feedvault-front: its process and the pipe to its stdin."""
 
@@ -130,18 +136,34 @@ class Front:
         self.proc = proc
         self.lock = threading.Lock()
         self.stopping = False
+        self.stopped = threading.Event()
+        self.ffmpeg = None                     # as last published
 
     def publish(self, state):
         line = json.dumps(state) + "\n"
         with self.lock:
+            self.ffmpeg = state.get("ffmpeg")
             try:
                 self.proc.stdin.write(line.encode())
                 self.proc.stdin.flush()
             except (BrokenPipeError, ValueError, OSError):
                 pass                           # it is gone: watch() ends the backend
 
+    def follow_ffmpeg(self):
+        """Publish the library again whenever thumbs.have_ffmpeg() no longer
+        says what the front was told (a cheap check: the configured path, or
+        a look along PATH), until the front stops."""
+        import thumbs
+        while not self.stopped.wait(FFMPEG_POLL):
+            try:
+                if thumbs.have_ffmpeg() != self.ffmpeg:
+                    self.publish(library_state())
+            except Exception as e:             # a config being written, say: next time
+                print(f"[front] checking for ffmpeg: {e}")
+
     def stop(self):
         self.stopping = True
+        self.stopped.set()
         try:
             self.proc.stdin.close()            # its cue to exit
         except OSError:
@@ -182,9 +204,11 @@ def start_front(listener, upstream_port, on_exit):
     front = Front(proc)
     front.publish(library_state())
     config.on_library_change(lambda: front.publish(library_state()))
+    threading.Thread(target=front.follow_ffmpeg, name="front-ffmpeg", daemon=True).start()
 
     def watch():
         code = proc.wait()
+        front.stopped.set()
         if not front.stopping:
             on_exit(code)
 
