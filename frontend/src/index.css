@@ -3001,6 +3001,7 @@ a.big-file-author:hover { color: var(--accent-hover); text-decoration: underline
 
 /* ── Duplicates page ────────────────────────────────────── */
 .dup-kinds { align-items: center; }
+.dup-kinds > .links-tabs { margin-bottom: 0; }
 .dup-status { font-family: var(--body); font-variant-numeric: tabular-nums; font-size: var(--fs-sm); color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
 .dup-status.is-running { color: #ffd59a; }
 .dup-summary { margin: 0 0 12px; font-size: var(--fs-md); color: var(--text-dim); }
@@ -4347,7 +4348,7 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
 .source-message { color: #ffb3b5; }
 .source-setup { display: inline-flex; align-items: center; min-height: 24px; white-space: nowrap; }   /* a 24px target */
 .source-badge { flex-shrink: 0; }
-.source-sync { font-size: var(--fs-sm); padding: 6px 11px; flex-shrink: 0; }
+.source-sync { flex-shrink: 0; }
 /* On a card the sync and schedule lines wrap inside their column: never under
    the count and "N new" chip beside it, however narrow the card. */
 .creator-id .source-status { font-size: var(--fs-xs); flex-wrap: wrap; max-width: 100%; }
@@ -4770,3 +4771,11 @@ body:has(.modal-overlay, .review-help) .toasts { z-index: 90; }
 .search-hits-label:not(:first-child) { margin-left: 8px; }
 .search-hit { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-size: var(--fs-sm); text-decoration: none; cursor: pointer; }
 .search-hit:hover { border-color: var(--accent); }
+/* A page's or card's "?" (HelpTip, #258): beside its title, the long text on hover. */
+.page-head-text > .help-tip { align-self: center; margin-left: -6px; }
+.card-title-row { display: flex; align-items: center; gap: 6px; margin-bottom: 14px; }
+.card-title-row > .card-title { margin-bottom: 0; }
+/* Breadcrumb title (Collections / name): the parent a quiet link. */
+.page-crumb { color: var(--muted); text-decoration: none; }
+.page-crumb:hover { color: var(--text); text-decoration: underline; }
+.page-crumb-sep { color: var(--muted); margin: 0 8px; font-weight: 400; }

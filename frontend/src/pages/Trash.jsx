@@ -17,9 +17,7 @@ import PageHeader from "../components/PageHeader";
 
 // Where deleted files go, in the title's tooltip (#268: Settings no longer
 // has a Trash card saying so).
-const TRASH_HEADING = (
-  <h2 className="page-title" title="Deleted files wait in a .feedvault-trash folder inside the media root they came from.">Trash</h2>
-);
+const TRASH_HELP = "Trashed posts wait here until you delete them for good, in a .feedvault-trash folder inside the media root they came from. Restoring puts the files back where they were.";
 
 const PAGE = 60;
 const MAX_PAGE = 500;      // the backend's limit; a reload refetches what was loaded
@@ -91,14 +89,14 @@ const VIEWS = [
 function ViewTabs({ view }) {
   const [, setParams] = useSearchParams();
   return (
-    <div className="feed-filters trash-views" role="tablist" aria-label="Trash view">
+    <div className="links-tabs trash-views" role="tablist" aria-label="Trash view">
       {VIEWS.map(v => (
         <button
           key={v.value}
           type="button"
           role="tab"
           aria-selected={view === v.value}
-          className={`btn-secondary select-toggle${view === v.value ? " is-on" : ""}`}
+          className={`links-tab${view === v.value ? " is-on" : ""}`}
           // The other view's filters mean nothing here: each starts clean.
           onClick={() => view !== v.value && setParams(v.value ? { view: v.value } : {}, { replace: true })}
         >
@@ -424,7 +422,8 @@ function TrashContents({ tabs }) {
   const trash = result?.trash;
   const head = (
     <PageHeader
-      heading={TRASH_HEADING}
+      title="Trash"
+      help={TRASH_HELP}
       sub={trash && (
         <span className="page-count" title="Everything in the trash folders, whatever the filters">
           {plural(trash.entries, "entry", "entries")} · {plural(trash.files, "file")} · {fmtBytes(trash.bytes)}
@@ -485,9 +484,7 @@ function TrashContents({ tabs }) {
     <div className="trash-page">
       {head}
       {tabs}
-      <p className="page-lede">
-        Deleted posts wait here until you delete them for good. Restoring puts the files back where they were.
-      </p>
+      {/* No lede: the empty state says what the trash is, the title's "?" otherwise (#258). */}
       {error && <div className="msg err" role="alert">Could not refresh: {error.message}</div>}
 
       {trash.entries === 0 && entries.length === 0 ? (
@@ -816,7 +813,8 @@ function TrashHistory({ tabs }) {
   return (
     <div className="trash-page">
       <PageHeader
-        heading={TRASH_HEADING}
+        title="Trash"
+        help={TRASH_HELP}
         sub={data && (
           <span className="page-count" title="Kept for 90 days, at most 10,000 events">
             {plural(data.total, "event")} · last 90 days

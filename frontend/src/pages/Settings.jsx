@@ -11,6 +11,7 @@ import { PRESETS_MAX, PRESET_NAME_MAX, formError, formOf, optionsOf, optionsSumm
 import { MAX_LINK_LABEL, MAX_LINK_LABELS, linkSite } from "../lib/links";
 import { NoFfmpeg, SourceOptions, ToolBadge } from "../components/Sources";
 import PlatformIcon from "../components/PlatformIcon";
+import HelpTip from "../components/HelpTip";
 import Icon from "../components/Icon";
 import PathText from "../components/PathText";
 import ConfirmDialog from "../components/ConfirmDialog";
@@ -88,13 +89,12 @@ function RootsEditor({ saved, onSaved, msg, setMsg, onDirty }) {
 
   return (
     <div className="card">
-      <div className="card-title">Media roots</div>
-      <p className="page-lede">
-        Folders FeedVault reads. Point it at wherever instaloader (or gallery-dl, yt-dlp) writes;
-        subfolders are scanned too. Scanning never modifies them; only deleting from FeedVault moves files, into the trash below.
-      </p>
+      <div className="card-title-row">
+        <div className="card-title">Media roots</div>
+        <HelpTip text="Point FeedVault at wherever your download tool writes; subfolders are scanned too. Scanning never modifies them; only deleting from FeedVault moves files, into the trash." />
+      </div>
       {roots.length === 0 ? (
-        <div className="roots-empty">No media roots yet. Add one below.</div>
+        <div className="roots-empty">No media roots yet. Add the folders your download tool writes to below: FeedVault reads them, subfolders too, and never changes them.</div>
       ) : (
         <ul className="roots-list">
           {roots.map(r => (
