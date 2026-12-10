@@ -21,6 +21,7 @@ from flask import Flask, Response, abort, g, jsonify, make_response, request, se
 from werkzeug.exceptions import NotFound
 from werkzeug.routing import IntegerConverter
 from werkzeug.security import safe_join
+from werkzeug.wsgi import FileWrapper
 from zlib import adler32
 
 import archives
@@ -3313,6 +3314,18 @@ def _type_of(path):
     return _TYPES.get(os.path.splitext(path)[1][1:].lower())
 
 
+# What a file is streamed in. Werkzeug's default is 8 KiB, and every block
+# takes Python's lock back to be read and written: while another request
+# runs Python (a page's first load after a scan), each wait is up to the
+# interpreter's switch interval (5 ms), which held a video to a few hundred
+# KB/s and made it stutter. 512 KiB a block: the same waits, 64 times fewer.
+MEDIA_CHUNK = 512 * 1024
+
+
+def _file_wrapper(file, buffer_size=8192):
+    return FileWrapper(file, max(buffer_size, MEDIA_CHUNK))
+
+
 def _send(path, sniff=False, media=True, roots=None):
     """Serve a file, from what it is opened as once. ``media``: a path the
     scanner recorded, which must be inside a media root and outside its
@@ -3332,7 +3345,9 @@ def _send(path, sniff=False, media=True, roots=None):
                 or media and not scanner.in_roots(os.readlink(opened), _roots() if roots is None else roots):
             abort(404)
         mimetype = _sniff(opened) if sniff and path.endswith(".image") else _type_of(path)
-        # Read through the fd, named and tagged as the file (Werkzeug's etag for its path).
+        # Read through the fd, named and tagged as the file (Werkzeug's etag for its path),
+        # in MEDIA_CHUNK blocks (send_file reads them through wsgi.file_wrapper).
+        request.environ["wsgi.file_wrapper"] = _file_wrapper
         resp = send_file(opened, mimetype=mimetype or "application/octet-stream", as_attachment=mimetype is None,
                          download_name=os.path.basename(path), conditional=True, max_age=3600,
                          etag=f"{st.st_mtime}-{st.st_size}-{adler32(path.encode()) & 0xFFFFFFFF}")
