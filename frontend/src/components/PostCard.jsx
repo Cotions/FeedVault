@@ -7,7 +7,9 @@ import { excerpt, fmtShortDate, fmtFullDate, platformLabel, postPath, authorFeed
 import Video from "./Video";
 
 /* One tile in the masonry feed. The cover keeps its natural aspect ratio (the
-   grid is CSS columns, so tall and wide media sit side by side). Text-only
+   grid is a masonry, so tall and wide media sit side by side), reserved from
+   the cover's width and height before the image loads, so the grid does not
+   move as thumbnails arrive (4:5 until the media's size is known). Text-only
    posts put the text itself where the cover would be. ``hideAuthor``: on
    a creator's feed, where every card would repeat the same @handle (the
    page's title has it), the line shows the date alone (#238). Whether a
@@ -23,6 +25,8 @@ export default function PostCard({ post, index = 0, selectMode = false, selected
   // A video with no poster: cover.url is the video file itself.
   const videoOnly = cover?.kind === "video" && cover.poster === false;
   const isVideo   = cover?.kind === "video" || post.kind === "video";
+  // Known size: that box. Unknown: 4:5 until the image says otherwise.
+  const ratio = cover?.width > 0 && cover?.height > 0 ? `${cover.width} / ${cover.height}` : "auto 4 / 5";
 
   // In select mode every click inside the card toggles it instead of
   // following a link. Capture phase, so the Links never see the click.
@@ -69,6 +73,7 @@ export default function PostCard({ post, index = 0, selectMode = false, selected
             <Video
               className="post-cover-media"
               src={`${cover.url}#t=0.1`}
+              style={{ aspectRatio: ratio }}
               preload="metadata"
               muted
               playsInline
@@ -79,6 +84,7 @@ export default function PostCard({ post, index = 0, selectMode = false, selected
             <img
               className="post-cover-media"
               src={cover.url}
+              style={{ aspectRatio: ratio }}
               alt={alt}
               loading="lazy"
               decoding="async"
