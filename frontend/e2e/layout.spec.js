@@ -598,3 +598,89 @@ test("the Feed's filter bar is one row at 1440, Select in the head", async ({ pa
   }
   expect(problems, problems.join("\n")).toEqual([]);
 });
+
+// Desktop audit (2026-12): what each fix keeps fixed, at 1440x900.
+//  - A page's head is as tall with buttons as without (49px), and while it
+//    loads as once loaded: Tags, Trash, a person, a collection and the
+//    Overview grew 8px when their buttons came with the data, and the
+//    pages without buttons started their cards 8px higher.
+test("a page's head is as tall loading as loaded, with or without buttons", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "layout-zoom", "measured at 1440x900");
+  const views = [
+    ["Feed", "/"], ["Tags", "/tags"], ["Trash", "/trash"], ["Person", `/people/${S.person}`],
+    ["Collection", `/collections/${S.collection}`], ["Overview", "/storage"], ["Settings", "/settings"],
+    ["Jobs", "/jobs"], ["Unmatched", "/unmatched"], ["Review", "/review"],
+  ];
+  // Every /api answer waits while ``hold`` is set: the page as it loads.
+  let hold = null;
+  await page.route(url => url.pathname.startsWith("/api/") && !!hold, async route => {
+    await hold;
+    await route.fallback().catch(() => {});
+  });
+  const height = () => page.locator("main .page-head").first().evaluate(e => e.getBoundingClientRect().height);
+  const problems = [];
+  let want = null;
+  for (const [name, path] of views) {
+    let release;
+    hold = new Promise(r => { release = r; });
+    await page.goto(path);
+    await expect(page.locator("main .page-head h2").first()).toBeVisible();
+    await settle(page);
+    const loading = await height();
+    release();
+    hold = null;
+    await idle(page);
+    await settle(page);
+    const loaded = await height();
+    want ??= loaded;
+    if (Math.abs(loading - loaded) > 0.5) problems.push(`${name}: the head is ${loading}px loading, ${loaded}px loaded`);
+    // Review's head is compact: it never holds buttons, and its panel
+    // needs every pixel of a 720px window.
+    if (name !== "Review" && Math.abs(loaded - want) > 0.5) problems.push(`${name}: the head is ${loaded}px, the Feed's ${want}px`);
+  }
+  expect(problems, problems.join("\n")).toEqual([]);
+});
+
+//  - Creators: an account card beside one with a warning line (as tall as
+//    it, in the grid's row) keeps its name on its neighbours' line instead
+//    of centring it lower. And "Sync these?"'s Add all keeps its distance
+//    from the first suggestion (it was 2px above it).
+test("Creators: cards in a row line up, Add all clear of the suggestions", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "layout-zoom", "measured at 1440x900");
+  await page.addInitScript(() => localStorage.setItem("feedvault.creatorsSources", "1"));
+  await openPage(page, PAGES.find(p => p.name === "Creators"));
+  await stillPage(page);
+  const rows = await page.evaluate(() => {
+    const byRow = new Map();
+    for (const c of document.querySelectorAll(".creator-grid > .creator-card:not(.is-portrait)")) {
+      const r = c.getBoundingClientRect();
+      const main = c.querySelector(".creator-main").getBoundingClientRect();
+      const key = Math.round(r.top);
+      if (!byRow.has(key)) byRow.set(key, []);
+      byRow.get(key).push({ main: main.top - r.top, warn: !!c.querySelector(".creator-card-warn"), text: c.innerText.split("\n")[0] });
+    }
+    return [...byRow.values()];
+  });
+  expect(rows.some(r => r.some(c => c.warn) && r.some(c => !c.warn)), "a row mixes cards with and without a warning").toBe(true);
+  for (const r of rows) {
+    for (const c of r) expect(Math.abs(c.main - r[0].main), `${c.text} vs ${r[0].text}`).toBeLessThanOrEqual(0.5);
+  }
+  const head = page.locator(".suggestions-head").first();
+  const addAll = await head.getByRole("button", { name: "Add all" }).boundingBox();
+  const first = await page.locator(".suggestions .suggestion-list > li").first().boundingBox();
+  expect(first.y - (addAll.y + addAll.height), "gap under Add all").toBeGreaterThanOrEqual(6);
+});
+
+//  - The post page: the pin of a place that wraps is on its first line.
+test("Post: the location pin is on the place's first line", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "layout-zoom", "measured at 1440x900");
+  await openUrl(page, `/p/${S.post.platform}/${S.post.post_id}`, pg => pg.locator(".post-location"));
+  await stillPage(page);
+  const loc = await page.locator(".post-location").evaluate(dd => {
+    const icon = dd.querySelector(".icon").getBoundingClientRect(), box = dd.getBoundingClientRect();
+    const cs = getComputedStyle(dd), line = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3;
+    return { lines: box.height / line, top: icon.top - box.top, line, icon: icon.height };
+  });
+  expect(loc.lines, "the stress post's place wraps").toBeGreaterThan(1.5);
+  expect(loc.top + loc.icon, "the pin within the first line").toBeLessThanOrEqual(loc.line + 0.5);
+});

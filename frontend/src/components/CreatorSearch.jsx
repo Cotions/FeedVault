@@ -15,8 +15,8 @@ const SHOWN = 60;
    did either (``found``: the people and accounts shown): then one line
    says so.
 
-   Props: query, refreshKey, found. */
-export default function CreatorSearch({ query, refreshKey, found }) {
+   Props: query, refreshKey, found, onClear (the empty line's Clear search). */
+export default function CreatorSearch({ query, refreshKey, found, onClear }) {
   // /api/links matches the whole of `q`: it is given the longest word, and
   // every word is checked here, as for people and accounts.
   const word = query.trim().split(/\s+/).sort((a, b) => b.length - a.length)[0].slice(0, LINKS_Q_MAX);
@@ -29,7 +29,10 @@ export default function CreatorSearch({ query, refreshKey, found }) {
     if (found) return null;
     return (
       <div className="empty creator-search-empty" role="status">
-        {waiting ? "Searching…" : <>Nothing matches “{query.trim()}”: no creator, account or link.</>}
+        {waiting ? "Searching…" : <>
+          Nothing matches “{query.trim()}”: no creator, account or link.
+          {onClear && <>{" "}<button type="button" className="btn-link" onClick={onClear}>Clear search</button></>}
+        </>}
       </div>
     );
   }

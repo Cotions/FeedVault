@@ -398,6 +398,8 @@ test("Duplicates: a group of 60 reposts shows a few, the suggested one among the
   const g = fakeGroup("similar", "BIG", 60);
   g.suggested = g.members[59].id;                     // past the first ones: still shown
   Object.assign(g.members[0].items[0], { kind: "video", duration: 42.4 });
+  const long = "a.much.longer.handle.for.the.duplicates.page";
+  g.members[1].post.author.handle = long;
   await page.route(url => url.pathname === "/api/duplicates" && url.searchParams.get("kind") === "similar", route =>
     route.fulfill({ json: { kind: "similar", threshold: 6, total: 1, reposts: 0, identical: 0, pending: 0, frees: g.frees,
       identical_frees: 0, dismissed: 0, groups: [g] } }));
@@ -409,6 +411,16 @@ test("Duplicates: a group of 60 reposts shows a few, the suggested one among the
   await expect(cards).toHaveCount(8);
   await expect(cards.nth(7)).toHaveClass(/is-keep/);
   await expect(cards.nth(0)).toContainText("0:42 · 1080×1350");     // a video's length, next to its size
+  // The measures' title starts with them, for when the line is cut.
+  await expect(cards.nth(0).locator(".dup-member-sub.mono")).toHaveAttribute("title", /^0:42 · 1080×1350 · /);
+  // A long handle is cut on one line, named in full by its title: it broke
+  // mid-word over two lines and pushed "· 1 file" to a third.
+  const handle = cards.nth(1).locator(".dup-member-sub.is-meta > .text-link");
+  await expect(handle).toHaveAttribute("title", `@${long}`);
+  const cut = await handle.evaluate(e => { const cs = getComputedStyle(e); const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3;
+    return { lines: e.getBoundingClientRect().height / lh, cut: e.scrollWidth > e.clientWidth }; });
+  expect(cut.lines).toBeLessThan(1.5);
+  expect(cut.cut).toBe(true);
   await expect(group.locator(".dup-more")).toContainText("52 more not shown");
   // The hidden ones keep their marks: the trash button counts all 59, as
   // it does with every card shown.

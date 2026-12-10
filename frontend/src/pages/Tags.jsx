@@ -180,7 +180,10 @@ export default function Tags() {
           <div className="empty">Loading…</div>
         ) : tags.length === 0 ? (
           <div className="empty">
-            {filter ? "No tag matches." : <>No tags yet. Add them on a post page, with <kbd className="kbd">T</kbd> in Review, or to many posts at once from the Feed's select mode.</>}
+            {filter ? <>
+              No tag matches “{filter.trim()}”.{" "}
+              <button type="button" className="btn-link" onClick={() => setFilter("")}>Clear filter</button>
+            </> : <>No tags yet. Add them on a post page, with <kbd className="kbd">T</kbd> in Review, or to many posts at once from the Feed's select mode.</>}
           </div>
         ) : (
           <ul className="tag-list">
