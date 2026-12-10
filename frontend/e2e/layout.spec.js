@@ -10,7 +10,7 @@
 // stress.js: a 60-character creator, 15 tags, long names and paths.
 import fs from "node:fs";
 import { test, expect, PAGES, openPage, stressData, stillPage, checkLayout, formatFindings, settle, idle, fakeBioImport,
-  openBioImport, openAddLink, openFilters, fakeOpenLinks } from "./fixtures.js";
+  openBioImport, openAddLink, openFilters, fakeOpenLinks, fakeVideoLengths } from "./fixtures.js";
 import { STRESS_PERSON } from "./stress.js";
 
 const SIZES = [
@@ -72,6 +72,19 @@ const VIEWS = [
       pg => pg.locator(".review-kept"));
   } },
   { name: "Post", open: page => openUrl(page, `/p/${S.post.platform}/${S.post.post_id}`, pg => pg.locator(".post-page-head")) },
+  // Videos with their lengths (faked: the instance has no ffprobe): the
+  // badge in each cover's corner, and on the first one's post page.
+  { name: "Feed, video lengths", open: async page => {
+    await fakeVideoLengths(page);
+    await openUrl(page, "/?kind=video", pg => pg.locator(".post-length-badge").first());
+  } },
+  { name: "Post, video length", open: async page => {
+    await fakeVideoLengths(page);
+    await openUrl(page, "/?kind=video", pg => pg.locator(".post-length-badge").first());
+    await page.locator("article.post-card:has(.post-length-badge) .post-cover").first().click();
+    await expect(page.locator(".post-length")).toBeVisible();
+    await idle(page);
+  } },
   { name: "Creator", open: page => openUrl(page, `/?platform=${S.post.platform}&author=${encodeURIComponent(S.author.id)}`,
     pg => pg.locator("article.post-card").first()) },
   // Link rows: Copy and their ⋯ menu; the person's Links and Downloads sections.

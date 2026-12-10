@@ -122,6 +122,35 @@ def test_cover_size_from_the_hash_cache(env, client):
     assert one == covers["I1"]
 
 
+def test_video_duration_from_the_hash_cache(env, client):
+    """A video's length (media_hash.duration) is on the cover of its post
+    summary and on each media item of the post: null until probed, null
+    when probed and unknown (0), null for an image."""
+    write_post(env["media"], "V1", 1717243200, ALICE, "video")
+    write_post(env["media"], "V2", 1717243100, ALICE, "video")
+    write_post(env["media"], "I1", 1717243000, ALICE, "image")
+    run_scan(env)
+    covers = lambda: {p["post_id"]: p["cover"] for p in client.get("/api/posts", headers=H).get_json()["posts"]}  # noqa: E731
+    media = lambda pid: client.get(f"/api/posts/instagram/{pid}", headers=H).get_json()["media"]  # noqa: E731
+    got = covers()
+    assert got["V1"]["duration"] is None and got["V2"]["duration"] is None and got["I1"]["duration"] is None
+    assert [m["duration"] for m in media("V1")] == [None]
+    conn = db.connect()
+    path = lambda pid: conn.execute("SELECT m.path FROM media m JOIN posts p ON p.id = m.post_id "  # noqa: E731
+                                    "WHERE p.post_id = ? ORDER BY m.idx LIMIT 1", (pid,)).fetchone()[0]
+    conn.execute("INSERT INTO media_hash(path, size, mtime_ns, width, height, hashed_at, duration) "
+                 "VALUES (?, 1, 1, 1920, 1080, 1, 42.5)", (path("V1"),))
+    conn.execute("INSERT INTO media_hash(path, size, mtime_ns, width, height, hashed_at, duration) "
+                 "VALUES (?, 1, 1, 0, 0, 1, 0)", (path("V2"),))
+    conn.commit()
+    got = covers()
+    assert got["V1"]["duration"] == 42.5 and got["V2"]["duration"] is None
+    assert [m["duration"] for m in media("V1")] == [42.5]
+    assert [m["duration"] for m in media("V2")] == [None]
+    assert [m["duration"] for m in media("I1")] == [None]
+    assert client.get("/api/posts/instagram/V1", headers=H).get_json()["cover"] == got["V1"]
+
+
 
 def test_media_served_and_range(env, client):
     write_post(env["media"], "P1", 1717243200, ALICE, "image")

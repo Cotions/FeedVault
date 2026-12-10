@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import Icon from "./Icon";
 import PlatformIcon from "./PlatformIcon";
 import TagChips from "./TagChips";
-import { excerpt, fmtShortDate, fmtFullDate, platformLabel, postPath, authorFeedPath } from "../lib/fmt";
+import { excerpt, fmtDuration, fmtShortDate, fmtFullDate, platformLabel, postPath, authorFeedPath } from "../lib/fmt";
 import Video from "./Video";
 
 /* One tile in the masonry feed. The cover keeps its natural aspect ratio (the
@@ -25,6 +25,8 @@ export default function PostCard({ post, index = 0, selectMode = false, selected
   // A video with no poster: cover.url is the video file itself.
   const videoOnly = cover?.kind === "video" && cover.poster === false;
   const isVideo   = cover?.kind === "video" || post.kind === "video";
+  // The first video's length, once the hashing worker has read it.
+  const length    = cover?.kind === "video" ? fmtDuration(cover.duration) : null;
   // Known size: that box. Unknown: 4:5 until the image says otherwise.
   const ratio = cover?.width > 0 && cover?.height > 0 ? `${cover.width} / ${cover.height}` : "auto 4 / 5";
 
@@ -93,6 +95,9 @@ export default function PostCard({ post, index = 0, selectMode = false, selected
           )}
           {isVideo && !broken && (
             <span className="post-play" aria-hidden="true"><Icon name="play" size={18} className="icon-fill" /></span>
+          )}
+          {length && !broken && (
+            <span className="post-length-badge" title={`Video length ${length}`}>{length}</span>
           )}
           {post.media_count > 1 && (
             <span className="post-count-badge" title={`${post.media_count} media items`}>

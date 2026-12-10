@@ -165,7 +165,7 @@ A **post summary** (list endpoints):
   "stats": { "likes": 120, "comments": 4, "views": null },
   "media_count": 3,
   "bytes": 5447680,
-  "cover": { "kind": "image", "url": "/media/17/thumb", "width": 1080, "height": 1350 },
+  "cover": { "kind": "image", "url": "/media/17/thumb", "width": 1080, "height": 1350, "duration": null },
   "missing": false,
   "decision": null,
   "tags": ["outfits", "summer"]
@@ -186,6 +186,10 @@ A **post summary** (list endpoints):
   background hashing worker; both `null` until it has read that file. The
   Feed reserves each card's cover box from them before the thumbnail loads,
   so its grid does not move as images arrive.
+  `cover.duration` is a video's length in seconds (a float, from the same
+  worker's ffprobe call, `media_hash.duration`): `null` for an image, until
+  the worker has probed the video, and when ffprobe could not tell. The
+  Feed shows it in a corner of the card's cover (`0:42`, `1:03:10`).
 - `missing`: the metadata file is gone from disk. The post stays in the index.
 - `bytes`: sum of `size` over the post's media items that are not missing
   (see [Sizes](#sizes)). `media_count` counts every item, missing ones too.
@@ -202,8 +206,8 @@ A **full post** (`GET /api/posts/<platform>/<post_id>`) adds:
 ```json
 {
   "media": [
-    { "id": 17, "idx": 1, "kind": "image", "url": "/media/17", "poster_url": null, "thumb_url": "/media/17/thumb", "size": 204800, "missing": false },
-    { "id": 18, "idx": 2, "kind": "video", "url": "/media/18", "poster_url": "/media/18/poster", "thumb_url": "/media/18/thumb", "size": 5242880, "missing": false }
+    { "id": 17, "idx": 1, "kind": "image", "url": "/media/17", "poster_url": null, "thumb_url": "/media/17/thumb", "size": 204800, "missing": false, "duration": null },
+    { "id": 18, "idx": 2, "kind": "video", "url": "/media/18", "poster_url": "/media/18/poster", "thumb_url": "/media/18/thumb", "size": 5242880, "missing": false, "duration": 42.5 }
   ],
   "location": "Paris, France",
   "album": "Summer trip",
@@ -214,6 +218,9 @@ A **full post** (`GET /api/posts/<platform>/<post_id>`) adds:
 }
 ```
 
+- `media[].duration`: a video's length in seconds, as `cover.duration`
+  (`null` for an image, or while not known); the post page shows the length
+  of the video it shows
 - `disk`: what deleting the post would move to the trash right now: its media,
   posters, metadata and side files that exist on disk (`files`, `bytes`), the
   same count the delete's `files` and `bytes` report
