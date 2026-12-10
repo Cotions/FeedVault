@@ -16,8 +16,18 @@ import ActionMenu from "../components/ActionMenu";
 
 const PAGE = 60;
 
+// The head's title, a breadcrumb (#258): "Collections / name", Collections a link.
+const crumb = name => (
+  <>
+    <Link to="/collections" className="page-crumb">Collections</Link>
+    <span className="page-crumb-sep" aria-hidden="true">/</span>
+    {name}
+  </>
+);
+
+
 /* One collection, in its order. Rename and Delete sit in the head's ⋯ menu
-   (the sidebar and the browser's Back lead back to Collections). Drag a tile onto another to move it there
+   (the title's "Collections" crumb, the sidebar and the browser's Back lead back to Collections). Drag a tile onto another to move it there
    (or use its arrows); the new order of the loaded posts is saved at once. */
 export default function CollectionView() {
   const { id } = useParams();
@@ -153,7 +163,7 @@ export default function CollectionView() {
   if (error && (!current || !collection)) {
     return (
       <>
-        <PageHeader title="Collection" />
+        <PageHeader title={crumb("Collection")} />
         <div className="card"><div className="empty">
           {error.status === 404 ? "No such collection." : `Could not load the collection: ${error.message}`}{" "}
           <Link to="/collections" className="text-link">All collections</Link>
@@ -164,7 +174,7 @@ export default function CollectionView() {
   if (!current || !collection) {
     return (
       <>
-        <PageHeader title="Collection" />
+        <PageHeader title={crumb("Collection")} />
         <div className="card"><div className="empty">Loading…</div></div>
       </>
     );
@@ -173,7 +183,7 @@ export default function CollectionView() {
   return (
     <>
       <PageHeader
-        title={collection.name}
+        title={crumb(collection.name)}
         heading={renaming != null && (
           <form className="tag-rename" onSubmit={rename}>
             <input type="text" autoFocus maxLength={64} value={renaming} aria-label="Collection name"

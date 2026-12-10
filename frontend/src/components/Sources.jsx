@@ -76,19 +76,21 @@ export function SourceStatus({ source: s, job, compact = false, hint = !compact,
   );
 }
 
-export function SyncButton({ source: s, job, onSync, small = false }) {
-  const label = job ? (job.state === "running" ? "Syncing" : "Queued") : "Sync";
+// Icon only, as every row's and card's Sync (#258): its state in the title,
+// the spinning icon while it runs. Only the page's "Sync all" has words.
+export function SyncButton({ source: s, job, onSync }) {
+  const title = job ? (job.state === "running" ? "Syncing: see Jobs" : "Queued: see Jobs")
+    : `Sync: download ${sourceName(s)}'s new posts with ${s.tool}`;
   return (
     <button
       type="button"
-      className={small ? "icon-btn source-sync" : "btn-secondary source-sync"}
+      className="icon-btn source-sync"
       disabled={!!job}
       onClick={e => { e.preventDefault(); onSync(s); }}
-      title={job ? "Its sync is queued or running; see Jobs" : `Download ${sourceName(s)}'s new posts with ${s.tool}`}
+      title={title}
       aria-label={`Sync ${sourceName(s)}`}
     >
-      <Icon name="refresh" size={small ? 15 : 13} className={job?.state === "running" ? "spin" : undefined} />
-      {!small && label}
+      <Icon name="refresh" size={15} className={job?.state === "running" ? "spin" : undefined} />
     </button>
   );
 }

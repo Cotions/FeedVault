@@ -360,6 +360,28 @@ def people(conn):
     return db._memo(conn, ("people",), compute)
 
 
+MAX_QUERY = 200
+
+
+def text(p):
+    """Everything a person is found by in a search (frontend/src/lib/people.js
+    personText, the country by its code here): name, aliases, gender, country,
+    labels, and each account's handles old and new, names, id and aliases.
+    Lowercase, for substring search."""
+    parts = [p.get("name"), *(p.get("aliases") or []), p.get("gender"), p.get("country"), *(p.get("labels") or [])]
+    for a in p.get("accounts") or []:
+        parts += [a.get("handle"), a.get("name"), a.get("id"), *(a.get("aliases") or []),
+                  *(h.get("handle") for h in a.get("handles") or []), *(n.get("name") for n in a.get("names") or [])]
+    return " ".join(str(x) for x in parts if x).lower()
+
+
+def search(found, q):
+    """The people of ``found`` whose text() holds every word of ``q``, any
+    case (people.js matches), in their order."""
+    words = q.lower().split()
+    return [p for p in found if all(w in text(p) for w in words)] if words else list(found)
+
+
 def attributes(conn):
     """What people are described by, for the pickers and filters: labels and
     genders in use, most used first, the gender presets, and the countries

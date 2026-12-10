@@ -710,11 +710,25 @@ export default function Creators() {
     : flashSource.health?.rename || onItsOwn(flashSource) ? `source:${flashSource.id}`
     : flashSource.person ? `person:${flashSource.person.id}`
     : flashSource.account ? `account:${accountKey(flashSource.account)}` : null;
-  const manageShown = manageOpen || newSource || flashKey?.startsWith("source:");
+  const manageShown = manageOpen || newSource || flashKey?.startsWith("source:") || params.get("sources") === "custom";
   // Every source, the ones above first, with "Show all"; Add source's
   // field once asked for (or while something is typed in it).
   const [allSources, setAllSources] = useState(false);
-  const listed = allSources ? [...loose, ...sourceList.filter(src => !loose.includes(src))] : loose;
+  // Settings → Presets links here for a platform's Custom sources
+  // (?sources=custom&platform=…&tool=…, #268): the fold opens on them
+  // alone, with a chip to go back to the usual list.
+  const customOf = params.get("sources") === "custom"
+    ? { platform: params.get("platform") || null, tool: params.get("tool") || null } : null;
+  const customList = customOf ? sourceList.filter(src => src.custom
+    && (!customOf.platform || src.platform === customOf.platform) && (!customOf.tool || src.tool === customOf.tool)) : null;
+  function clearCustom() {
+    setParams(prev => {
+      const out = new URLSearchParams(prev);
+      for (const k of ["sources", "platform", "tool"]) out.delete(k);
+      return out;
+    }, { replace: true });
+  }
+  const listed = customList || (allSources ? [...loose, ...sourceList.filter(src => !loose.includes(src))] : loose);
   const [addOpen, setAddOpen] = useState(false);
   const addShown = addOpen || newSource;
 
@@ -1030,6 +1044,16 @@ export default function Creators() {
                   card; the others are on their cards, "Show all" lists them
                   here too. Add source is a second step, not a field in the way. */}
               <div className="sources-panel-head">
+                {customList ? (
+                  <span className="source-filter-chip" data-testid="custom-sources-filter">
+                    {customOf.platform && <PlatformIcon platform={customOf.platform} size={13} />}
+                    {customOf.platform ? platformLabel(customOf.platform) : "All platforms"}
+                    {customOf.tool && <span className="dim"> · {customOf.tool}</span>}
+                    {" · custom settings · "}{plural(customList.length, "account")}
+                    <button type="button" className="tag-chip-x" aria-label="Show every source" title="Show every source"
+                            onClick={clearCustom}><Icon name="close" size={12} /></button>
+                  </span>
+                ) : (
                 <span className="page-count">
                   {!sourceList.length ? null : listed.length < sourceList.length && !allSources
                     ? [attention > 0 && `${fmtInt(attention)} need${attention === 1 ? "s" : ""} a look`,
@@ -1037,8 +1061,9 @@ export default function Creators() {
                         .filter(Boolean).join(" · ") || "All on their cards"
                     : plural(sourceList.length, "source")}
                 </span>
+                )}
                 <div className="page-head-spacer" />
-                {sourceList.length > loose.length && (
+                {!customList && sourceList.length > loose.length && (
                   <button type="button" className="btn-ghost" aria-pressed={allSources} onClick={() => setAllSources(a => !a)}>
                     {allSources ? "Show fewer" : `Show all ${fmtInt(sourceList.length)}`}
                   </button>

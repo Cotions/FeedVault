@@ -761,19 +761,21 @@ export default function Duplicates() {
   return (
     <div className="trash-page dup-page">
       {head}
-      <div className="feed-filters dup-kinds" role="tablist" aria-label="Kind of duplicate">
-        {KINDS.map(x => (
-          <button
-            key={x.value}
-            type="button"
-            role="tab"
-            aria-selected={kind === x.value}
-            className={`btn-secondary select-toggle${kind === x.value ? " is-on" : ""}`}
-            onClick={() => { setSlider(null); setParams(x.value === "copies" ? {} : { kind: x.value }, { replace: true }); }}
-          >
-            {x.label}
-          </button>
-        ))}
+      <div className="feed-filters dup-kinds">
+        <div className="links-tabs" role="tablist" aria-label="Kind of duplicate">
+          {KINDS.map(x => (
+            <button
+              key={x.value}
+              type="button"
+              role="tab"
+              aria-selected={kind === x.value}
+              className={`links-tab${kind === x.value ? " is-on" : ""}`}
+              onClick={() => { setSlider(null); setParams(x.value === "copies" ? {} : { kind: x.value }, { replace: true }); }}
+            >
+              {x.label}
+            </button>
+          ))}
+        </div>
         <div className="page-head-spacer" />
         {progress}
       </div>

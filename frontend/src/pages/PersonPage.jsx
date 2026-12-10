@@ -173,11 +173,10 @@ export default function PersonPage() {
 
   // Before the person loads, or when they cannot: the same head, with a
   // stand-in title, so nothing jumps when they come.
-  const back = <Link to="/creators" className="btn-secondary btn-back"><Icon name="back" size={15} />Creators</Link>;
   if (!p) {
     return (
       <>
-        <PageHeader title="Person" back={back} />
+        <PageHeader title="Person" />
         <div className="card">
           <div className="empty">
             {error?.status === 404 ? <>No such person. <Link to="/creators" className="text-link">All creators</Link></>
@@ -213,7 +212,6 @@ export default function PersonPage() {
           </form>
         )}
         sub={`${fmtInt(p.count)} posts · ${fmtBytes(p.bytes)}${p.newest ? ` · newest ${fmtAgo(p.newest)}` : ""}`}
-        back={back}
         actions={(
           <ActionMenu label={`More for ${p.name}`} buttonRef={moreRef} items={[
             { label: "Review", icon: "review", to: scoped("/review"), title: "Their posts not reviewed yet" },

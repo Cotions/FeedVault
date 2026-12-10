@@ -56,9 +56,26 @@ test("presets: made in Settings, picked on a source's row; Custom opens at its t
     const counts = await twitter(request);
     expect(counts.sources).toBeGreaterThanOrEqual(2);
     expect(counts.sources).toBe(counts.default_sources + counts.custom);
-    const profiles = n => `${n} profile${n === 1 ? "" : "s"}`;
-    await expect(group.locator(".preset-group-count")).toHaveText(`${profiles(counts.sources)} · ${counts.custom} custom`);
-    await expect(group.locator('.preset-row[data-preset="default"] .preset-count')).toHaveText(profiles(counts.default_sources));
+    const accounts = n => `${n} account${n === 1 ? "" : "s"}`;
+    await expect(group.locator(".preset-group-count")).toHaveText(`${accounts(counts.sources)} · ${counts.custom} custom`);
+    await expect(group.locator('.preset-row[data-preset="default"] .preset-count')).toHaveText(accounts(counts.default_sources));
+
+    // The custom ones have a row too, so the counts add up; it opens them
+    // in Creators → Sources, and only them (#268).
+    const customRow = group.locator('.preset-row[data-preset="custom"]');
+    await expect(customRow.locator(".preset-count")).toHaveText(accounts(counts.custom));
+    await customRow.getByRole("link").click();
+    await expect(page).toHaveURL(/\/creators\?sources=custom&platform=twitter&tool=gallery-dl$/);
+    const filterChip = page.getByTestId("custom-sources-filter");
+    await expect(filterChip).toContainText(`custom settings · ${accounts(counts.custom)}`);
+    const sourceRows = page.locator(".source-list > .source-row");
+    await expect(sourceRows).toHaveCount(counts.custom);
+    await expect(sourceRows.filter({ hasText: "e2e_defaults_own" })).toHaveCount(1);
+    await expect(sourceRows.filter({ hasText: "e2e_defaults_plain" })).toHaveCount(0);
+    await filterChip.getByRole("button", { name: "Show every source" }).click();
+    await expect(page).toHaveURL(/\/creators$/);
+    await page.goto("/settings#presets");
+    await expect(card).toBeVisible();
 
     // The platforms nobody uses wait behind one toggle (#237).
     const shown = await card.locator(".preset-group").count();
@@ -106,7 +123,7 @@ test("presets: made in Settings, picked on a source's row; Custom opens at its t
     expect(made).toMatchObject({ set: ["media", "schedule"], sources: 0 });
     const row = group.locator(`.preset-row[data-preset="${made.id}"]`);
     await expect(row.locator(".preset-summary")).toHaveText("timeline · videos only · weekly");
-    await expect(row.locator(".preset-count")).toHaveText("0 profiles");
+    await expect(row.locator(".preset-count")).toHaveText("0 accounts");
 
     // The source list: one select per row says what it follows.
     await page.goto("/creators");
@@ -184,7 +201,7 @@ test("presets: made in Settings, picked on a source's row; Custom opens at its t
 
     // Deleted: it says who goes back to Default, and they do.
     await page.goto("/settings#presets");
-    await expect(row.locator(".preset-count")).toHaveText("1 profile");
+    await expect(row.locator(".preset-count")).toHaveText("1 account");
     await group.getByRole("button", { name: `Edit ${NAME}, X (gallery-dl)` }).click();
     await editor.getByRole("button", { name: "Delete…" }).click();
     const ask = page.getByRole("alertdialog", { name: `Delete the preset ${NAME}?` });
