@@ -11,6 +11,7 @@ person. An account with no person is shown on its own, as before.
 The person is only in the database; files stay where each tool wrote them.
 """
 import collections
+import functools
 import hashlib
 import json
 import os
@@ -632,6 +633,7 @@ _NOT_HANDLES = {"p", "reel", "reels", "tv", "stories", "explore", "accounts", "i
                 "hashtag", "search", "status", "video", "tag", "discover", "music", "login", "settings"}
 
 
+@functools.lru_cache(maxsize=65536)          # pure: every suggestions() asks again for each account
 def handle_parts(handle):
     """(base, digits): a handle with what people add to a taken one taken
     off (case, dots, underscores and dashes, a leading "the", "real", "its" or
@@ -649,6 +651,7 @@ def handle_parts(handle):
     return (base if len(base) >= 3 else None), h[len(base):]
 
 
+@functools.lru_cache(maxsize=65536)
 def norm_name(name):
     """A display name compared without case, accents, emoji or punctuation;
     None when under 4 letters."""

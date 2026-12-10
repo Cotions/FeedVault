@@ -152,6 +152,9 @@ def env(tmp_path, monkeypatch):
     # No background hashing: tests run passes themselves, on their own database.
     import hashing
     monkeypatch.setattr(hashing, "kick", lambda: None)
+    # The worker's status is module state: errors a test left (a decoder
+    # error it made on purpose) would show in the next test's status.
+    hashing.reset_state()
     yield {"tmp": tmp_path, "media": media, "roots": [str(media)]}
     # A userdata write still pending would fire after FEEDVAULT_CONFIG is
     # restored, into the real data directory.

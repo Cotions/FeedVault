@@ -1475,7 +1475,7 @@ def suggestions(conn, roots):
     the target, as a stray file named after someone else would set its handle.
     None for an account, or a person, set to Don't sync (nosync.py)."""
     def compute(conn):
-        accounts = db.accounts(conn)
+        accounts = db._accounts(conn, sizes=False)     # no bytes: those read every media row
         off = nosync.flags(conn)[0]
         taken = [r[0].rstrip(os.sep) for r in conn.execute("SELECT folder FROM sources WHERE folder != ''")]
         taken_targets = {r[0] for r in conn.execute("SELECT target FROM sources WHERE tool = 'instaloader'")}
