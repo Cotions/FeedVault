@@ -115,14 +115,16 @@ fn main() {
             let stdin = std::io::stdin();
             for line in stdin.lock().lines() {
                 let Ok(line) = line else { break };
-                match parse_library(&line) {
-                    Some(lib) => {
-                        shared.pool.clear();
-                        shared.api.clear();
-                        *shared.library.write().unwrap() = Arc::new(lib);
-                    }
-                    None => eprintln!("[front] ignored a message it cannot read"),
-                }
+                // One it cannot read leaves no library: the old one's
+                // roots may be the ones just removed, so every request goes
+                // to the backend until the next message.
+                let lib = parse_library(&line).unwrap_or_else(|| {
+                    eprintln!("[front] a library message it cannot read: media go to the backend");
+                    Library::default()
+                });
+                shared.pool.clear();
+                shared.api.clear();
+                *shared.library.write().unwrap() = Arc::new(lib);
             }
             std::process::exit(0);
         });

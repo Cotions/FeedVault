@@ -235,11 +235,12 @@ def load(conn, name, data_dir):
                 for stmt in t.insert:
                     conn.execute(stmt, {c: r.get(c) for c in t.columns})
             return conn.execute(f"SELECT COUNT(*) FROM {t.table}").fetchone()[0]
-        before = conn.total_changes
         marks = ", ".join("?" for _ in t.columns)
-        conn.executemany(f"INSERT OR IGNORE INTO {t.table} ({', '.join(t.columns)}) "
-                         f"VALUES ({marks})", [tuple(r.get(c) for c in t.columns) for r in rows])
-        return conn.total_changes - before
+        # rowcount, not total_changes: that one adds the rows triggers write
+        # (db's table_versions counters).
+        return max(0, conn.executemany(f"INSERT OR IGNORE INTO {t.table} ({', '.join(t.columns)}) "
+                                       f"VALUES ({marks})", [tuple(r.get(c) for c in t.columns) for r in rows]
+                                       ).rowcount)
 
 
 def _usable_id(value):

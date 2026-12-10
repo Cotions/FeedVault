@@ -106,17 +106,17 @@ def apply(conn, post_ids, add, remove, now):
             if conn.execute("INSERT OR IGNORE INTO tags(name, created_at) VALUES (?, ?)", (name, now)).rowcount:
                 out["created"].append(name)
             tid = _tag_id(conn, name)
-            before = conn.total_changes
-            conn.executemany("INSERT OR IGNORE INTO post_tags(post_id, tag_id, at) VALUES (?, ?, ?)",
-                             [(i, tid, now) for i in ids])
-            out["added"] += conn.total_changes - before
+            # rowcount, not total_changes: that one adds the rows triggers
+            # write (db's table_versions counters).
+            out["added"] += max(0, conn.executemany(
+                "INSERT OR IGNORE INTO post_tags(post_id, tag_id, at) VALUES (?, ?, ?)",
+                [(i, tid, now) for i in ids]).rowcount)
         for name in dict.fromkeys(remove):
             tid = _tag_id(conn, name)
             if tid is None:
                 continue
-            before = conn.total_changes
-            conn.executemany("DELETE FROM post_tags WHERE post_id = ? AND tag_id = ?", [(i, tid) for i in ids])
-            out["removed"] += conn.total_changes - before
+            out["removed"] += max(0, conn.executemany(
+                "DELETE FROM post_tags WHERE post_id = ? AND tag_id = ?", [(i, tid) for i in ids]).rowcount)
     return out
 
 
@@ -237,10 +237,8 @@ def add_posts(conn, cid, post_ids, now):
 
 def remove_posts(conn, cid, post_ids):
     with conn:
-        before = conn.total_changes
-        conn.executemany("DELETE FROM collection_posts WHERE collection_id = ? AND post_id = ?",
-                         [(cid, p) for p in dict.fromkeys(post_ids)])
-        n = conn.total_changes - before
+        n = max(0, conn.executemany("DELETE FROM collection_posts WHERE collection_id = ? AND post_id = ?",
+                                    [(cid, p) for p in dict.fromkeys(post_ids)]).rowcount)
         conn.execute("UPDATE collections SET cover_post = NULL WHERE id = ? AND cover_post NOT IN "
                      "(SELECT post_id FROM collection_posts WHERE collection_id = ?)", (cid, cid))
     return n
@@ -292,15 +290,12 @@ def carry_over(conn, pairs):
     changed = set()
     with conn:
         for src, dst in pairs:
-            before = conn.total_changes
-            conn.execute("INSERT OR IGNORE INTO post_tags(post_id, tag_id, at) "
-                         "SELECT ?, tag_id, at FROM post_tags WHERE post_id = ?", (dst, src))
-            if conn.total_changes > before:
+            if conn.execute("INSERT OR IGNORE INTO post_tags(post_id, tag_id, at) "
+                            "SELECT ?, tag_id, at FROM post_tags WHERE post_id = ?", (dst, src)).rowcount > 0:
                 changed.add("post_tags")
-            before = conn.total_changes
-            conn.execute("INSERT OR IGNORE INTO collection_posts(collection_id, post_id, position, at) "
-                         "SELECT collection_id, ?, position, at FROM collection_posts WHERE post_id = ?", (dst, src))
-            if conn.total_changes > before:
+            if conn.execute("INSERT OR IGNORE INTO collection_posts(collection_id, post_id, position, at) "
+                            "SELECT collection_id, ?, position, at FROM collection_posts WHERE post_id = ?",
+                            (dst, src)).rowcount > 0:
                 changed.add("collection_posts")
     return sorted(changed)
 

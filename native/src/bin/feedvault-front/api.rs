@@ -197,6 +197,11 @@ fn asked(req: &Request<Incoming>) -> Option<(Option<String>, bool)> {
     if req.method() != Method::GET {
         return None;
     }
+    // An absolute-form target: its authority is the Host the backend
+    // reads (proxy::target_host), so the backend decides.
+    if crate::proxy::target_host(req.uri()).is_some() {
+        return None;
+    }
     let host = one(req, "host").ok()??;
     if !werk::ALLOWED_HOSTS.contains(&werk::host_only(host).as_str()) {
         return None;
