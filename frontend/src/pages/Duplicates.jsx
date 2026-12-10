@@ -24,6 +24,11 @@ const STATUS_POLL_MS = 2000;
 const THRESHOLD_MAX = 10;  // the backend's; see docs/API.md "Duplicates"
 const SLIDER_DELAY_MS = 300;
 const RESTORE_MAX = 5000;  // keys per /api/trash/restore
+// A group of more members than this (one creator's many reposts of one
+// video) shows COLLAPSED_SHOWN of them, the suggested one among them, until
+// "Show all"; the hidden ones keep their marks.
+const COLLAPSE_OVER = 12;
+const COLLAPSED_SHOWN = 8;
 // "Keep one in every group" goes kind by kind: copies first (a post's extra
 // downloads go while the post stays), then similar (all in one call, so
 // their groups are checked against one build), then content.
@@ -247,8 +252,20 @@ function Member({ m, group, md, picture, onTrash, onMode, onView, disabled }) {
   );
 }
 
+// Indexes of the members a group shows: all, or when ``collapsed`` the first
+// COLLAPSED_SHOWN with the suggested one in the last place if it is further on.
+function shownMembers(g, collapsed) {
+  const all = g.members.map((_, i) => i);
+  if (!collapsed) return all;
+  const first = all.slice(0, COLLAPSED_SHOWN);
+  const at = g.members.findIndex(m => m.id === g.suggested);
+  if (at >= COLLAPSED_SHOWN) first[COLLAPSED_SHOWN - 1] = at;
+  return first;
+}
+
 function Group({ g, index, busy, selectMode, selectable: canSelect, selected, onToggle, onResolve, onDismiss, bulk }) {
   const [viewing, setViewing] = useState(null);       // index of the member open in the compare view
+  const [allShown, setAllShown] = useState(false);
   const [plan, setPlan] = useState(() => defaultPlan(g));
   const [seen, setSeen] = useState(`${g.id}:${g.suggested}`);
   if (`${g.id}:${g.suggested}` !== seen) {           // a reload changed the members or the suggestion: start over
@@ -264,6 +281,8 @@ function Group({ g, index, busy, selectMode, selectable: canSelect, selected, on
   const parts = g.members.filter(m => md[m.id].mode === "picture").length;
   const allGo = whole === g.members.length;
   const selectable = selectMode && canSelect;
+  const collapsible = g.members.length > COLLAPSE_OVER;
+  const shown = shownMembers(g, collapsible && !allShown);
 
   const setMode = (id, mode) => setPlan(p => ({ ...p, [id]: mode }));
   const setTrash = (id, on) => setPlan(p => ({ ...p, [id]: on ? trashMode(g, g.members.find(m => m.id === id), p) : "keep" }));
@@ -357,12 +376,24 @@ function Group({ g, index, busy, selectMode, selectable: canSelect, selected, on
         )}
       </div>
       <div className="dup-members" onClick={selectable ? toggle : undefined}>
-        {g.members.map((m, i) => (
-          <Member key={m.id} m={m} group={g} md={md[m.id]} picture={pictureItems(g, m, plan).length}
-            onTrash={setTrash} onMode={setMode} disabled={busy || selectMode}
-            onView={g.kind === "similar" && !selectMode ? () => setViewing(i) : undefined} />
-        ))}
+        {shown.map(i => {
+          const m = g.members[i];
+          return (
+            <Member key={m.id} m={m} group={g} md={md[m.id]} picture={pictureItems(g, m, plan).length}
+              onTrash={setTrash} onMode={setMode} disabled={busy || selectMode}
+              onView={g.kind === "similar" && !selectMode ? () => setViewing(i) : undefined} />
+          );
+        })}
       </div>
+      {collapsible && (
+        <div className="dup-more">
+          <button type="button" className="btn-secondary" onClick={() => setAllShown(v => !v)} aria-expanded={allShown}
+            title={allShown ? undefined : "The hidden ones keep their marks: the trash button counts them"}>
+            {allShown ? "Show fewer" : `Show all ${plural(g.members.length, g.kind === "copies" ? "copy" : "post", g.kind === "copies" ? "copies" : undefined)}`}
+          </button>
+          {!allShown && <span className="dup-more-note">{g.members.length - shown.length} more not shown</span>}
+        </div>
+      )}
       {!selectMode && (
         <div className="dup-group-foot">
           <button

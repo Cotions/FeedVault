@@ -36,7 +36,9 @@ import trash
 KINDS = ("copies", "content", "similar")
 # A file shared by more posts than this (a placeholder image, a watermark
 # card) does not link them into one group: they are not reposts of each other.
-# The same goes for a picture near that many others.
+# The same goes for a picture near that many others. Unless every one of those
+# posts is by one account: a creator who reposts the same videos many times
+# (see _one_account).
 MAX_SHARED = 20
 # Near matches: how many of the 64 dHash bits may differ, by default (config
 # "similar_threshold") and at most. Past 10 the lookup slows down (see
@@ -330,16 +332,41 @@ CONTENT_SQL = """
     WHERE m.missing = 0 AND m.size = h.size"""
 
 
+def _accounts(conn, post_ids):
+    """post id -> (platform, author id) of those posts, the author id None
+    when the metadata has none."""
+    ids, out = list(post_ids), {}
+    for n in range(0, len(ids), 500):
+        part = ids[n:n + 500]
+        out.update((r[0], (r[1], r[2] or None)) for r in conn.execute(
+            f"SELECT id, platform, author_id FROM posts WHERE id IN ({', '.join('?' * len(part))})", part))
+    return out
+
+
+def _one_account(posts, accounts):
+    """True when every post of ``posts`` is by one known account: past
+    MAX_SHARED they are still one creator's reposts of one file, not a
+    placeholder shared across accounts."""
+    found = {accounts.get(p) for p in posts}
+    if len(found) != 1:
+        return False
+    account = found.pop()
+    return account is not None and account[1] is not None
+
+
 def _content_components(conn, hashes=None):
     """Lists of posts sharing a file (same size and full sha1), joined: read
     from the digests more than one file has (CONTENT_SQL), not from every
-    media row."""
+    media row. A file shared by more than MAX_SHARED posts links them only
+    when they are all one account's."""
     by_digest = {}
     for post_id, size, full in conn.execute(CONTENT_SQL):
         by_digest.setdefault((size, full), set()).add(post_id)
+    crowded = [posts for posts in by_digest.values() if len(posts) > MAX_SHARED]
+    accounts = _accounts(conn, set().union(*crowded)) if crowded else {}
     links = []
     for posts in by_digest.values():
-        if 1 < len(posts) <= MAX_SHARED:
+        if 1 < len(posts) and (len(posts) <= MAX_SHARED or _one_account(posts, accounts)):
             first, *rest = sorted(posts)
             links += [(first, p) for p in rest]
     return _components(links)
@@ -445,7 +472,8 @@ def _pictures(conn, hashes=None):
 def _near_links(conn, hashes, threshold, pause=None):
     """[(picture a, picture b, bits apart)] between different posts that are
     not already one content group, leaving out pictures near more than
-    MAX_SHARED other posts. ``pause``: see near_pairs_uncached."""
+    MAX_SHARED other posts, unless all of them and the picture's own post are
+    one account's. ``pause``: see near_pairs_uncached."""
     pics = _pictures(conn, hashes)
     content = {p: n for n, ids in enumerate(_content_components(conn, hashes)) for p in ids}
     links, near = [], {}
@@ -456,7 +484,10 @@ def _near_links(conn, hashes, threshold, pause=None):
         links.append((a, b, (a[2] ^ b[2]).bit_count()))
         near.setdefault(a, set()).add(b[0])
         near.setdefault(b, set()).add(a[0])
-    return [link for link in links if len(near[link[0]]) <= MAX_SHARED and len(near[link[1]]) <= MAX_SHARED]
+    crowded = [(pic, posts) for pic, posts in near.items() if len(posts) > MAX_SHARED]
+    accounts = _accounts(conn, {p for pic, posts in crowded for p in (pic[0], *posts)}) if crowded else {}
+    left_out = {pic for pic, posts in crowded if not _one_account(posts | {pic[0]}, accounts)}
+    return [link for link in links if link[0] not in left_out and link[1] not in left_out]
 
 
 def _stars(links):
