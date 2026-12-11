@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { getPost, deleteItems, getTags, applyTags, setDecision } from "../lib/api";
+import { getPost, deleteItems, getTags, applyTags, linkAccounts, setDecision } from "../lib/api";
+import { personPath } from "../lib/people";
 import { setTagColors } from "../lib/tagColors";
 import { useApi } from "../lib/useApi";
 import { useScan } from "../lib/scan";
@@ -16,6 +17,7 @@ import DeleteErrors from "../components/DeleteErrors";
 import TagChips from "../components/TagChips";
 import TagInput from "../components/TagInput";
 import CollectionDialog from "../components/CollectionDialog";
+import PersonLinkDialog from "../components/PersonLinkDialog";
 import PageHeader from "../components/PageHeader";
 import PageFrame from "../components/PageFrame";
 import { browseAt, browseMoved } from "../lib/browse";
@@ -110,6 +112,7 @@ export default function PostPage() {
   const [decided,   setDecided]   = useState({});    // post id -> decision set here ("keep" or null)
   const [keeping,   setKeeping]   = useState(false);
   const [help,      setHelp]      = useState(false);
+  const [linkingPerson, setLinkingPerson] = useState(false);   // the author's account, to a person
   const tagRef = useRef(null);
 
   // Back returns to the feed exactly as it was (filters, scroll) when we came
@@ -359,6 +362,17 @@ export default function PostPage() {
         </div>
       )}
 
+      {linkingPerson && (
+        <PersonLinkDialog
+          title={`Link @${handle} to…`}
+          sub={`${platformLabel(post.platform)} account: its posts show on the person's page.`}
+          startName={post.author?.name || handle}
+          linkTo={person => linkAccounts(person.id, { add: [{ platform: post.platform, id: post.author.id }] })}
+          onDone={person => { toast(`@${handle} is now ${person.name}'s.`); reload(); }}
+          onClose={() => setLinkingPerson(false)}
+        />
+      )}
+
       {help && (
         <div className="review-help" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={() => setHelp(false)}>
           <div className="review-help-box" ref={helpRef} onClick={e => e.stopPropagation()}>
@@ -393,6 +407,15 @@ export default function PostPage() {
               <div className="post-byline-id">
                 <Link to={authorFeedPath(post.platform, post.author)} className="post-byline-handle">@{handle}</Link>
                 {post.author?.name && post.author.name !== handle && <span className="post-byline-name">{post.author.name}</span>}
+                {/* The person the account is linked to, else a way to link it (an existing person or a new one). */}
+                {post.person
+                  ? <Link to={personPath(post.person.id)} className="post-byline-person" title={`${post.person.name}'s page`}>
+                      <Icon name="users" size={13} />{post.person.name}
+                    </Link>
+                  : post.author?.id != null &&
+                    <button type="button" className="post-byline-person" onClick={() => setLinkingPerson(true)}>
+                      <Icon name="plus" size={13} />Link to a person
+                    </button>}
               </div>
               <span className="chip post-platform">{platformLabel(post.platform)}</span>
               <span className="chip">{post.kind}</span>

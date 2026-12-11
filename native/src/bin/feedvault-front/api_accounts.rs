@@ -415,6 +415,35 @@ fn compute_accounts(r: &Reader<'_>) -> R<Accounts> {
     })
 }
 
+/// app.get_post's ``person``: the person the post's author account (an
+/// alias read as its account, people.canonical) is linked to, {id, name},
+/// or null; null too for a post without an author id.
+pub fn author_person(db: &ApiDb, r: &Reader<'_>, post: &J) -> R<J> {
+    let field = |o: &J, key: &str| match o {
+        J::Obj(pairs) => pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone()),
+        _ => None,
+    };
+    let platform = match field(post, "platform") {
+        Some(J::Str(p)) => p,
+        _ => return Ok(J::Null),
+    };
+    let author = match field(post, "author").and_then(|a| field(&a, "id")) {
+        Some(J::Str(id)) if !id.is_empty() => id,
+        _ => return Ok(J::Null),
+    };
+    let all = accounts(db, r)?;
+    let key = (platform.clone(), author);
+    let key = match all.alias.get(&key) {
+        Some(target) => (platform, target.clone()),
+        None => key,
+    };
+    Ok(all
+        .by_key
+        .get(&key)
+        .and_then(|a| a.person.as_ref())
+        .map_or(J::Null, |p| p.json()))
+}
+
 /// db.accounts(), cached until the next write.
 pub fn accounts(db: &ApiDb, r: &Reader<'_>) -> R<Arc<Accounts>> {
     db.memo(r, "accounts", compute_accounts)

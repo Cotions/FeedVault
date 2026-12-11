@@ -1,11 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import {
-  acceptRename, createPerson, createSource, cancelJob, dismissRename, getPeople, giveSourceTool, resolveSource,
+  acceptRename, createSource, cancelJob, dismissRename, giveSourceTool, resolveSource,
   setSourcePerson, updateSource,
 } from "../lib/api";
-import { useApi } from "../lib/useApi";
 import { useToast } from "../lib/toast";
 import { useJobs } from "../lib/jobs";
 import { DOWNLOADS, ERRORS, SETUP_ERRORS, downloadWanted, sourceName } from "../lib/sources";
@@ -22,8 +20,7 @@ import PlatformIcon from "./PlatformIcon";
 import ConfirmDialog from "./ConfirmDialog";
 import DiscardDialog from "./DiscardDialog";
 import { useUnsaved } from "../lib/unsaved";
-import { focusLost, restoreFocus, trapTab } from "../lib/layout";
-import PersonPicker from "./PersonPicker";
+import PersonLinkDialog from "./PersonLinkDialog";
 import SourceOptions, { NoFfmpeg } from "./SourceOptions";
 import { OptionsSheet } from "./SettingsForm";
 import { PresetChoices, PresetPicker, SaveAsPresetDialog, StarterPresetsDialog, StarterPrompt } from "./PresetPicker";
@@ -691,93 +688,23 @@ function ProfileDownloadDialog({ source: s, onClose, onSaved }) {
   );
 }
 
-/* Who a source shows with: a person there is (PersonPicker), or a new one
-   by name (its handle to start with). Escape or a click beside it closes
-   it, Tab stays inside, focus goes back where it was. The backend takes
-   its account along (docs/API.md "Sources").
+/* Who a source shows with: a person there is, or a new one by name (its
+   handle to start with). The backend takes its account along (docs/API.md
+   "Sources").
 
    Props: source, onClose, onLinked(source) */
 export function SourcePersonDialog({ source: s, onClose, onLinked }) {
   const toast = useToast();
-  const boxRef = useRef(null);
-  const titleId = useId();
-  const nameId = useId();
-  const { data: people } = useApi(getPeople, "");
-  const [active, setActive] = useState(null);
-  const [name,   setName]   = useState(s.tool === "instaloader" ? s.target : "");
-  const [busy,   setBusy]   = useState(false);
-  const [error,  setError]  = useState(null);
-  const others = (people || []).filter(p => p.id !== s.person?.id);
-  useEffect(() => {
-    const prev = document.activeElement;
-    return () => restoreFocus(prev);
-  }, []);
-  useEffect(() => {
-    function onKey(e) {
-      if (!focusLost()) return;
-      if (e.key === "Escape") { e.preventDefault(); onClose(); }
-      else trapTab(e, boxRef.current);
-    }
-    document.addEventListener("keydown", onKey, true);
-    return () => document.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
-
-  // To a person: one there is, or (``make``, a name) a new one.
-  async function link(person, make = null) {
-    setBusy(true);
-    setError(null);
-    try {
-      if (make) {
-        const r = await createPerson(make);
-        if (!r?.ok) { setError(r?.error || "Could not create the person."); return; }
-        person = r.person;
-      }
-      const r = await setSourcePerson(s.id, person.id);
-      if (!r?.ok) { setError(r?.error || "Could not link."); return; }
-      toast(`${sourceName(s)} is now ${person.name}'s.`);
-      onLinked?.(r.source);
-      onClose();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return createPortal(
-    <div className="modal-overlay"
-         onKeyDown={e => {
-           if (e.key === "Escape" && !e.nativeEvent.isComposing) { e.stopPropagation(); e.preventDefault(); onClose(); return; }
-           trapTab(e, boxRef.current);
-         }}
-         onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={boxRef} className="modal assign-modal" role="dialog" aria-modal="true"
-           aria-labelledby={titleId} aria-busy={busy || undefined}>
-        <h2 id={titleId} className="modal-title">
-          <Icon name="users" size={16} />{s.person ? `Move ${sourceName(s)} to…` : `Link ${sourceName(s)} to…`}
-        </h2>
-        {s.person && <p className="creator-sub">Now {s.person.name}&apos;s{s.account ? "; its account moves with it" : ""}.</p>}
-        <div className="link-assign-pick">
-          <PersonPicker people={people ? others : null} recent={[]} active={active} onActive={setActive} label="Person"
-                        none={false} disabled={busy} autoFocus
-                        onPick={o => { if (!busy && o?.person) link(o.person); }} />
-        </div>
-        <form className="source-person-new" onSubmit={e => { e.preventDefault(); if (name.trim()) link(null, name.trim()); }}>
-          <label htmlFor={nameId} className="creator-sub">Or a new person</label>
-          <input id={nameId} type="text" maxLength={64} value={name} disabled={busy} placeholder="Name"
-                 onChange={e => setName(e.target.value)} />
-          <button type="submit" className="btn-secondary" disabled={busy || !name.trim()}>
-            <Icon name="plus" size={14} />Create and link
-          </button>
-        </form>
-        {error && <div className="msg err" role="alert">{error}</div>}
-        <div className="link-assign-foot">
-          <span className="quick-add-hint dim"><kbd>↑</kbd><kbd>↓</kbd> choose · <kbd>Enter</kbd> link · <kbd>Esc</kbd> cancel</span>
-          <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+  return (
+    <PersonLinkDialog
+      title={s.person ? `Move ${sourceName(s)} to…` : `Link ${sourceName(s)} to…`}
+      sub={s.person ? `Now ${s.person.name}'s${s.account ? "; its account moves with it" : ""}.` : null}
+      startName={s.tool === "instaloader" ? s.target : ""}
+      exclude={s.person?.id ?? null}
+      linkTo={person => setSourcePerson(s.id, person.id)}
+      onDone={(person, r) => { toast(`${sourceName(s)} is now ${person.name}'s.`); onLinked?.(r.source); }}
+      onClose={onClose}
+    />
   );
 }
 
