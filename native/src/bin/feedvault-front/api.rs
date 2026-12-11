@@ -285,7 +285,11 @@ fn answer(api: &ApiDb, lib: &Library, route: &Route, query: &Query) -> R<(Status
             )),
         },
         Route::Post(p, id) => match crate::api_posts::get_post(&r, p, id, env)? {
-            Some(j) => ok(j),
+            Some(mut j) => {
+                let person = crate::api_accounts::author_person(api, &r, &j)?;
+                j.set("person", person);
+                ok(j)
+            }
             None => Ok((
                 StatusCode::NOT_FOUND,
                 obj([("ok", J::Bool(false)), ("error", "not found".into())]),
