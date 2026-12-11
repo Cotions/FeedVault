@@ -20,7 +20,14 @@ source's folder (gather). Wherever it went, the post is noted in
 ``saved_posts`` (remember), so it never seeds a sync's stamp.
 
 Same lock group and pause as instaloader syncs: one instaloader at a time.
+
+Several posts picked on a page are one job (BATCH, kind
+``instaloader-posts``): one instaloader run with every shortcode as a
+target, each post in a folder of its own under one saving folder
+(``saving/batch.<hash>/<shortcode>``), then placed, indexed and noted as a
+single save is. A post that fails does not stop the others.
 """
+import hashlib
 import json
 import lzma
 import os
@@ -47,7 +54,9 @@ SHORTCODE_RE = re.compile(r"[A-Za-z0-9_-]{5,40}", re.ASCII)
 SAVED = sources.SAVED                          # under the first media root: posts of owners with no folder
 QUEUE_MAX_DEFAULT = 20                         # Save jobs queued or running at once (config save_queue_max)
 QUEUE_MAX_LIMIT = 500
-KINDS = {KIND}                                 # every Save kind (save_tools adds gallery-dl's and yt-dlp's)
+BATCH = "instaloader-posts"                    # several posts, one run
+BATCH_MAX = 50                                 # posts one request (and one batch job) saves at most
+KINDS = {KIND, BATCH}                          # every Save kind (save_tools adds gallery-dl's and yt-dlp's)
 
 
 def valid_shortcode(value):
@@ -332,6 +341,22 @@ MESSAGES = {
 NO_SESSION = "Private post and no login in use: set one that follows its account in Settings → Tools"
 
 
+def _why(lines):
+    """(error, its line scrubbed, the message for people): what the output
+    of a failed run says went wrong."""
+    error, line = sync.classify(lines, FAILURES)
+    line = health.scrub(line)
+    message = MESSAGES[error]
+    if error == "private" and sync.settings()["session"]["mode"] == "none":
+        message = NO_SESSION                   # the setting _build read: a save has no session of its own
+    lacks = sync._setup("instaloader", lines) if error == "generic" else None
+    if lacks:                                  # its install's doing (browser_cookie3), not the post's
+        error, line, message = "setup", health.scrub(lacks[0]), lacks[1]
+    if error == "generic" and line:
+        message = f"{message}: {line[:200]}"
+    return error, line, message
+
+
 def _outcome(params, code, lines, index, note=None):
     shortcode = _shortcode(params)
     stage = staging(shortcode)
@@ -370,16 +395,7 @@ def _outcome(params, code, lines, index, note=None):
     if code == 0:
         result["error"] = "generic"
         return "failed", result, "instaloader saved no post"
-    result["error"], line = sync.classify(lines, FAILURES)
-    result["line"] = health.scrub(line)
-    message = MESSAGES[result["error"]]
-    if result["error"] == "private" and sync.settings()["session"]["mode"] == "none":
-        message = NO_SESSION                   # the setting _build read: a save has no session of its own
-    lacks = sync._setup("instaloader", lines) if result["error"] == "generic" else None
-    if lacks:                                  # its install's doing (browser_cookie3), not the post's
-        result["error"], result["line"], message = "setup", health.scrub(lacks[0]), lacks[1]
-    if result["error"] == "generic" and result["line"]:
-        message = f"{message}: {result['line'][:200]}"
+    result["error"], result["line"], message = _why(lines)
     return "failed", result, message
 
 
@@ -395,6 +411,134 @@ jobs.register(KIND, label="Save a post", params={"shortcode": {"type": "text", "
               build=_build, group=sync.GROUP, start=_start, outcome=_outcome, ended=_ended,
               pause=lambda params: sync.settings()["pause"],
               describe=lambda params, argv: f"Save post {params.get('shortcode')}")
+
+
+# ---------------------------------------------------------------------------
+# Several posts, one run
+# ---------------------------------------------------------------------------
+
+def codes_of(params):
+    """A batch job's shortcodes: its ``shortcodes`` param, comma separated,
+    each checked, none twice."""
+    text = params.get("shortcodes")
+    codes = text.split(",") if isinstance(text, str) else []
+    if not 1 <= len(codes) <= BATCH_MAX or len(set(codes)) != len(codes) or not all(map(valid_shortcode, codes)):
+        raise jobs.BadRequest(f"shortcodes must be 1 to {BATCH_MAX} different shortcodes, comma separated")
+    return codes
+
+
+def batch_staging(codes, cfg=None):
+    """A batch's saving folder, named after its shortcodes (a ``.`` in its
+    name: never a single save's folder, which is a shortcode)."""
+    name = "batch." + hashlib.sha256(",".join(codes).encode()).hexdigest()[:16]
+    return os.path.join((cfg or config.load())["data_directory"], "instaloader", "saving", name)
+
+
+def _build_batch(params):
+    codes = codes_of(params)
+    cfg = config.load()
+    if not cfg["media_roots"]:
+        raise jobs.BadRequest("add a media root in Settings first")
+    # Each post in its own folder: instaloader formats the pattern per post.
+    return {"tool": "instaloader", "args": [
+        "--dirname-pattern", os.path.join(sync._escape(batch_staging(codes, cfg)), "{shortcode}"),
+        "--filename-pattern", "{shortcode}",
+        *sync.session_flags(sync.settings(cfg)["session"]),
+        "--", *("-" + c for c in codes),
+    ]}
+
+
+def _start_batch(params, note, argv=None):
+    stage = batch_staging(codes_of(params))
+    _clear(stage)
+    config.make_private_dir(stage)
+
+
+def _about(code, lines):
+    """The output lines (as a job keeps them: number and text) that name a
+    post's target (``-<shortcode>``)."""
+    target = re.compile(r"(?<![\w-])-" + re.escape(code) + r"(?![\w-])", re.ASCII)
+    return [line for line in lines if target.search(line[1])]
+
+
+def _outcome_batch(params, code, lines, index, note=None):
+    codes = codes_of(params)
+    cfg = config.load()
+    stage, roots = batch_staging(codes, cfg), cfg["media_roots"]
+    result = {"posts": [], "failed": {}, "folders": [], "added": 0, "updated": 0, "error": None, "line": None}
+    pids = {c: f"instagram:{c}" for c in codes}
+    had = set(db.saved_ids(db.connect(), list(pids.values())))     # before their files move in
+
+    def say(c, text):
+        print(f"[save] {c}: {text}")
+        if note:
+            note(f"{c}: {text}")
+    placed, broken = {}, {}
+    for c in codes:
+        sub = os.path.join(stage, c)
+        if not roots or not os.path.isdir(sub):
+            continue
+        try:
+            folder, _ = _place(c, sub, roots, lambda text, c=c: say(c, text))
+        except OSError as e:                   # a folder that cannot be made or written
+            broken[c] = f"Downloaded, but could not move the files: {e.strerror or e}"
+            say(c, broken[c])
+            continue
+        if folder:
+            placed[c] = folder
+    _clear(stage)
+    conn = db.connect()
+    if placed:
+        folders = list(dict.fromkeys(placed.values()))
+        report = scanner.index_dirs(roots, folders, new=True)
+        result.update(folders=folders, added=report["added"], updated=report["updated"])
+        now = set(db.saved_ids(conn, [pids[c] for c in placed]))
+        for c in placed:
+            if pids[c] in now:
+                result["posts"].append(pids[c])
+                if pids[c] not in had:         # not one a sync got in the meantime
+                    remember(conn, pids[c])
+    whole = _why(lines) if code != 0 else ("generic", None, "instaloader saved no post")
+    for c in codes:
+        if pids[c] in result["posts"]:
+            continue
+        if c in broken:
+            error, message = "generic", broken[c]
+        else:
+            mine = _about(c, lines) if code != 0 else []
+            error, _, message = _why(mine) if mine else whole
+        result["failed"][pids[c]] = {"error": error, "message": message}
+    n, saved = len(codes), len(result["posts"])
+    if saved == n:
+        return "done", result, f"Saved {n} post{'' if n == 1 else 's'}"
+    if saved:
+        return "done", result, f"Saved {saved} of {n} posts; {n - saved} not saved"
+    result["error"], result["line"], message = whole
+    first = next(iter(result["failed"].values()))
+    if all(f == first for f in result["failed"].values()):   # one reason for all: say that one
+        result["error"], message = first["error"], first["message"]
+    return "failed", result, message
+
+
+def _ended_batch(job):
+    """As _ended, for a batch's saving folder."""
+    try:
+        codes = codes_of(job["params"])
+    except jobs.BadRequest:
+        return
+    if job["started_at"] is not None:
+        _clear(batch_staging(codes))
+
+
+def _count(params):
+    text = params.get("shortcodes")
+    return len(text.split(",")) if isinstance(text, str) else 0
+
+
+jobs.register(BATCH, label="Save posts", params={"shortcodes": {"type": "text", "max": BATCH_MAX * 41}},
+              build=_build_batch, group=sync.GROUP, start=_start_batch, outcome=_outcome_batch, ended=_ended_batch,
+              pause=lambda params: sync.settings()["pause"],
+              describe=lambda params, argv: f"Save {_count(params)} post{'' if _count(params) == 1 else 's'}")
 
 
 # ---------------------------------------------------------------------------
@@ -431,21 +575,64 @@ def submit(shortcode):
     """Queue a save: (the job's public dict, whether it was already queued
     or running). A shortcode with a Save job active gets that job back; one
     more than queue_max() active Save jobs raises Full."""
-    return queue(KIND, {"shortcode": shortcode}, ("shortcode",))
+    return queue(KIND, {"shortcode": shortcode}, ("shortcode",), lambda active: _holding(active, shortcode))
 
 
-def queue(kind, params, same):
+def _holding(active, shortcode):
+    """The active Save job that saves an Instagram post: its own, or the
+    batch it is in."""
+    for j in active:
+        if j["kind"] == KIND and j["params"].get("shortcode") == shortcode:
+            return j
+        if j["kind"] == BATCH and shortcode in str(j["params"].get("shortcodes", "")).split(","):
+            return j
+    return None
+
+
+def _full(limit):
+    return Full(f"{limit} post{'' if limit == 1 else 's'} {'is' if limit == 1 else 'are'} already "
+                "waiting to be saved; try again once some are done")
+
+
+def queue(kind, params, same, held=None):
     """submit() for any Save kind (KINDS): the job of that kind whose params
-    ``same`` (their names) match is returned instead of a new one; the limit
-    counts Save jobs of every kind."""
+    ``same`` (their names) match is returned instead of a new one, or the
+    one ``held`` finds among the active Save jobs; the limit counts Save
+    jobs of every kind (a batch is one)."""
     with _submitting:
         active = [j for j in jobs.active() if j["kind"] in KINDS]
         match = next((j for j in active if j["kind"] == kind
                       and all(j["params"].get(k) == params.get(k) for k in same)), None)
+        if match is None and held is not None:
+            match = held(active)
         if match is not None:
             return match, True
         limit = queue_max()
         if len(active) >= limit:
-            raise Full(f"{limit} post{'' if limit == 1 else 's'} {'is' if limit == 1 else 'are'} already "
-                       "waiting to be saved; try again once some are done")
+            raise _full(limit)
         return jobs.submit(kind, params), False
+
+
+def submit_batch(shortcodes):
+    """Queue several Instagram posts as one job: {shortcode: (the job's
+    public dict, whether it was already queued or running)}. A shortcode a
+    Save job already holds gets that job; the others share one new job (a
+    lone one, a single save's), or each the Full that refused it."""
+    out = {}
+    with _submitting:
+        active = [j for j in jobs.active() if j["kind"] in KINDS]
+        fresh = []
+        for code in dict.fromkeys(shortcodes):
+            job = _holding(active, code)
+            if job is not None:
+                out[code] = (job, True)
+            else:
+                fresh.append(code)
+        if not fresh:
+            return out
+        limit = queue_max()
+        if len(active) >= limit:
+            return {**out, **dict.fromkeys(fresh, _full(limit))}
+        job = jobs.submit(KIND, {"shortcode": fresh[0]}) if len(fresh) == 1 \
+            else jobs.submit(BATCH, {"shortcodes": ",".join(fresh)})
+        return {**out, **dict.fromkeys(fresh, (job, False))}

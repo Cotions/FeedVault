@@ -644,3 +644,154 @@ def test_saved_posts_are_user_data(env, client, fake):
         conn.execute("DELETE FROM saved_posts")
     assert userdata.load(conn, "saved_posts", config.load()["data_directory"]) == 1
     assert [r[0] for r in conn.execute("SELECT post_id FROM saved_posts")] == ["instagram:CDORASEP001"]
+
+
+# ---------------------------------------------------------------------------
+# Several posts, one job (POST /api/save/batch)
+# ---------------------------------------------------------------------------
+
+TWO, THREE = "CSAVEME0002", "CSAVEME0003"
+
+
+def three(handle="carol.cooks", uid=777):
+    return {handle: {"id": uid, "name": handle.title(), "posts": [
+        {"shortcode": c, "ts": TS + (10 + i) * DAY, "caption": f"post {i}", "kind": "image"}
+        for i, c in enumerate((CODE, TWO, THREE))]}}
+
+
+def ig(code):
+    return {"platform": "instagram", "shortcode": code}
+
+
+def save_batch(client, codes, status=200):
+    return post(client, "/api/save/batch", {"posts": [ig(c) for c in codes]}, status)
+
+
+def test_batch_is_one_job_and_one_run(env, client, fake):
+    folder = carol_archive(env)
+    add_source(client, folder=str(folder))
+    fake.set(three())
+    r = save_batch(client, [CODE, TWO, THREE])
+    jobs_ = {x["job"]["id"] for x in r["results"]}
+    assert r["ok"] is True and len(jobs_) == 1
+    assert all(x == {"ok": True, "have": False, "job": r["results"][0]["job"], "existing": False} for x in r["results"])
+    job = ended(jobs_.pop())
+    stage = save.batch_staging([CODE, TWO, THREE])
+    assert job["argv"] == ["instaloader", "--dirname-pattern", os.path.join(stage, "{shortcode}"),
+                           "--filename-pattern", "{shortcode}", "--", "-" + CODE, "-" + TWO, "-" + THREE]
+    assert (job["kind"], job["group"], job["label"], job["params"]) == \
+        (save.BATCH, "instaloader", "Save 3 posts", {"shortcodes": f"{CODE},{TWO},{THREE}"})
+    assert (job["state"], job["message"]) == ("done", "Saved 3 posts")
+    assert job["result"]["posts"] == [f"instagram:{c}" for c in (CODE, TWO, THREE)]
+    assert job["result"]["failed"] == {} and job["result"]["folders"] == [str(folder)]
+    assert job["result"]["added"] == 3
+    assert len(fake.runs()) == 1 and not os.path.exists(stage)
+    conn = db.connect()
+    assert save.saved_posts(conn) == {f"instagram:{c}" for c in (CODE, TWO, THREE)}
+    # Named as the folder's files are, each post's own.
+    names = os.listdir(folder)
+    assert all(any(c in n and n.endswith(".jpg") for n in names) for c in (CODE, TWO, THREE))
+
+
+def test_batch_posts_go_each_to_their_owners_folder(env, client, fake):
+    folder = carol_archive(env)
+    add_source(client, folder=str(folder))
+    fake.set({**profile(), **profile(TWO, handle="dora.draws", uid=888)})
+    r = save_batch(client, [CODE, TWO])
+    job = ended(r["results"][0]["job"]["id"])
+    assert job["state"] == "done"
+    assert job["result"]["folders"] == [str(folder), os.path.join(config.load()["media_roots"][0], save.SAVED)]
+
+
+def test_batch_keeps_what_it_got_when_a_post_fails(env, client, fake):
+    fake.set(three())
+    r = save_batch(client, [CODE, "CNOSUCHPOST", THREE])
+    job = ended(r["results"][0]["job"]["id"])
+    assert (job["state"], job["message"]) == ("done", "Saved 2 of 3 posts; 1 not saved")
+    assert job["result"]["posts"] == [f"instagram:{CODE}", f"instagram:{THREE}"]
+    assert job["result"]["failed"] == {"instagram:CNOSUCHPOST": {
+        "error": "not_found", "message": save.MESSAGES["not_found"]}}
+
+
+def test_batch_where_nothing_is_saved_fails_with_the_reason(env, client, fake):
+    fake.set(three(), fail="429")
+    job = ended(save_batch(client, [CODE, TWO])["results"][0]["job"]["id"])
+    assert (job["state"], job["result"]["error"], job["message"]) == \
+        ("failed", "rate_limited", save.MESSAGES["rate_limited"])
+    assert job["result"]["posts"] == []
+    assert set(job["result"]["failed"]) == {f"instagram:{CODE}", f"instagram:{TWO}"}
+    assert not os.path.exists(save.batch_staging([CODE, TWO]))
+
+
+def test_batch_skips_what_feedvault_has_and_what_is_queued(env, client, fake):
+    carol_archive(env)
+    fake.set(three(), gate=env["tmp"] / "gate")
+    single = save_post(client, TWO)["job"]
+    r = save_batch(client, ["CCCCCCCCCC1", TWO, CODE, THREE, CODE])
+    have, held, a, b, again = r["results"]
+    assert have == {"ok": True, "have": True, "post": {"id": "instagram:CCCCCCCCCC1", "path": "/p/instagram/CCCCCCCCCC1"}}
+    assert (held["job"]["id"], held["existing"]) == (single["id"], True)
+    assert a["job"]["id"] == b["job"]["id"] == again["job"]["id"] != single["id"] and a["existing"] is False
+    assert a["job"]["params"] == {"shortcodes": f"{CODE},{THREE}"}
+    # A post in a batch is not queued again, alone or in another batch.
+    assert save_post(client, CODE)["job"]["id"] == a["job"]["id"]
+    assert save_post(client, CODE)["existing"] is True
+    assert [x["existing"] for x in save_batch(client, [THREE, CODE])["results"]] == [True, True]
+    assert len(jobs.active()) == 2
+    (env["tmp"] / "gate").write_text("")
+    assert ended(single["id"])["state"] == "done" and ended(a["job"]["id"])["state"] == "done"
+    assert len(fake.runs()) == 2
+
+
+def test_batch_of_one_is_a_single_save(env, client, fake):
+    fake.set(three())
+    r = save_batch(client, [CODE])
+    job = ended(r["results"][0]["job"]["id"])
+    assert (job["kind"], job["state"], job["result"]["post"]) == (save.KIND, "done", f"instagram:{CODE}")
+
+
+def test_batch_counts_as_one_in_the_queue(env, client, fake):
+    set_config(instaloader={"pause": 3600}, save_queue_max=1)
+    fake.set(three(), gate=env["tmp"] / "never")
+    first = save_batch(client, [CODE, TWO])["results"]
+    assert first[0]["job"]["id"] == first[1]["job"]["id"]
+    r = save_batch(client, [CODE, THREE])["results"]
+    assert r[0]["existing"] is True
+    assert r[1] == {"ok": False, "error": "1 post is already waiting to be saved; try again once some are done"}
+    jobs.cancel(first[0]["job"]["id"])
+
+
+def test_batch_takes_links_too_each_its_own_job(env, client, fake):
+    fake.set(three())
+    r = post(client, "/api/save/batch", {"posts": [ig(CODE), {"url": "https://evil.example/x"}, ig("abc"), ig(TWO)]})
+    assert r["results"][0]["job"]["id"] == r["results"][3]["job"]["id"]
+    assert [x["ok"] for x in r["results"]] == [True, False, False, True]
+    assert "evil.example" not in str(fake.runs())
+    ended(r["results"][0]["job"]["id"])
+
+
+def test_batch_bodies_that_are_refused(env, client, fake):
+    for body in [None, [], {}, {"posts": []}, {"posts": "x"}, {"posts": [ig(CODE)], "folder": "/tmp"},
+                 {"posts": [ig(f"CSAVEMANY{i:02d}") for i in range(save.BATCH_MAX + 1)]}]:
+        assert client.post("/api/save/batch", json=body, headers=H).status_code == 400, body
+    assert client.post("/api/save/batch", json={"posts": [ig(CODE)]}).status_code == 403
+    assert jobs.active() == [] and fake.runs() == []
+
+
+def test_jobs_api_does_not_start_batches(env, client, fake):
+    r = post(client, "/api/jobs", {"kind": save.BATCH, "params": {"shortcodes": f"{CODE},{TWO}"}}, 400)
+    assert "/api/save" in r["error"]
+    for bad in [f"{CODE},{CODE}", f"{CODE},-x", f"{CODE}, {TWO}", "", ",".join(f"CSAVEMANY{i:02d}" for i in range(51))]:
+        with pytest.raises(jobs.BadRequest):
+            save.codes_of({"shortcodes": bad})
+
+
+def test_a_cancelled_batch_leaves_no_saving_folder(env, client, fake):
+    fake.set(three(), delay=5)
+    job = save_batch(client, [CODE, TWO])["results"][0]["job"]
+    stage = save.batch_staging([CODE, TWO])
+    from test_sync import wait_for
+    wait_for(lambda: os.path.isdir(stage))
+    jobs.cancel(job["id"])
+    assert ended(job["id"])["state"] == "cancelled"
+    wait_for(lambda: not os.path.exists(stage))

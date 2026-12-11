@@ -176,7 +176,8 @@ def write(base, p, profile, owner, videos=True, thumbnails=True, pictures=True):
 
 def one_post(data, args, target):
     """``-<shortcode>``: that post alone, its owner as {profile}, the target
-    as given as {target} (as instaloader's download_post)."""
+    as given as {target}, its shortcode as {shortcode} in the folder too (as
+    instaloader's download_post, which formats both patterns per post)."""
     code = target[1:]
     found = next(((name, profile, p) for name, profile in data["profiles"].items()
                   for p in profile["posts"] if p["shortcode"] == code), None)
@@ -187,7 +188,7 @@ def one_post(data, args, target):
     owner, profile, p = found
     time.sleep(data.get("delay", 0))
     date = Stamp.fromtimestamp(p["ts"], timezone.utc).replace(tzinfo=None)
-    folder = (args.dirname_pattern or "{target}").format(target=target, profile=owner)
+    folder = (args.dirname_pattern or "{target}").format(target=target, profile=owner, shortcode=code)
     os.makedirs(folder, exist_ok=True)
     base = os.path.join(folder, (args.filename_pattern or "{date_utc}_UTC").format(
         target=target, profile=owner, shortcode=code, date_utc=date, date=date))

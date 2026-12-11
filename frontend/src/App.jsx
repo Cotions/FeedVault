@@ -885,12 +885,17 @@ function syncToast(toast, j) {
 
 /* A post saved from the userscript: one click from it, or from what to fix. */
 function saveToast(toast, j) {
-  const code = j.params?.shortcode ?? j.params?.id;
+  // Several posts in one job: its message counts them ("Saved 4 of 5 posts; 1 not saved").
+  if (j.kind === "instaloader-posts" && !(j.state === "failed" && SETUP_ERRORS.has(j.result?.error))) {
+    toast(j.state === "done" ? j.message : `${j.label}: ${j.message}`, endTone(j));
+    return;
+  }
+  const code = j.params?.shortcode ?? j.params?.id ?? "the posts";
   const platform = j.params?.platform ?? "instagram";
   if (j.state === "done" && j.result?.post) {
     toast(`Saved post ${code}`, "ok", { to: `/p/${encodeURIComponent(platform)}/${encodeURIComponent(code)}`, label: "Show" });
   } else if (j.state === "failed" && SETUP_ERRORS.has(j.result?.error)) {
-    toast(`Saving ${code} failed: ${j.message}`, "err", { to: j.result.error === "login_required" ? `/settings#login-${j.kind.replace(/-post$/, "")}` : "/settings#downloaders", label: "Settings" });
+    toast(`Saving ${code} failed: ${j.message}`, "err", { to: j.result.error === "login_required" ? `/settings#login-${j.kind.replace(/-posts?$/, "")}` : "/settings#downloaders", label: "Settings" });
   } else {
     toast(`${j.label}: ${j.message}`, endTone(j));
   }

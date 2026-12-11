@@ -956,7 +956,7 @@ const icon = (b) => [b.dataset.state, b.textContent, b.getAttribute("aria-label"
 test("a tile's Save is a small icon, its words in its label and tooltip", async () => {
   const t = await tiles("https://www.tiktok.com/@someone", "tiktok-profile.html", []);
   const one = "https://www.tiktok.com/@someone/video/7300000000000000001";
-  assert.deepEqual(icon(t.save(one)), ["idle", "↓", "Save to FeedVault", "Save to FeedVault"]);
+  assert.deepEqual(icon(t.save(one)), ["idle", "↓", "Save to FeedVault", "Save to FeedVault — Shift+click to pick several"]);
   assert.equal(t.save(one).getAttribute("aria-disabled"), null);
   t.save(one).dispatch("click", true);
   assert.deepEqual(icon(t.save(one)), ["busy", "", "Sending…", "Saving to FeedVault"]);
@@ -1078,6 +1078,110 @@ test("one save per post at a time, several posts at once, each its own job", asy
   t.page.run("applyJob('tiktok:7300000000000000001', { id: 7, state: 'done', result: { post: {} } })");
   assert.equal(t.look(one), "saved");
   assert.equal(t.look(two), "busy");
+});
+
+// Several posts, one job
+// ---------------------------------------------------------------------------
+
+const IG = "https://www.instagram.com/carol.cooks/";
+const IG_TILES = ["/carol.cooks/p/CSAVEME0001/", "/carol.cooks/reel/CSAVEME0002/", "/p/CSAVEME0003/"];
+const batches = (page) => page.calls.filter((c) => c.url.endsWith("/api/save/batch")).map((c) => JSON.parse(c.data));
+
+test("Pick posts: tiles become tick boxes, Save N posts sends them as one request and follows one job", async () => {
+  const t = await tiles(IG, "instagram-profile.html", []);
+  const [one, two, three] = IG_TILES;
+  open(t.page);
+  assert.deepEqual(heads(t.page), ["@carol.cooks", "Several posts"]);
+  click(t.page, "Pick posts to save", false);         // a page script's click
+  assert.equal(t.look(one), "idle");
+  click(t.page, "Pick posts to save");
+  assert.ok(!opened(t.page));
+  assert.deepEqual(IG_TILES.map(t.look), ["pick", "pick", "pick"]);
+  assert.deepEqual(icon(t.save(one)), ["pick", "", "Pick this post", "Pick this post to save with the others"]);
+  assert.equal(btnOf(t.page).textContent, "0");
+  open(t.page);
+  assert.ok(off(itemOf(t.page, "Save posts")));
+  t.save(one).dispatch("click", true);
+  t.save(three).dispatch("click", true);
+  t.save(two).dispatch("click", true);
+  t.save(two).dispatch("click", true);                // left out again
+  assert.deepEqual(IG_TILES.map(t.look), ["picked", "pick", "picked"]);
+  assert.deepEqual(icon(t.save(one)), ["picked", "✓", "Picked", "Picked — click to leave it out"]);
+  assert.equal(btnOf(t.page).textContent, "2");
+  assert.ok(btnOf(t.page).hasAttribute("data-picking"));
+  assert.deepEqual(t.sent(), []);                     // nothing is sent by picking
+  assert.deepEqual(heads(t.page), ["@carol.cooks", "2 posts picked"]);
+  click(t.page, "Save 2 posts", false);
+  assert.deepEqual(batches(t.page), []);
+  click(t.page, "Save 2 posts");
+  assert.deepEqual(batches(t.page), [{ posts: [{ platform: "instagram", shortcode: "CSAVEME0001" },
+                                               { platform: "instagram", shortcode: "CSAVEME0003" }] }]);
+  assert.deepEqual(IG_TILES.map(t.look), ["busy", "idle", "busy"]);
+  assert.equal(btnOf(t.page).textContent, "FV");
+  assert.ok(!btnOf(t.page).hasAttribute("data-picking"));
+  const job = { id: 9, state: "queued" };
+  await answer(call(t.page, "POST", "/api/save/batch"), 200, { ok: true, results: [
+    { ok: true, have: false, job, existing: false }, { ok: true, have: false, job, existing: false }] });
+  assert.equal(t.save(one).getAttribute("title"), "Queued: Job #9");
+  assert.equal(calls(t.page, "GET", "/api/jobs/9").length, 1);     // one watcher for both
+  await answer(call(t.page, "GET", "/api/jobs/9"), 200, { id: 9, state: "done", message: "Saved 1 of 2 posts; 1 not saved",
+    result: { posts: ["instagram:CSAVEME0001"], failed: { "instagram:CSAVEME0003": { error: "not_found", message: "Post not found" } } } });
+  assert.equal(t.look(one), "saved");
+  assert.deepEqual(icon(t.save(three)), ["failed", "!", "Failed — retry", "Post not found"]);
+});
+
+test("Shift+click on a tile's Save starts picking; Cancel puts the tiles back", async () => {
+  const t = await tiles(IG, "instagram-profile.html", ["instagram:CSAVEME0002"]);
+  const [one, two, three] = IG_TILES;
+  t.save(one).dispatch("click", false, { shiftKey: true });
+  assert.equal(t.look(one), "idle");
+  const e = t.save(one).dispatch("click", true, { shiftKey: true });
+  assert.ok(e.defaultPrevented && e.stopped);
+  assert.deepEqual(IG_TILES.map(t.look), ["picked", "saved", "pick"]);
+  assert.deepEqual(t.sent(), []);
+  open(t.page);
+  click(t.page, "Cancel");
+  assert.deepEqual(IG_TILES.map(t.look), ["idle", "saved", "idle"]);
+  assert.deepEqual(labels(t.page).filter((l) => /Pick|Save/.test(l)), ["Pick posts to save"]);
+  assert.equal(two && t.save(three).textContent, "↓");
+});
+
+test("one picked post is a single save; a post being saved cannot be picked", async () => {
+  const t = await tiles(IG, "instagram-profile.html", []);
+  const [one, , three] = IG_TILES;
+  t.save(three).dispatch("click", true);              // a plain save, under way
+  t.save(one).dispatch("click", true, { shiftKey: true });
+  t.save(three).dispatch("click", true);
+  assert.equal(t.look(three), "busy");
+  open(t.page);
+  click(t.page, "Save 1 post");
+  assert.deepEqual(batches(t.page), []);
+  assert.deepEqual(t.sent(), [{ platform: "instagram", shortcode: "CSAVEME0003" },
+                              { platform: "instagram", shortcode: "CSAVEME0001" }]);
+});
+
+test("a batch FeedVault refuses, or does not answer, shows on every post picked", async () => {
+  for (const [reply, look, title] of [
+    [(c) => answer(c, 400, { ok: false, error: "add a media root in Settings first" }), "failed", "add a media root in Settings first"],
+    [(c) => answer(c, 200, { ok: true, results: [] }), "failed", "unexpected answer"],
+    [async (c) => { c.onerror(); await settle(); }, "offline", "FeedVault is not running — click to retry"],
+  ]) {
+    const t = await tiles(IG, "instagram-profile.html", []);
+    const [one, , three] = IG_TILES;
+    t.save(one).dispatch("click", true, { shiftKey: true });
+    t.save(three).dispatch("click", true);
+    open(t.page);
+    click(t.page, "Save 2 posts");
+    await reply(call(t.page, "POST", "/api/save/batch"));
+    assert.deepEqual([one, three].map((h) => [t.look(h), t.save(h).getAttribute("title")]), [[look, title], [look, title]]);
+  }
+});
+
+test("at most 50 posts are picked", () => {
+  const page = load(IG, "instagram-profile.html");
+  page.run(`for (let i = 0; i < 60; i++) togglePick({ id: "instagram:CSAVEMANY" + i, body: {} });`);
+  assert.equal(page.run("picked.size"), 50);
+  assert.equal(page.run("PICK_MAX"), 50);
 });
 
 test("a post FeedVault had already: the tile turns saved", async () => {

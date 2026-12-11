@@ -30,8 +30,9 @@ export function useJobs() {
 
 export const ENDED = new Set(["done", "failed", "cancelled", "interrupted"]);
 
-// The userscript's Save button (POST /api/save): one post, per platform.
-export const SAVE_KINDS = new Set(["instaloader-post", "gallery-dl-post", "yt-dlp-post"]);
+// The userscript's Save button (POST /api/save): one post, per platform;
+// "instaloader-posts": the posts picked on a page, as one job (POST /api/save/batch).
+export const SAVE_KINDS = new Set(["instaloader-post", "instaloader-posts", "gallery-dl-post", "yt-dlp-post"]);
 
 // The Scripts page's log to open again on coming back (#149): the job id
 // was the page's own state, lost on leaving it, while the script ran on.
