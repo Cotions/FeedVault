@@ -428,7 +428,7 @@ test("a profile page asks FeedVault about the profile, nothing else", () => {
 test("never a script route, nor the old panel and its combined Add & sync", () => {
   assert.doesNotMatch(SOURCE, /\/api\/scripts|script-sync|\/api\/jobs"/);
   assert.doesNotMatch(SOURCE, /fv-panel|fv-grip|Add & sync|addAndSync/);
-  assert.match(SOURCE, /^\/\/ @version\s+0\.9\.0$/m);
+  assert.match(SOURCE, /^\/\/ @version\s+\d+\.\d+\.\d+$/m);   // CI wants it bumped with every change
 });
 
 // ---------------------------------------------------------------------------

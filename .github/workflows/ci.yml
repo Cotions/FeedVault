@@ -62,6 +62,24 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
+      # A userscript manager updates an installed copy only when @version
+      # goes up: a change without a new version never reaches the browser.
+      - name: Userscript changed, its version too
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          git fetch --depth=1 origin "$BASE"
+          f=userscript/feedvault.user.js
+          if ! git diff --quiet FETCH_HEAD -- "$f"; then
+            old=$(git show "FETCH_HEAD:$f" | grep -m1 '^// @version')
+            new=$(grep -m1 '^// @version' "$f")
+            if [ "$old" = "$new" ]; then
+              echo "::error file=$f,line=4::The userscript changed but its @version did not: bump it, or installed copies never update"
+              exit 1
+            fi
+          fi
+
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "20"
