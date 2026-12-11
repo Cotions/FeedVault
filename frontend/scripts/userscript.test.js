@@ -17,7 +17,7 @@ const px = (v) => (v && v !== "auto" ? parseFloat(v) : null);
 
 // Just enough of a DOM for the script: elements with attributes, children,
 // listeners, and the few selectors it uses (tag, .class, [attr="v"],
-// [attr*="v"], lists, ":scope > "), and a box laid out from style's
+// [attr*="v"], [attr], lists, ":scope > "), and a box laid out from style's
 // left/top, else right/bottom.
 class Node {
   constructor(tag) {
@@ -83,13 +83,13 @@ class Node {
   }
   matches(sel) {
     return sel.split(",").some((one) => {
-      const m = one.trim().match(/^([a-z]+)?((?:\.[\w-]+|\[[\w-]+\*?="[^"]*"\])*)$/);
+      const m = one.trim().match(/^([a-z]+)?((?:\.[\w-]+|\[[\w-]+(?:\*?="[^"]*")?\])*)$/);
       if (!m) throw new Error(`selector not faked: ${one}`);
       if (m[1] && this.tagName !== m[1].toUpperCase()) return false;
-      return [...m[2].matchAll(/\.([\w-]+)|\[([\w-]+)(\*?)="([^"]*)"\]/g)].every(([, cls, attr, star, v]) => {
+      return [...m[2].matchAll(/\.([\w-]+)|\[([\w-]+)(?:(\*?)="([^"]*)")?\]/g)].every(([, cls, attr, star, v]) => {
         if (cls) return this.className.split(" ").includes(cls);
         const have = this.getAttribute(attr);
-        return have !== null && (star ? have.includes(v) : have === v);
+        return have !== null && (v === undefined || (star ? have.includes(v) : have === v));
       });
     });
   }
@@ -1004,6 +1004,47 @@ test("a tile's Save sends that tile's post, built from its href, and does not op
     assert.equal(t.look(tile), "busy");
     assert.equal(t.save(tile).getAttribute("aria-label"), "Sending…");
   }
+});
+
+test("a tile whose link is an empty layer beside its image: its Save sits in their box and sends that post", async () => {
+  const page = load("https://x.com/someone/media", "x-profile.html");
+  const box = page.run(`const box = document.body.appendChild(document.createElement("div"));
+                        box.appendChild(document.createElement("a")).setAttribute("href", "/someone/status/1800000000000000004/photo/1");
+                        box.appendChild(document.createElement("img"));
+                        paint(); box`);
+  page.run("flush()");
+  await answer(call(page, "POST", "/api/saved"), 200, { saved: [] });
+  const b = box.querySelector(".fv-tile-save");
+  assert.ok(b && b.parentNode === box);
+  const e = b.dispatch("click", true);
+  assert.ok(e.defaultPrevented && e.stopped);
+  assert.deepEqual(page.calls.filter((c) => c.url.endsWith("/api/save")).map((c) => JSON.parse(c.data)),
+                   [{ url: "https://x.com/someone/status/1800000000000000004" }]);
+  // A box with two post links is no one tile's: neither gets a Save there.
+  const two = page.run(`const two = document.body.appendChild(document.createElement("div"));
+                        two.appendChild(document.createElement("a")).setAttribute("href", "/someone/status/1800000000000000005/photo/1");
+                        two.appendChild(document.createElement("a")).setAttribute("href", "/someone/status/1800000000000000006/photo/1");
+                        two.appendChild(document.createElement("img"));
+                        paint(); two`);
+  page.run("flush()");
+  await answer(calls(page, "POST", "/api/saved").at(-1), 200, { saved: [] });
+  assert.equal(two.querySelector(".fv-tile-save"), null);
+});
+
+test("a post a grid opens in place, the address unchanged: Save post sends the one the page shows", async () => {
+  const page = load("https://x.com/someone/media", "x-profile.html");
+  page.run(`SITE.shown = () => "/someone/status/1800000000000000005"; paint();`);
+  page.run("flush()");
+  await answer(call(page, "POST", "/api/saved"), 200, { saved: [] });
+  open(page);
+  click(page, "Save post");
+  assert.deepEqual(page.calls.filter((c) => c.url.endsWith("/api/save")).map((c) => JSON.parse(c.data)),
+                   [{ url: "https://x.com/someone/status/1800000000000000005" }]);
+  // What it builds is held to the site's post pattern: anything else, no Save post.
+  const other = load("https://x.com/someone/media", "x-profile.html");
+  other.run(`SITE.shown = () => "/someone/likes"; paint();`);
+  open(other);
+  assert.ok(!labels(other).includes("Save post"));
 });
 
 test("a click a page script makes on a tile's Save sends nothing, and opens nothing", async () => {

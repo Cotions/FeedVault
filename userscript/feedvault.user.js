@@ -58,7 +58,9 @@
 // Only this script talks to FeedVault, through GM_xmlhttpRequest: the page
 // gets no function, message handler or data from it, and nothing is read
 // from the page's own JavaScript. Post ids and profile names come from
-// location.pathname and link hrefs, checked against the patterns below.
+// location.pathname and link hrefs (and, where a site opens a post in place,
+// the open post's id the page carries: ``shown``), checked against the
+// patterns below.
 const API_BASE = "http://localhost:3380";
 // Backend denies every API call without this header. Ordinary web pages cannot
 // attach a custom header cross-origin; this privileged script can.
@@ -316,6 +318,12 @@ const SITES = {
     notProfiles: new Set(),
     resolveQuery: (name) => ({ url: `https://www.redgifs.com/users/${name}` }),
     addBody: (name) => ({ target: `https://www.redgifs.com/users/${name}` }),
+    // A grid tile opens its post in place, the address unchanged: the one
+    // playing carries its id.
+    shown: () => {
+      const id = document.querySelector(".GifPreview_isActive[data-feed-item-id]")?.getAttribute("data-feed-item-id");
+      return id ? `/watch/${id.toLowerCase()}` : null;
+    },
   },
   behance: {
     hosts: ["www.behance.net"],
@@ -415,9 +423,18 @@ function postAt(path) {
   return SITE.blind?.(m) ? { ...post, blind: true } : post;
 }
 
+// The path of the post the page shows: its own, else, on a site that opens
+// a post in place without changing the address, the one its ``shown``
+// builds from the open post (held to postRe like any other path).
+function shownPath() {
+  if (SITE.postRe?.test(location.pathname)) return location.pathname;
+  const p = SITE.shown?.();
+  return typeof p === "string" && SITE.postRe?.test(p) ? p : location.pathname;
+}
+
 // The post the open page is.
 function savePost() {
-  return postAt(location.pathname);
+  return postAt(shownPath());
 }
 
 // The post a tile's link is, read from its href now and held to the same
@@ -569,8 +586,10 @@ if (SITE || BIO_HOST) GM_addStyle(`
   /* Its own tile's: the link it sits in (a:hover, whatever of the tile is
      under the pointer), never a neighbour's, nor a tile the site gave focus
      back to (Instagram does, closing a post's dialog): only the keyboard's
-     focus shows it. */
+     focus shows it. Where the link is a layer beside the image, the box
+     both sit in (tileOf: marked data-fv-tile) stands for the link. */
   a:hover .fv-tile-save, a:focus-visible .fv-tile-save, .fv-tile-save:focus-visible,
+  [data-fv-tile]:hover .fv-tile-save,
   .fv-tile-save:not([data-state="idle"]) {
     opacity: 1; pointer-events: auto;
   }
@@ -671,6 +690,29 @@ function frameOf(a, img) {
   return box;
 }
 
+// Where a tile's image, badge and Save are looked for: its link, or, when
+// the link holds no image but is an empty layer laid over the tile beside
+// it (some grids draw the link over the picture, not round it), the box
+// both sit in, if that box holds no other post link.
+function tileOf(a) {
+  if (a.querySelector("img") || a.children.length) return a;
+  const box = a.parentNode;
+  if (!box?.querySelectorAll || box.querySelectorAll(SITE.tiles).length !== 1) return a;
+  return box.querySelector("img") ? box : a;
+}
+
+// The post link a tile's Save sits for: the link round it, else the only
+// one in the nearest box that has one (tileOf's box).
+function tileLink(b) {
+  const a = b.closest(SITE.tiles);
+  if (a) return a;
+  for (let n = b.parentNode; n?.querySelectorAll; n = n.parentNode) {
+    const links = n.querySelectorAll(SITE.tiles);
+    if (links.length) return links.length === 1 ? links[0] : null;
+  }
+  return null;
+}
+
 // Every anchor that points at a post, as the site's entry picks them: a
 // saved one gets the badge, one known not saved its own Save, both in the
 // tile's own frame.
@@ -682,8 +724,10 @@ function paintTiles() {
     if (!id) continue;
     const state = known(id);
     if (state === null) { pending.add(id); continue; }
-    const has = a.querySelector(`.${BADGE_CLASS}`);
-    const ctl = a.querySelector(`.${TILE_SAVE_CLASS}`);
+    const tile = tileOf(a);
+    if (tile !== a) tile.setAttribute("data-fv-tile", "");
+    const has = tile.querySelector(`.${BADGE_CLASS}`);
+    const ctl = tile.querySelector(`.${TILE_SAVE_CLASS}`);
     // Only tiles with an image get a badge or a Save; plain text links
     // (timestamps, "view all comments") stay untouched.
     // A tile's hover preview (a reel's muted <video>) keeps both: the badge
@@ -691,12 +735,12 @@ function paintTiles() {
     // its own listeners. A link round a real player, one with controls,
     // gets neither: its corners are the player's own buttons (mute, full
     // screen), and nothing of ours goes over them.
-    const img = a.querySelector("img");
-    const player = [...a.querySelectorAll("video")].some((v) => v.hasAttribute("controls"));
+    const img = tile.querySelector("img");
+    const player = [...tile.querySelectorAll("video")].some((v) => v.hasAttribute("controls"));
     if (!img || player) { has?.remove(); ctl?.remove(); continue; }
     if (state) {
       ctl?.remove();
-      const frame = has ? null : frameOf(a, img);
+      const frame = has ? null : frameOf(tile, img);
       if (frame) {
         frame.appendChild(badge("saved"));
         a.setAttribute(MARKED_ATTR, "1");
@@ -706,7 +750,7 @@ function paintTiles() {
     has?.remove();
     const post = tilePost(a.getAttribute("href"));
     if (!post) { ctl?.remove(); continue; }
-    const frame = ctl ? null : frameOf(a, img);
+    const frame = ctl ? null : frameOf(tile, img);
     if (ctl || frame) paintTileSave(ctl || addTileSave(frame), post.id);
   }
 }
@@ -724,7 +768,7 @@ function addTileSave(frame) {
     // What is sent is the tile this button is in, read at the click: its
     // link's href now (the sites reuse a tile for another post as they
     // scroll), and only for the post the button showed.
-    const a = b.closest(SITE.tiles);
+    const a = tileLink(b);
     const post = a ? tilePost(a.getAttribute("href")) : null;
     if (post && post.id === b.dataset.id) startSave(post.id, post);
   });
@@ -940,6 +984,7 @@ function setOpen(on) {
   }
   BTN.setAttribute("aria-expanded", on ? "true" : "false");
   place(ROOT);
+  if (on) paint();          // what the page shows may have changed with no new node (a post opened in place)
 }
 
 // The bubble, made on the first paint and kept: SPA navigation changes
@@ -1112,7 +1157,7 @@ function paintBubble() {
 
 function postPart() {
   const post = savePost();
-  const id = post?.blind ? post.id : postOf(location.pathname);
+  const id = post?.blind ? post.id : postOf(shownPath());
   // A blind page is never asked about: not saved until a save says so.
   const fresh = !id ? null : post?.blind ? cache.get(id)?.saved ?? false : known(id);
   if (id && fresh === null) pending.add(id);
