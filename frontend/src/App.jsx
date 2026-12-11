@@ -734,7 +734,7 @@ export default function App() {
             <Route path="/duplicates" element={<Duplicates />} />
             <Route path="/jobs" element={<Jobs />} />
             <Route path="/scripts" element={<Scripts />} />
-            <Route path="/settings" element={<Settings />} />
+            <Route path="/settings" element={<Settings onQuit={handleQuit} />} />
             <Route path="*" element={<div className="card"><div className="empty">Nothing here.</div></div>} />
           </Routes>
         </main>

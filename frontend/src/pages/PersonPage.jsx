@@ -28,6 +28,9 @@ import AvatarDialog from "../components/AvatarDialog";
 import PersonLinks from "../components/PersonLinks";
 import PersonProfiles from "../components/PersonProfiles";
 import PostCard from "../components/PostCard";
+import ProfileEffect from "../components/ProfileEffect";
+import ProfileEffectMenu from "../components/ProfileEffectMenu";
+import { resolveEffect, useEffectPrefs } from "../lib/profileEffects";
 import { useUnsaved } from "../lib/unsaved";
 
 // Their newest posts on the page: two rows at most (index.css .person-posts-grid).
@@ -234,6 +237,8 @@ export default function PersonPage() {
   const notesValue = notes ?? p.notes;
   const fresh = (newApi.data?.by_person || []).find(r => r.id === p.id);
   const main = p.accounts[0];                     // most posts first (backend people._linked)
+  const effectPrefs = useEffectPrefs();
+  const effectId = resolveEffect(effectPrefs, p.id);
 
   return (
     <PageFrame>
@@ -289,6 +294,8 @@ export default function PersonPage() {
         {/* Who they are: picture, main handle, About and what the ⋯
             menu's switches are set to, then their numbers and accounts. */}
         <section className="person-banner" aria-label={`About ${p.name}`}>
+          {effectId && <ProfileEffect effect={effectId} seed={p.name} />}
+          {effectPrefs.enabled && <ProfileEffectMenu artistKey={p.id} prefs={effectPrefs} />}
           <div className="person-banner-top">
             <button type="button" className="person-banner-pic" onClick={() => setPicture(true)}
                     title={p.avatar ? "Change their picture" : "Add a picture"} aria-label={p.avatar ? "Change picture" : "Add picture"}>

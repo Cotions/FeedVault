@@ -1,9 +1,18 @@
 import { useEffect, useState } from "react";
 import Icon from "./Icon";
+import EffectStudio from "./EffectStudio";
 import {
   PRESETS, ROLES, DEFAULT_THEME_ID, PHOSPHOR_PINS, applyTheme, getActiveId, getActiveTheme,
   getCustomThemes, palette, saveCustomThemes, setActiveTheme, themeColors,
 } from "../lib/theme";
+import {
+  useEffectPrefs, getAllEffects, setEffectsEnabled, setFallbackEffect,
+  saveCustomEffect, deleteCustomEffect,
+  setActiveBackground, saveCustomBackground, deleteCustomBackground,
+} from "../lib/profileEffects";
+import {
+  BG_STARTER_TEMPLATES, BUILTIN_BACKGROUNDS, BUILTIN_EFFECTS, STARTER_TEMPLATES,
+} from "../lib/effectBuiltins";
 
 // Which palette variable each pinnable role shows when left on auto.
 const ROLE_VAR = {
@@ -125,6 +134,260 @@ function ThemeEditor({ initial, onSave, onCancel }) {
   );
 }
 
+function ProfileEffectsCard() {
+  const prefs = useEffectPrefs();
+  const [studio, setStudio] = useState(null);
+  const allEffects = getAllEffects(prefs);
+  const customEffects = prefs.custom || [];
+  const picked = Object.keys(prefs.artists || {}).length;
+
+  function openNew() {
+    const blank = STARTER_TEMPLATES[0];
+    setStudio({ name: "", hint: "", html: blank.html, css: blank.css, js: blank.js });
+  }
+
+  function duplicateEffect(eff) {
+    setStudio({
+      name: `${eff.name} copy`.slice(0, 40),
+      hint: eff.hint || "",
+      html: eff.html || "",
+      css: eff.css || "",
+      js: eff.js || "",
+    });
+  }
+
+  async function handleSave(draft) {
+    const saved = await saveCustomEffect(draft);
+    if (!draft.id && prefs.enabled) setFallbackEffect(saved.id);
+    setStudio(null);
+  }
+
+  return (
+    <div className="card">
+      <div className="theme-section-head">
+        <div className="card-title">Profile effects</div>
+        <button type="button" className="btn-secondary" onClick={openNew}>
+          <Icon name="plus" size={14} />New effect
+        </button>
+      </div>
+
+      <label className="pfx-setting">
+        <input type="checkbox" checked={prefs.enabled} onChange={e => setEffectsEnabled(e.target.checked)} />
+        Show decorative effects on creator banners
+      </label>
+
+      <div className="folder-row pfx-setting">
+        <span>Default effect</span>
+        <select
+          className="sort-select"
+          value={prefs.fallback}
+          disabled={!prefs.enabled}
+          onChange={e => setFallbackEffect(e.target.value)}
+        >
+          {allEffects.map(e => <option key={e.id} value={e.id}>{e.name}{e.custom ? " (Custom)" : ""}</option>)}
+          <option value="none">None</option>
+        </select>
+      </div>
+
+      <div className="pfx-list">
+        {BUILTIN_EFFECTS.map(eff => (
+          <div key={eff.id} className={`pfx-card${prefs.fallback === eff.id && prefs.enabled ? " active" : ""}`}>
+            <button
+              type="button"
+              className="pfx-card-main"
+              disabled={!prefs.enabled}
+              onClick={() => setFallbackEffect(eff.id)}
+            >
+              <span className="pfx-card-name"><Icon name="sparkle" size={13} />{eff.name}</span>
+              <span className="pfx-card-hint">{eff.hint}</span>
+            </button>
+            <span className="pfx-card-actions">
+              <button
+                type="button"
+                className="icon-btn-sm"
+                onClick={() => duplicateEffect(eff)}
+                title="Duplicate & tweak in Effect Studio"
+                aria-label={`Duplicate ${eff.name}`}
+              >
+                <Icon name="copy" size={13} />
+              </button>
+            </span>
+          </div>
+        ))}
+      </div>
+
+      {customEffects.length > 0 && (
+        <>
+          <div className="card-title card-title-mine">Your effects</div>
+          <div className="pfx-list">
+            {customEffects.map(eff => (
+              <div key={eff.id} className={`pfx-card${prefs.fallback === eff.id && prefs.enabled ? " active" : ""}`}>
+                <button
+                  type="button"
+                  className="pfx-card-main"
+                  disabled={!prefs.enabled}
+                  onClick={() => setFallbackEffect(eff.id)}
+                >
+                  <span className="pfx-card-name"><Icon name="code" size={13} />{eff.name}</span>
+                  <span className="pfx-card-hint">{eff.hint || "Custom HTML/CSS/JS effect"}</span>
+                </button>
+                <span className="pfx-card-actions">
+                  <button
+                    type="button"
+                    className="icon-btn-sm"
+                    onClick={() => setStudio(eff)}
+                    title="Edit in Effect Studio"
+                    aria-label={`Edit ${eff.name}`}
+                  >
+                    <Icon name="pencil" size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn-sm"
+                    onClick={() => duplicateEffect(eff)}
+                    title="Duplicate effect"
+                    aria-label={`Duplicate ${eff.name}`}
+                  >
+                    <Icon name="copy" size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn-sm danger"
+                    onClick={() => deleteCustomEffect(eff.id)}
+                    title="Delete effect"
+                    aria-label={`Delete ${eff.name}`}
+                  >
+                    <Icon name="trash" size={13} />
+                  </button>
+                </span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      <p className="page-lede theme-note">
+        Pick a different effect for one creator with the sparkle button on their banner, or duplicate any effect to tweak its HTML, CSS, and JS live.
+        {picked > 0 && ` ${picked} creator${picked === 1 ? " has" : "s have"} their own pick.`}
+      </p>
+
+      {studio && (
+        <EffectStudio
+          initial={studio}
+          onSave={handleSave}
+          onCancel={() => setStudio(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function AppBackgroundCard() {
+  const prefs = useEffectPrefs();
+  const [studio, setStudio] = useState(null);
+  const active = prefs.background || "cyber-rain";
+  const customBgs = prefs.custom_backgrounds || [];
+
+  function openNew() {
+    const blank = BG_STARTER_TEMPLATES[0];
+    setStudio({ name: "", hint: "", html: blank.html, css: blank.css, js: blank.js });
+  }
+
+  function duplicateBg(bg) {
+    setStudio({
+      name: `${bg.name} copy`.slice(0, 40),
+      hint: bg.hint || "",
+      html: bg.html || "",
+      css: bg.css || "",
+      js: bg.js || "",
+    });
+  }
+
+  async function handleSave(draft) {
+    await saveCustomBackground(draft, { activate: true });
+    setStudio(null);
+  }
+
+  return (
+    <div className="card">
+      <div className="theme-section-head">
+        <div className="card-title">App background</div>
+        <button type="button" className="btn-secondary" onClick={openNew}>
+          <Icon name="plus" size={14} />New background
+        </button>
+      </div>
+
+      <div className="pfx-list">
+        {BUILTIN_BACKGROUNDS.map(bg => (
+          <div key={bg.id} className={`pfx-card${active === bg.id ? " active" : ""}`}>
+            <button type="button" className="pfx-card-main" onClick={() => setActiveBackground(bg.id)}>
+              <span className="pfx-card-name"><Icon name="sparkle" size={13} />{bg.name}</span>
+              <span className="pfx-card-hint">{bg.hint}</span>
+            </button>
+            <span className="pfx-card-actions">
+              <button
+                type="button"
+                className="icon-btn-sm"
+                onClick={() => duplicateBg(bg)}
+                title="Duplicate & tweak in Background Studio"
+                aria-label={`Duplicate ${bg.name}`}
+              >
+                <Icon name="copy" size={13} />
+              </button>
+            </span>
+          </div>
+        ))}
+        <div className={`pfx-card${active === "none" ? " active" : ""}`}>
+          <button type="button" className="pfx-card-main" onClick={() => setActiveBackground("none")}>
+            <span className="pfx-card-name">Solid (none)</span>
+            <span className="pfx-card-hint">Clean flat dark background with no animation</span>
+          </button>
+        </div>
+      </div>
+
+      {customBgs.length > 0 && (
+        <>
+          <div className="card-title card-title-mine">Your backgrounds</div>
+          <div className="pfx-list">
+            {customBgs.map(bg => (
+              <div key={bg.id} className={`pfx-card${active === bg.id ? " active" : ""}`}>
+                <button type="button" className="pfx-card-main" onClick={() => setActiveBackground(bg.id)}>
+                  <span className="pfx-card-name"><Icon name="code" size={13} />{bg.name}</span>
+                  <span className="pfx-card-hint">{bg.hint || "Custom HTML/CSS/JS background"}</span>
+                </button>
+                <span className="pfx-card-actions">
+                  <button type="button" className="icon-btn-sm" onClick={() => setStudio(bg)} title="Edit in Background Studio" aria-label={`Edit ${bg.name}`}>
+                    <Icon name="pencil" size={13} />
+                  </button>
+                  <button type="button" className="icon-btn-sm" onClick={() => duplicateBg(bg)} title="Duplicate background" aria-label={`Duplicate ${bg.name}`}>
+                    <Icon name="copy" size={13} />
+                  </button>
+                  <button type="button" className="icon-btn-sm danger" onClick={() => deleteCustomBackground(bg.id)} title="Delete background" aria-label={`Delete ${bg.name}`}>
+                    <Icon name="trash" size={13} />
+                  </button>
+                </span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      <p className="page-lede theme-note">
+        Switches the live backdrop behind the whole app immediately. Duplicate any built-in background (including Glyph Rain) to tweak its HTML, CSS, and JS in the Studio.
+      </p>
+
+      {studio && (
+        <EffectStudio
+          mode="background"
+          initial={studio}
+          onSave={handleSave}
+          onCancel={() => setStudio(null)}
+        />
+      )}
+    </div>
+  );
+}
+
 /* Settings → Appearance: preset and custom accent themes, per browser. */
 export default function AppearanceSettings() {
   const [custom,   setCustom]   = useState(getCustomThemes);
@@ -166,6 +429,7 @@ export default function AppearanceSettings() {
   }
 
   return (
+    <>
     <div className="card">
       <div className="theme-section-head">
         <div className="card-title">Themes</div>
@@ -212,5 +476,8 @@ export default function AppearanceSettings() {
         </>
       )}
     </div>
+    {!editing && <AppBackgroundCard />}
+    {!editing && <ProfileEffectsCard />}
+    </>
   );
 }
