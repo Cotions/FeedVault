@@ -69,6 +69,7 @@ browser from reading or changing the library; they are not a login.
   `backend/app.py`):
   - `POST /api/saved`
   - `POST /api/save`
+  - `POST /api/save/batch`
   - `GET /api/jobs/<id>`
   - `GET /api/sources/resolve` (without `defaults`, `session`,
     `metadata` and `presets`)
@@ -291,6 +292,7 @@ A **full post** (`GET /api/posts/<platform>/<post_id>`) adds:
 | GET | `/api/browse` | native folder picker (zenity): `{ "path": "/abs" }` or `{ "path": null }` if cancelled; `{ "ok": false, "error": "zenity is not installed", "path": null }` without zenity |
 | POST | `/api/saved` | body `{ "ids": ["instagram:C8x…"] }` (the first 500 are looked up) → `{ "saved": ["instagram:C8x…"] }` (used by the userscript) |
 | POST | `/api/save` | body `{ "platform": "instagram", "shortcode": "…" }` or `{ "url": "<a post's link>" }` (X, TikTok, Reddit, Bluesky, Pixiv, Tumblr, Pinterest, DeviantArt, Imgur, Behance, Patreon, Unsplash, Twitch clips, Bilibili, Niconico, YouTube Shorts and one more video site): download one post (used by the userscript), see [Save from the browser](#save-from-the-browser-userscript) |
+| POST | `/api/save/batch` | body `{ "posts": [ … ] }`, 1 to 50 posts each as `POST /api/save` takes one: the posts picked on a page, the Instagram ones as one job (used by the userscript), see [Several posts, one job](#several-posts-one-job) |
 | POST | `/api/quit` | stops the backend |
 | GET | `/media/<id>` | the media file bytes (Range supported, for video) |
 | GET | `/media/<id>/poster` | poster image for a video, 404 if none |
@@ -3425,6 +3427,14 @@ post. What they can ask for is as narrow as it can be: a
 checked id, or a post's link parsed down to its id, never a path, a flag or
 a command.
 
+On a page with several posts, **Pick posts to save** in the menu (or
+Shift+click on a tile's Save) turns every tile's Save into a tick box; the
+bubble counts the posts picked (50 at most) and **Save N posts** sends them
+together, the same bodies in one `POST /api/save/batch`: on Instagram one
+job and one download run for all of them (see
+[Several posts, one job](#several-posts-one-job)). **Cancel** puts the
+tiles back.
+
 On a person's page of a link-in-bio site (`linktr.ee`, `beacons.ai`,
 `lnk.bio`, `solo.to`, `campsite.bio`, `linkin.bio`, `allmylinks.com`, `link.me`: the
 bio import's sites, each with its own `@match`), the bubble's **Save
@@ -3476,6 +3486,7 @@ this machine is a 403 as for any URL. The host stays `localhost`, and
 | Method | Path | Returns |
 |---|---|---|
 | POST | `/api/save` | body `{ "platform": "instagram", "shortcode": "C8xYzAbCdEf" }` or `{ "url": "https://x.com/someone/status/1800000000000000001" }` → `{ "ok": true, "have": true, "post": { "id": "instagram:C8xYzAbCdEf", "path": "/p/instagram/C8xYzAbCdEf" } }` when FeedVault already has the post (nothing runs), else `{ "ok": true, "have": false, "job": {…}, "existing": false }` |
+| POST | `/api/save/batch` | body `{ "posts": [{ "platform": "instagram", "shortcode": "C8xYzAbCdEf" }, { "platform": "instagram", "shortcode": "C8xYzAbCdEg" }] }` → `{ "ok": true, "results": [ … ] }`, one answer per post, in order, each as `POST /api/save`'s; see [Several posts, one job](#several-posts-one-job) |
 
 - Instagram: `platform` must be `"instagram"`; `shortcode` must match
   `^[A-Za-z0-9_-]{5,40}$` (ASCII only, the whole string).
@@ -3490,8 +3501,8 @@ this machine is a 403 as for any URL. The host stays `localhost`, and
   every platform together, are queued or running at once; one more is a
   429 `{ "ok": false, "error": "20 posts are already waiting to be saved;
   try again once some are done" }`.
-- `POST /api/jobs` refuses kinds `instaloader-post`, `gallery-dl-post` and
-  `yt-dlp-post`: they are only started here, with the checks above.
+- `POST /api/jobs` refuses kinds `instaloader-post`, `instaloader-posts`,
+  `gallery-dl-post` and `yt-dlp-post`: they are only started here, with the checks above.
 - `POST /api/saved` and `have` answer for `twitter:<id>`, `tiktok:<id>`,
   `reddit:<id>` and the others (`<platform>:<id>`, the platform and id the
   post is indexed under) as for `instagram:<shortcode>` (`path`
@@ -3558,6 +3569,48 @@ letters, gallery-dl); see `PLATFORMS`.
   clip), each with why.
 - These sites always use these tools, whatever the link routing says for
   their hosts.
+
+### Several posts, one job
+
+`POST /api/save/batch` saves the posts picked on a page (the userscript's
+**Pick posts to save**, or Shift+click on a tile's Save): one request, and
+for Instagram one job and one instaloader run for all of them, instead of
+a job and a pause per post.
+
+- Body `{ "posts": [ … ] }` and nothing else: 1 to 50 posts, each what
+  `POST /api/save` takes for one. Any other body is a 400.
+- `results`: one answer per post, in the order sent, each what
+  `POST /api/save` answers for it (`have` and `post`; or `job` and
+  `existing`; or `{ "ok": false, "error": "…" }` for one it refuses or that
+  the queue is too full for). The request itself answers 200.
+- The Instagram posts FeedVault lacks, and no Save job holds yet, share one
+  new job: kind `instaloader-posts`, params `{ "shortcodes": "a,b,c" }`
+  (a single one is a plain `instaloader-post`). One a Save job already holds
+  (its own, or a batch it is in) gets that job, `existing: true`; a later
+  `POST /api/save` of a post in a batch gets the batch's job the same way.
+  A batch counts as one job toward `save_queue_max`.
+- A link's post (`{ "url": … }`) is queued as its own job, as
+  `POST /api/save` does.
+
+The batch job runs as a save does (below), group `instaloader`, the same
+pause after it, each post in a folder of its own:
+
+```
+instaloader --dirname-pattern <data_directory>/instaloader/saving/batch.<hash>/{shortcode}
+            --filename-pattern {shortcode} [session flags] -- -<shortcode> -<shortcode> …
+```
+
+Each post is then moved to its owner's folder, indexed and listed in
+`saved_posts` exactly as a single save's. A post that fails does not stop
+the others.
+
+- `result`: `{ "posts": ["instagram:…"], "failed": { "instagram:…":
+  { "error", "message" } }, "folders", "added", "updated", "error",
+  "line" }`: `posts` the ones FeedVault now has, `failed` why each other
+  one was not saved (from the output lines that name it, else the run's).
+- State `done` when at least one post was saved (`message` `Saved 3 posts`,
+  or `Saved 2 of 3 posts; 1 not saved`); `failed` when none was, with
+  `error` and `message` as a single save's.
 
 ### How a save runs
 
@@ -3895,6 +3948,7 @@ Built-in kinds:
 | `tool-update` | `tool`: `instaloader`, `gallery-dl` or `yt-dlp` | pip or pipx, picked from how the tool is installed, see [Downloaders](#downloaders) | the tool's name |
 | `yt-dlp-sync` | `source`, `scheduled` as above | yt-dlp for that source, see [gallery-dl and yt-dlp syncs](#gallery-dl-and-yt-dlp-syncs); `result` as above | `yt-dlp` |
 | `instaloader-post` | `shortcode` | instaloader for one post, see [How a save runs](#how-a-save-runs); started by `POST /api/save` only | `instaloader` |
+| `instaloader-posts` | `shortcodes` (1 to 50, comma separated) | instaloader for several posts in one run, see [Several posts, one job](#several-posts-one-job); started by `POST /api/save/batch` only | `instaloader` |
 | `gallery-dl-post` | `platform` (a gallery-dl site: `twitter`, `reddit`, `bluesky`, `pixiv`, `tumblr`, `pinterest`, `deviantart`, `imgur`, `behance`, `patreon`, `unsplash`, …), `id`, `handle` (optional), `kind` (optional); the same params as `yt-dlp-post` | gallery-dl for one post, see [How a post link's save runs](#how-a-post-links-save-runs); started by `POST /api/save` only | `gallery-dl` |
 | `yt-dlp-post` | `platform` (a yt-dlp site: `tiktok`, `twitch`, `bilibili`, `youtube`, `niconico`), `id`, `handle` (optional), `kind` (optional) | yt-dlp for one video, as above | `yt-dlp` |
 | `slim-metadata` | `mode`: `preview` or `apply` | no tool: FeedVault's own work, see [instaloader metadata](#instaloader-metadata); `argv` is `["feedvault", "slim-metadata", mode]`, `exit_code` `null` | `instaloader` |

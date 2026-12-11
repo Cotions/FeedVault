@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FeedVault
 // @namespace    https://github.com/Cotions/feedvault
-// @version      0.9.1
+// @version      0.10.0
 // @description  Marks posts you already have in FeedVault (Instagram, X, TikTok, Reddit, Bluesky, Pixiv, Tumblr, Pinterest, DeviantArt, Imgur, Twitch clips, Bilibili, YouTube Shorts and more), saves the ones you don't, and keeps link-in-bio pages' links in its Links
 // @author       Cotions
 // @match        https://www.instagram.com/*
@@ -605,6 +605,15 @@ if (SITE || BIO_HOST) GM_addStyle(`
   .fv-tile-save[data-state="failed"], .fv-tile-save[data-state="offline"] {
     color: #fca5a5; box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.9);
   }
+  /* While posts are picked to save together: an empty ring on every tile
+     that can be, a green tick on those picked. */
+  .fv-tile-save[data-state="pick"] {
+    background: rgba(10, 12, 17, 0.55); box-shadow: 0 0 0 2px rgba(232, 236, 246, 0.9);
+  }
+  .fv-tile-save[data-state="picked"] {
+    color: #0a0c11; background: #4ade80; box-shadow: 0 0 0 2px rgba(10, 12, 17, 0.9);
+  }
+  .fv-bubble-btn[data-picking] { opacity: 1; box-shadow: 0 0 0 2px #4ade80, 0 4px 14px rgba(0, 0, 0, 0.35); }
 `);
 
 // id -> { saved: bool, at: ms }
@@ -770,7 +779,10 @@ function addTileSave(frame) {
     // scroll), and only for the post the button showed.
     const a = tileLink(b);
     const post = a ? tilePost(a.getAttribute("href")) : null;
-    if (post && post.id === b.dataset.id) startSave(post.id, post);
+    if (!post || post.id !== b.dataset.id) return;
+    // While posts are picked (or to start: Shift+click), it picks this one.
+    if (picking || e.shiftKey) togglePick(post);
+    else startSave(post.id, post);
   });
   for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup"]) {
     b.addEventListener(type, (e) => e.stopPropagation());
@@ -782,22 +794,30 @@ function addTileSave(frame) {
 // The same states as the bubble's Save post, as an icon: [its look, its
 // glyph (a busy one turns, in CSS), its words (aria-label), its tooltip:
 // why it failed, or its job].
-function tileLook(s) {
+function tileLook(s, id) {
   switch (s?.state) {
     case "sending": return ["busy", "", "Sending…", "Saving to FeedVault"];
     case "queued": return ["busy", "", "Queued", `Queued: ${jobTitle(s)}`];
     case "running": return ["busy", "", "Saving…", `Saving: ${jobTitle(s)}`];
+  }
+  if (picking) {
+    if (picked.has(id)) return ["picked", "✓", "Picked", "Picked — click to leave it out"];
+    return picked.size < PICK_MAX
+      ? ["pick", "", "Pick this post", "Pick this post to save with the others"]
+      : ["pick", "", `${PICK_MAX} picked`, `${PICK_MAX} posts at most are saved at once: save these first`];
+  }
+  switch (s?.state) {
     case "failed": {
       const where = SETTINGS_ERRORS.has(s.error) ? " (FeedVault: Settings → Downloaders)" : "";
       return ["failed", "!", "Failed — retry", `${s.message || "Save failed"}${where}`];
     }
     case "offline": return ["offline", "!", "Offline — retry", "FeedVault is not running — click to retry"];
-    default: return ["idle", "↓", "Save to FeedVault", "Save to FeedVault"];
+    default: return ["idle", "↓", "Save to FeedVault", "Save to FeedVault — Shift+click to pick several"];
   }
 }
 
 function paintTileSave(b, id) {
-  const [look, glyph, words, title] = tileLook(saves.get(id));
+  const [look, glyph, words, title] = tileLook(saves.get(id), id);
   const sig = `${id}|${words}|${title}`;
   if (b.dataset.sig === sig) return;
   b.dataset.sig = sig;
@@ -857,38 +877,127 @@ function shown(id) {
 async function startSave(id, post = savePost()) {
   if (!post || post.id !== id || UNDER_WAY.has(saves.get(id)?.state)) return;
   setSave(id, { state: "sending" });
-  const r = await api("POST", "/api/save", post.body);
-  if (r === null) { setSave(id, { state: "offline" }); return; }
+  const job = answered(id, await api("POST", "/api/save", post.body));
+  if (job) follow(job.id, [id]);
+}
+
+// What FeedVault answered a post's save (r: { status, body }, or null), shown on the post.
+// Returns the job to follow: one queued for it that has not ended.
+function answered(id, r) {
+  if (r === null) { setSave(id, { state: "offline" }); return null; }
   const b = r.body || {};
-  if (!b.ok) { setSave(id, { state: "failed", message: b.error || `FeedVault answered ${r.status}` }); return; }
+  if (!b.ok) { setSave(id, { state: "failed", message: b.error || `FeedVault answered ${r.status}` }); return null; }
   if (b.have) {
     cache.set(id, { saved: true, at: Date.now(), post: typeof b.post?.id === "string" ? b.post.id : null });
     saves.delete(id);
     paint();
-    return;
+    return null;
   }
-  if (!b.job || typeof b.job.id !== "number") { setSave(id, { state: "failed", message: "unexpected answer" }); return; }
+  if (!b.job || typeof b.job.id !== "number") { setSave(id, { state: "failed", message: "unexpected answer" }); return null; }
   applyJob(id, b.job);
-  if (ENDED.has(b.job.state)) return;
-  watchJob(b.job.id, () => saves.get(id)?.job?.id === b.job.id, () => shown(id),
-    (job) => (job ? applyJob(id, job) : setSave(id, { state: "failed", message: GONE })));
+  return ENDED.has(b.job.state) ? null : b.job;
 }
 
-// A Save job's state, as GET /api/jobs/<id> says it.
+// Follows a job for the posts it saves (one, or a batch's), for as long as
+// it is still theirs (a retry starts another).
+function follow(jobId, ids) {
+  const mine = () => ids.filter((id) => saves.get(id)?.job?.id === jobId);
+  watchJob(jobId, () => mine().length > 0, () => ids.some(shown),
+    (job) => mine().forEach((id) => (job ? applyJob(id, job) : setSave(id, { state: "failed", message: GONE }))));
+}
+
+// A Save job's state, as GET /api/jobs/<id> says it. A batch's job names
+// the posts it saved (result.posts) and why each other one was not
+// (result.failed); one post's job names its post (result.post).
 function applyJob(id, job) {
-  if (job.state === "done" && job.result?.post) {
+  const batch = Array.isArray(job.result?.posts);
+  const post = batch ? (job.result.posts.includes(id) ? id : null) : job.result?.post;
+  if (job.state === "done" && post) {
     // The post FeedVault has: for a page whose id is not the indexed one
     // (blind), View in FeedVault goes there.
-    cache.set(id, { saved: true, at: Date.now(), post: typeof job.result.post === "string" ? job.result.post : null });
+    cache.set(id, { saved: true, at: Date.now(), post: typeof post === "string" ? post : null });
     saves.delete(id);
     paint();
     return;
   }
   if (ENDED.has(job.state)) {
-    setSave(id, { state: "failed", job, message: job.message || job.state, error: job.result?.error || null });
+    const why = batch ? job.result.failed?.[id] : null;
+    setSave(id, { state: "failed", job, message: why?.message || job.message || job.state,
+                  error: why?.error || job.result?.error || null });
     return;
   }
   setSave(id, { state: job.state === "running" ? "running" : "queued", job });
+}
+
+// ---------------------------------------------------------------------------
+// Several posts as one job: Pick posts in the bubble's menu (or Shift+click
+// a tile's Save) turns every tile's Save into a tick box; Save N posts
+// sends them together (POST /api/save/batch), and FeedVault downloads them
+// in one run where the tool can (Instagram), instead of a job and a pause
+// per post.
+// ---------------------------------------------------------------------------
+
+const PICK_MAX = 50;                           // save.BATCH_MAX: what one request takes
+let picking = false;
+// post id -> the post ({ id, body }), as tilePost read it from its tile at the click
+const picked = new Map();
+
+function togglePick(post) {
+  if (UNDER_WAY.has(saves.get(post.id)?.state)) return;
+  picking = true;
+  if (picked.has(post.id)) picked.delete(post.id);
+  else if (picked.size < PICK_MAX) picked.set(post.id, post);
+  paint();
+}
+
+function stopPicking() {
+  picking = false;
+  picked.clear();
+  paint();
+}
+
+async function savePicked() {
+  const posts = [...picked.values()].filter((p) => !UNDER_WAY.has(saves.get(p.id)?.state));
+  stopPicking();
+  if (!posts.length) return;
+  if (posts.length === 1) { startSave(posts[0].id, posts[0]); return; }
+  posts.forEach((p) => saves.set(p.id, { state: "sending" }));
+  paint();
+  const r = await api("POST", "/api/save/batch", { posts: posts.map((p) => p.body) });
+  // One answer per post, in order, each as POST /api/save's; anything else
+  // (FeedVault refused the lot, or does not answer) is every post's.
+  const each = r?.body?.ok && Array.isArray(r.body.results) && r.body.results.length === posts.length
+    ? r.body.results : null;
+  const jobs = new Map();                      // job id -> the posts it saves
+  posts.forEach((p, i) => {
+    const job = answered(p.id, each ? { status: r.status, body: each[i] } : r);
+    if (job) jobs.set(job.id, [...(jobs.get(job.id) || []), p.id]);
+  });
+  for (const [jobId, ids] of jobs) follow(jobId, ids);
+}
+
+// Offered where the page has several posts to pick from (a grid, not one
+// post's own pictures), and for as long as some are picked.
+function pickPart() {
+  if (!SITE.tiles) return null;
+  if (!picking && new Set([...document.querySelectorAll(`.${TILE_SAVE_CLASS}`)].map((b) => b.dataset.id)).size < 2) return null;
+  const n = picked.size;
+  return {
+    sig: JSON.stringify(["pick", picking, n]),
+    status: null,
+    build: () => {
+      if (!picking) {
+        return [head("Several posts"),
+                item("Pick posts to save", () => { picking = true; setOpen(false); paint(); },
+                     { title: "Tick the posts you want on this page, then save them all as one job. "
+                              + "Shift+click a tile's ↓ starts it too." })];
+      }
+      return [head(n ? `${n} post${n === 1 ? "" : "s"} picked` : "Pick posts"),
+              n ? item(`Save ${n} post${n === 1 ? "" : "s"}`, savePicked, { state: "done", title: "Download them as one job" })
+                : item("Save posts", null, { why: "Click the ring on each post you want" }),
+              item("Cancel", stopPicking)];
+    },
+  };
 }
 
 const GONE = "the job is gone (FeedVault restarted?)";
@@ -1131,7 +1240,7 @@ function status(parts) {
 }
 
 function paintBubble() {
-  const parts = (SITE ? [postPart(), profilePart()] : [bioPart()]).filter(Boolean);
+  const parts = (SITE ? [postPart(), profilePart(), pickPart()] : [bioPart()]).filter(Boolean);
   parts.push(pagePart());
   const root = bubble();
   const [level, words] = status(parts);
@@ -1141,6 +1250,11 @@ function paintBubble() {
     BTN.setAttribute("aria-label", `FeedVault${words ? `: ${words}` : ""}`);
   }
   if ((BTN.dataset.status ?? "") !== level) BTN.dataset.status = level;
+  // While posts are picked, how many: the bubble's own words otherwise.
+  const face = picking ? String(picked.size) : "FV";
+  if (BTN.textContent !== face) BTN.textContent = face;
+  if (picking && !BTN.hasAttribute("data-picking")) BTN.setAttribute("data-picking", "");
+  else if (!picking) BTN.removeAttribute("data-picking");
   const sig = parts.map((p) => p.sig).join("\n");
   if (menuSig !== sig) {                       // unchanged: keep the DOM (and focus) as it is
     menuSig = sig;

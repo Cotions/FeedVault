@@ -108,6 +108,7 @@ CSRF_HEADER = "X-FeedVault"
 FOREIGN_ALLOWED = frozenset({
     ("saved", "POST"),                 # POST /api/saved
     ("save_post", "POST"),             # POST /api/save
+    ("save_posts", "POST"),            # POST /api/save/batch
     ("get_job", "GET"),                # GET /api/jobs/<id>
     ("resolve_source", "GET"),         # GET /api/sources/resolve
     ("create_source", "POST"),         # POST /api/sources (never with a script, nor a login)
@@ -547,40 +548,95 @@ def saved():
     return jsonify({"saved": db.saved_ids(db.connect(), ids)})
 
 
+SAVE_HELP = ('send { "platform": "instagram", "shortcode": "<5 to 40 of A-Z a-z 0-9 _ ->" } or '
+             '{ "url": "<a post\'s link>" }, and nothing else')
+
+
+def _save_one(body):
+    """POST /api/save's answer for one post, and its status."""
+    if isinstance(body, dict) and set(body) == {"url"}:
+        try:
+            params = save_tools.parse_link(body["url"])
+        except save_tools.BadLink as e:
+            return {"ok": False, "error": f"{e}; {save_tools.LINK_HELP}"}, 400
+        pid = save_tools.post_id(params)
+        post = save.have_id(db.connect(), pid) if pid else None
+        submit = lambda: save_tools.submit(params)      # noqa: E731
+    elif not _instagram_post(body):
+        return {"ok": False, "error": SAVE_HELP}, 400
+    else:
+        code = body["shortcode"]
+        post = save.have(db.connect(), code)
+        submit = lambda: save.submit(code)              # noqa: E731
+    if post is not None:
+        return {"ok": True, "have": True, "post": post}, 200
+    try:
+        job, existing = submit()
+    except save.Full as e:
+        return {"ok": False, "error": str(e)}, 429
+    except jobs.BadRequest as e:
+        return {"ok": False, "error": str(e)}, 400
+    if not existing:
+        print(f"[jobs] #{job['id']} {job['kind']} queued")
+    return {"ok": True, "have": False, "job": job, "existing": existing}, 200
+
+
+def _instagram_post(body):
+    return isinstance(body, dict) and set(body) == {"platform", "shortcode"} and body["platform"] == "instagram" \
+        and save.valid_shortcode(body["shortcode"])
+
+
 @app.post("/api/save")
 def save_post():
     """The userscript's Save button: one Instagram post by shortcode only
     (save.py), or one post of another site save_tools.PLATFORMS lists by its
     link only, parsed strictly (save_tools.py). A post FeedVault already has
     is answered without running anything (where the link says its id)."""
+    answer, status = _save_one(request.get_json(silent=True))
+    return jsonify(answer), status
+
+
+@app.post("/api/save/batch")
+def save_posts():
+    """The userscript's Save for the posts picked on a page: each as POST
+    /api/save takes one, answered in the same order as it answers one. The
+    Instagram posts FeedVault lacks run as one job (save.submit_batch); a
+    link's post as its own, as there."""
     body = request.get_json(silent=True)
-    if isinstance(body, dict) and set(body) == {"url"}:
+    posts = body.get("posts") if isinstance(body, dict) and set(body) == {"posts"} else None
+    if not isinstance(posts, list) or not 1 <= len(posts) <= save.BATCH_MAX:
+        return jsonify({"ok": False, "error": f'send {{ "posts": [1 to {save.BATCH_MAX} posts, each as '
+                        'POST /api/save takes one] }, and nothing else'}), 400
+    results = [None] * len(posts)
+    conn = db.connect()
+    wanted = {}                                # shortcode -> where it was asked for
+    for i, one in enumerate(posts):
+        if not _instagram_post(one):
+            results[i] = _save_one(one)[0]
+            continue
+        post = save.have(conn, one["shortcode"])
+        if post is not None:
+            results[i] = {"ok": True, "have": True, "post": post}
+        else:
+            wanted.setdefault(one["shortcode"], []).append(i)
+    if wanted:
         try:
-            params = save_tools.parse_link(body["url"])
-        except save_tools.BadLink as e:
-            return jsonify({"ok": False, "error": f"{e}; {save_tools.LINK_HELP}"}), 400
-        pid = save_tools.post_id(params)
-        post = save.have_id(db.connect(), pid) if pid else None
-        submit = lambda: save_tools.submit(params)      # noqa: E731
-    elif not isinstance(body, dict) or set(body) != {"platform", "shortcode"} or body["platform"] != "instagram" \
-            or not save.valid_shortcode(body["shortcode"]):
-        return jsonify({"ok": False, "error": 'send { "platform": "instagram", "shortcode": "<5 to 40 of '
-                        'A-Z a-z 0-9 _ ->" } or { "url": "<a post\'s link>" }, and nothing else'}), 400
-    else:
-        code = body["shortcode"]
-        post = save.have(db.connect(), code)
-        submit = lambda: save.submit(code)              # noqa: E731
-    if post is not None:
-        return jsonify({"ok": True, "have": True, "post": post})
-    try:
-        job, existing = submit()
-    except save.Full as e:
-        return jsonify({"ok": False, "error": str(e)}), 429
-    except jobs.BadRequest as e:
-        return jsonify({"ok": False, "error": str(e)}), 400
-    if not existing:
-        print(f"[jobs] #{job['id']} {job['kind']} queued")
-    return jsonify({"ok": True, "have": False, "job": job, "existing": existing})
+            got = save.submit_batch(list(wanted))
+        except jobs.BadRequest as e:
+            got = dict.fromkeys(wanted, e)
+        queued = set()
+        for code, where in wanted.items():
+            if isinstance(got[code], Exception):
+                answer = {"ok": False, "error": str(got[code])}
+            else:
+                job, existing = got[code]
+                answer = {"ok": True, "have": False, "job": job, "existing": existing}
+                if not existing and job["id"] not in queued:
+                    queued.add(job["id"])
+                    print(f"[jobs] #{job['id']} {job['kind']} queued")
+            for i in where:
+                results[i] = answer
+    return jsonify({"ok": True, "results": results})
 
 
 # ---------------------------------------------------------------------------

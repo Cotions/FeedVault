@@ -377,6 +377,14 @@ post show the same save. Only tiles whose link names everything a save needs
 get one: on TikTok, a link without the `@name`, and photo posts, do not;
 on Imgur and Twitch, no tile does.
 
+To save several posts in one go, pick them first: **Pick posts to save** in
+the bubble's menu (or Shift+click a tile's **↓**) turns every tile's button
+into a ring to tick. The bubble shows how many are picked (50 at most);
+**Save N posts** in its menu sends them together. On Instagram they are one
+job and one instaloader run, with one pause after it, instead of a job and a
+pause per post; a post that fails does not stop the others. **Cancel** puts
+the tiles back.
+
 - Instagram: instaloader, into its owner's folder: the one of its source,
   else the one holding its posts, else `<first media root>/instagram/<name>`
   (the folder a source for that profile would use) or
