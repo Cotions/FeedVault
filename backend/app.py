@@ -502,11 +502,16 @@ def notifications_read():
 
 @app.get("/api/posts/<platform>/<post_id>")
 def get_post(platform, post_id):
-    post = db.get_post(db.connect(), platform, post_id)
+    conn = db.connect()
+    post = db.get_post(conn, platform, post_id)
     if post is None:
         return jsonify({"ok": False, "error": "not found"}), 404
+    # The person its author's account is linked to ({ id, name }), or null:
+    # the post page links there, or offers to link the account.
+    author = (post.get("author") or {}).get("id")
+    account = db.accounts(conn).get(people.canonical(conn, post["platform"], author)) if author else None
     # What Trash post would move, metadata included: the confirm and the toast say the same size.
-    return jsonify({**post, "disk": trash.post_size(db.connect(), post["id"])})
+    return jsonify({**post, "person": (account or {}).get("person"), "disk": trash.post_size(conn, post["id"])})
 
 
 @app.get("/api/authors")

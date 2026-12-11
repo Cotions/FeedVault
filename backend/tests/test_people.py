@@ -371,6 +371,17 @@ def test_create_link_unlink(env, client):
     assert get(client, "/api/posts?limit=1")["total"] == 6          # posts untouched
 
 
+def test_a_post_names_its_authors_person(env, client):
+    # The post page links to the person, or offers to link the account.
+    archive(env)
+    alice = account(client, "instagram", "alice.example")
+    one = get(client, "/api/posts?platform=instagram&author=111&limit=1")["posts"][0]
+    path = f"/api/posts/{one['platform']}/{one['post_id']}"
+    assert get(client, path)["person"] is None
+    p = create(client, "Alice", alice)["person"]
+    assert get(client, path)["person"] == {"id": p["id"], "name": "Alice"}
+
+
 def test_linking_an_alias_links_the_account(env, client):
     archive(env)
     p = post(client, "/api/people", {"name": "A", "accounts": [{"platform": "instagram", "id": "alice.example"}]})
