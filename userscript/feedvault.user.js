@@ -1068,7 +1068,7 @@ function exportFn(fn, target, name) {
 function installPassiveCapture() {
   const cap = SITE && CAPTURERS[SITE.platform];
   if (!cap) return;
-  const pageWin = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
+  const pageWin = typeof unsafeWindow !== "undefined" ? unsafeWindow : (typeof window !== "undefined" ? window : globalThis);
 
   if (typeof pageWin.fetch === "function") {
     const origFetch = pageWin.fetch;
@@ -1078,11 +1078,11 @@ function installPassiveCapture() {
         const req = args[0];
         const url = typeof req === "string" ? req : (req?.url || "");
         if (cap.urlRe.test(url)) {
-          p.then((res) => {
+          Promise.resolve(p).then((res) => {
             if (!res || !res.ok) return;
-            res.clone().text().then((text) => {
+            return Promise.resolve(res.clone().text()).then((text) => {
               try { parseJsonStream(text, cap.ingest); } catch { /* ignore */ }
-            }).catch(() => {});
+            });
           }).catch(() => {});
         }
       } catch { /* never break site requests */ }
@@ -1096,20 +1096,25 @@ function installPassiveCapture() {
     const origSend = proto.send;
     const xhrUrls = new WeakMap();
     exportFn(function (method, url, ...rest) {
-      xhrUrls.set(this, typeof url === "string" ? url : String(url || ""));
+      try { xhrUrls.set(this, typeof url === "string" ? url : String(url || "")); } catch { /* ignore */ }
       return origOpen.call(this, method, url, ...rest);
     }, proto, "open");
     exportFn(function (...args) {
-      const url = xhrUrls.get(this);
-      if (url && cap.urlRe.test(url)) {
-        this.addEventListener("load", () => {
-          try {
-            if (this.status >= 200 && this.status < 300 && typeof this.responseText === "string") {
-              parseJsonStream(this.responseText, cap.ingest);
-            }
-          } catch { /* ignore */ }
-        });
-      }
+      const url = xhrUrls.get(this) || "";
+      const onLoad = () => {
+        try {
+          const finalUrl = this.responseURL || url;
+          if (finalUrl && cap.urlRe.test(finalUrl)
+              && this.status >= 200 && this.status < 300
+              && typeof this.responseText === "string") {
+            parseJsonStream(this.responseText, cap.ingest);
+          }
+        } catch { /* ignore */ }
+      };
+      try {
+        const cb = typeof exportFunction === "function" ? exportFunction(onLoad, pageWin) : onLoad;
+        this.addEventListener("load", cb);
+      } catch { /* ignore */ }
       return origSend.apply(this, args);
     }, proto, "send");
   }
@@ -1122,22 +1127,21 @@ async function fetchMediaBlob(url) {
   return blob && blob.size > 0 ? blob : null;
 }
 
-// Attempts a direct browser capture for ``id``. Returns:
-//   "done"    saved via /api/save/capture (no tool invoked)
-//   "offline" FeedVault did not answer
-//   null      not cached or capture failed — caller falls back to POST /api/save
-async function tryCaptureSave(id) {
+function findCapture(id) {
   const cap = SITE && CAPTURERS[SITE.platform];
   if (!cap) return null;
   if (!captured.has(id) && cap.scanPage) {
     try { cap.scanPage(); } catch { /* ignore */ }
   }
   const entry = captured.get(id) || cap.fromDom?.(id);
-  if (!entry?.media?.length) {
-    console.info(`[FeedVault] capture miss for ${id}, falling back to tool`);
-    return null;
-  }
+  return entry?.media?.length ? entry : null;
+}
 
+// Attempts a direct browser capture for ``id`` using ``entry``. Returns:
+//   "done"    saved via /api/save/capture (no tool invoked)
+//   "offline" FeedVault did not answer
+//   null      capture failed — caller falls back to POST /api/save
+async function tryCaptureSave(id, entry) {
   const fd = new FormData();
   fd.append("meta", JSON.stringify(entry.meta));
   let idx = 0;
@@ -1179,8 +1183,8 @@ async function tryCaptureSave(id) {
 async function startSave(id, post = savePost()) {
   if (!post || post.id !== id || UNDER_WAY.has(saves.get(id)?.state)) return;
   setSave(id, { state: "sending" });
-  const direct = await tryCaptureSave(id);
-  if (direct) return;
+  const entry = findCapture(id);
+  if (entry && await tryCaptureSave(id, entry)) return;
   const job = answered(id, await api("POST", "/api/save", post.body));
   if (job) follow(job.id, [id]);
 }
