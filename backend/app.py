@@ -48,6 +48,7 @@ import notify
 import openlink
 import organize
 import people
+import profile_effects
 import save
 import save_capture
 import save_tools
@@ -3355,6 +3356,88 @@ def browse():
         return jsonify({"path": None})
     path = out.stdout.strip() if out.returncode == 0 else ""
     return jsonify({"path": path or None})
+
+
+# ---------------------------------------------------------------------------
+# Profile effects (profile_effects.py: custom banner overlays + live preview)
+# ---------------------------------------------------------------------------
+
+@app.get("/api/profile-effects")
+def get_profile_effects():
+    return jsonify(profile_effects.load())
+
+
+@app.get("/api/profile-effects/agent")
+def agent_profile_effects():
+    return jsonify(profile_effects.agent_manifest(request.host_url))
+
+
+@app.put("/api/profile-effects")
+def put_profile_effects():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"ok": False, "error": "send a JSON object"}), 400
+    state = profile_effects.update_prefs(body)
+    return jsonify({"ok": True, "state": state})
+
+
+@app.post("/api/profile-effects/custom")
+def save_custom_profile_effect():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"ok": False, "error": "send a JSON object"}), 400
+    try:
+        effect, state = profile_effects.save_custom(body)
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    return jsonify({"ok": True, "effect": effect, "state": state})
+
+
+@app.delete("/api/profile-effects/custom/<eid>")
+def delete_custom_profile_effect(eid):
+    state = profile_effects.delete_custom(eid)
+    return jsonify({"ok": True, "state": state})
+
+
+@app.get("/api/profile-effects/preview/<eid>")
+def preview_custom_profile_effect(eid):
+    eff = profile_effects.get_custom(eid)
+    if eff is None:
+        return jsonify({"ok": False, "error": "no such custom profile effect"}), 404
+    w = request.args.get("w", 820, type=int) or 820
+    h = request.args.get("h", 172, type=int) or 172
+    seed = request.args.get("seed", "Sample Creator") or "Sample Creator"
+    html = profile_effects.render_preview_html(eff, w=w, h=h, seed=seed)
+    return Response(html, mimetype="text/html; charset=utf-8")
+
+
+@app.post("/api/profile-effects/backgrounds")
+def save_custom_background():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"ok": False, "error": "send a JSON object"}), 400
+    try:
+        bg, state = profile_effects.save_custom_background(body)
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    return jsonify({"ok": True, "background": bg, "state": state})
+
+
+@app.delete("/api/profile-effects/backgrounds/<bid>")
+def delete_custom_background(bid):
+    state = profile_effects.delete_custom_background(bid)
+    return jsonify({"ok": True, "state": state})
+
+
+@app.get("/api/profile-effects/backgrounds/preview/<bid>")
+def preview_custom_background(bid):
+    bg = profile_effects.get_custom_background(bid)
+    if bg is None:
+        return jsonify({"ok": False, "error": "no such custom background"}), 404
+    w = request.args.get("w", 960, type=int) or 960
+    h = request.args.get("h", 540, type=int) or 540
+    html = profile_effects.render_background_preview_html(bg, w=w, h=h)
+    return Response(html, mimetype="text/html; charset=utf-8")
 
 
 @app.post("/api/quit")

@@ -350,7 +350,9 @@ def test_tools_listed():
     tools = anyio.run(server.mcp.list_tools)
     names = {t.name for t in tools}
     assert names == {"search_posts", "get_post", "list_people", "get_person", "list_links", "add_links",
-                     "assign_links", "create_person", "add_profile", "sync_person", "list_jobs", "library_stats"}
+                     "assign_links", "create_person", "add_profile", "sync_person", "list_jobs", "library_stats",
+                     "list_profile_effects", "get_profile_effect", "save_profile_effect", "set_profile_effect",
+                     "list_backgrounds", "get_background", "save_background", "set_background"}
     assert not any(n.startswith(("delete", "trash")) for n in names)
 
 

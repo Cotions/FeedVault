@@ -1906,11 +1906,20 @@ function SettingsMore({ title, sum, children }) {
   );
 }
 
-export default function Settings() {
+export default function Settings({ onQuit }) {
   const { refreshKey } = useScan();
   const { data: config, error, reload } = useApi(getConfig, refreshKey);
   const { hash } = useLocation();
   const tab = tabOf(hash);
+  const [quitAsk, setQuitAsk] = useState(false);
+  const quitRef = useRef(null);
+  useEffect(() => {
+    if (!quitAsk) return;
+    quitRef.current?.focus();
+    function onKey(e) { if (e.key === "Escape") setQuitAsk(false); }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [quitAsk]);
   // Lives here, not in the editor: a save remounts the editor (see key below)
   // and the confirmation must survive that.
   const [msg, setMsg] = useState(null);   // { ok, text }
@@ -1934,6 +1943,26 @@ export default function Settings() {
               <Icon name={t.icon} size={15} />{t.label}
             </Link>
           ))}
+          {onQuit && (
+            <div className="settings-quit-wrap">
+              {quitAsk ? (
+                <div className="settings-quit-ask">
+                  <span>Stop FeedVault?</span>
+                  <button type="button" className="btn-secondary" onClick={() => setQuitAsk(false)}>Cancel</button>
+                  <button type="button" ref={quitRef} className="btn-danger" onClick={onQuit}>Quit</button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="settings-tab settings-quit"
+                  onClick={() => setQuitAsk(true)}
+                  title="Stop the backend and close the app"
+                >
+                  <Icon name="power" size={15} />Quit
+                </button>
+              )}
+            </div>
+          )}
         </nav>
         <div className="settings-pane">
           {/* Every tab but Appearance stays mounted while hidden, so unsaved

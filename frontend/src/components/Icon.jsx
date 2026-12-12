@@ -60,6 +60,8 @@ const PATHS = {
   vault:     <><rect x="3.2" y="4.2" width="17.6" height="15.6" rx="2.4" /><circle cx="10.6" cy="12" r="3.6" /><path d="M10.6 8.4v7.2" /><path d="M7 12h7.2" /><path d="M17 9.4v5.2" /></>,
   portraits: <><rect x="3.5" y="3.5" width="7.5" height="11" rx="1.6" /><rect x="13" y="3.5" width="7.5" height="11" rx="1.6" /><path d="M3.5 18h7.5M13 18h7.5M3.5 20.5h5M13 20.5h5" /></>,
   rows:      <><rect x="3.5" y="4" width="17" height="6.5" rx="1.6" /><rect x="3.5" y="13.5" width="17" height="6.5" rx="1.6" /></>,
+  sparkle:   <><path d="M12 3.5c.6 4.4 2.3 6.6 6.5 8.5-4.2 1.9-5.9 4.1-6.5 8.5-.6-4.4-2.3-6.6-6.5-8.5 4.2-1.9 5.9-4.1 6.5-8.5z" /><path d="M19 3v3.4" /><path d="M17.3 4.7h3.4" /></>,
+  code:      <><path d="m8.5 7.5-4.5 4.5 4.5 4.5" /><path d="m15.5 7.5 4.5 4.5-4.5 4.5" /><path d="m13.5 5.5-3 13" /></>,
 };
 
 export default function Icon({ name, size = 16, className = "", style }) {

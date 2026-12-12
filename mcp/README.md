@@ -72,6 +72,14 @@ person, it takes an id or an exact name or alias (any case).
 | `sync_person(id)` | queues a sync of each of the person's sources | `POST /api/people/<id>/sync` |
 | `list_jobs(limit=20)` | running, queued and recent jobs, and the unsorted-link count | `GET /api/jobs` |
 | `library_stats()` | totals by platform and kind | `GET /api/stats` |
+| `list_profile_effects()` | built-in & saved custom profile banner effects, default effect, and per-person picks | `GET /api/profile-effects` |
+| `get_profile_effect(id)` | full HTML, CSS, and JS of a custom profile effect + live `preview_url` | `GET /api/profile-effects` |
+| `save_profile_effect(name, html?, css?, js?, hint?, id?)` | create or update a custom profile effect; returns a live `preview_url` | `POST /api/profile-effects/custom` |
+| `set_profile_effect(effect_id?, person?, as_default?, enabled?)` | assign an effect to a person, set the default, or toggle effects on/off | `PUT /api/profile-effects` |
+| `list_backgrounds()` | built-in & custom full-app backgrounds and the active background | `GET /api/profile-effects` |
+| `get_background(id)` | full HTML, CSS, and JS of a custom background + live `preview_url` | `GET /api/profile-effects` |
+| `save_background(name, html?, css?, js?, hint?, id?, activate?)` | create or update a custom app background (optionally activating it live) | `POST /api/profile-effects/backgrounds` |
+| `set_background(background_id)` | switch the active app background on the fly | `PUT /api/profile-effects` |
 
 ## Without the MCP server
 
@@ -79,6 +87,11 @@ The `feedvault-sort-links` Claude Code skill does not need this server: it
 calls the same API with `curl`, and still works on its own. With the server
 installed, an agent can sort links through `list_links`, `list_people` and
 `assign_links` instead.
+
+For profile effects and app backgrounds, any agent with HTTP access can also
+fetch `GET /api/profile-effects/agent` directly for a self-describing JSON guide
+to all endpoints, the `ctx` runtime API, theme CSS variables, live preview URLs,
+and current state.
 
 ## Tests
 

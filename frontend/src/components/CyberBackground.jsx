@@ -1,4 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { getBackgroundById, useEffectPrefs } from "../lib/profileEffects";
+import CustomEffectFrame from "./CustomEffectFrame";
 
 /* Fixed backdrop behind everything: columns of coloured glyphs falling straight
    down over a flat dark field. No haze, no glow, no parallax — the colour lives
@@ -78,7 +80,7 @@ function blit(ctx, gi, ci, head, x, y, box) {
   ctx.drawImage(a.canvas, gi * a.cell, row * a.cell, a.cell, a.cell, x - box / 2, y - box / 2, box, box);
 }
 
-export default function CyberBackground() {
+function NativeCyberRain() {
   const rootRef   = useRef(null);
   const canvasRef = useRef(null);
 
@@ -290,4 +292,42 @@ export default function CyberBackground() {
       <div className="cyber-vignette" />
     </div>
   );
+}
+
+function CustomAppBackground({ bg }) {
+  const [size, setSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  useEffect(() => {
+    let t = 0;
+    const onResize = () => {
+      clearTimeout(t);
+      t = setTimeout(() => setSize({ w: window.innerWidth, h: window.innerHeight }), 150);
+    };
+    window.addEventListener("resize", onResize);
+    return () => { clearTimeout(t); window.removeEventListener("resize", onResize); };
+  }, []);
+
+  return (
+    <div className="cyber-bg" aria-hidden="true">
+      <CustomEffectFrame
+        key={`${bg.id}:${bg.html?.length}:${bg.css?.length}:${bg.js?.length}:${size.w}x${size.h}`}
+        effect={bg}
+        seed="app-bg"
+        w={size.w}
+        h={size.h}
+        avoid={null}
+      />
+      <div className="cyber-grain" />
+      <div className="cyber-vignette" />
+    </div>
+  );
+}
+
+export default function CyberBackground() {
+  const prefs = useEffectPrefs();
+  const bgId = prefs.background || "cyber-rain";
+  if (bgId === "none") return null;
+  if (bgId === "cyber-rain") return <NativeCyberRain />;
+  const bg = getBackgroundById(bgId, prefs);
+  if (!bg) return <NativeCyberRain />;
+  return <CustomAppBackground bg={bg} />;
 }

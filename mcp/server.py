@@ -375,6 +375,174 @@ def library_stats() -> dict:
     return call("GET", "/api/stats")
 
 
+@mcp.tool(annotations=READ)
+def list_profile_effects() -> dict:
+    """List profile banner effects: built-in ids, saved custom effects (summaries), default effect, and per-person picks."""
+    r = call("GET", "/api/profile-effects")
+    base = base_url()
+    custom = [
+        {
+            "id": e.get("id"),
+            "name": e.get("name"),
+            "hint": e.get("hint", ""),
+            "preview_url": f"{base}/api/profile-effects/preview/{seg(e.get('id', ''))}",
+        }
+        for e in (r.get("custom") or [])
+    ]
+    return {
+        "enabled": r.get("enabled", True),
+        "default_effect": r.get("fallback", "celestial"),
+        "builtins": ["celestial", "aurora", "stardust"],
+        "custom": custom,
+        "artists": r.get("artists") or {},
+    }
+
+
+@mcp.tool(annotations=READ)
+def get_profile_effect(id: str) -> dict:
+    """Read the full HTML, CSS, and JS source of a saved custom profile effect, plus its live preview URL."""
+    r = call("GET", "/api/profile-effects")
+    for e in r.get("custom") or []:
+        if e.get("id") == id:
+            return {
+                **e,
+                "preview_url": f"{base_url()}/api/profile-effects/preview/{seg(id)}",
+            }
+    raise ToolError(f"Custom profile effect {id!r} not found")
+
+
+@mcp.tool(annotations=WRITE)
+def save_profile_effect(
+    name: str,
+    html: str = "",
+    css: str = "",
+    js: str = "",
+    hint: str = "",
+    id: str | None = None,
+) -> dict:
+    """Create or update a custom profile banner effect (HTML, CSS, JS tabs).
+
+    The effect runs inside a transparent sandboxed overlay over a creator's banner.
+    CSS inherits theme variables (--accent, --accent-rgb, --glow, --glow-rgb, --bg, --text).
+    JS receives `ctx` with: root, w, h, avoid ({x1, x2, y1, y2}), seed, rng(seed?), starPath(size), reducedMotion, onCleanup(fn).
+    Returns the saved effect and a live `preview_url` (supports ?w=, ?h=, ?seed= query params) for visual inspection.
+    """
+    payload: dict[str, Any] = {"name": name, "hint": hint, "html": html, "css": css, "js": js}
+    if id:
+        payload["id"] = id
+    r = call("POST", "/api/profile-effects/custom", body=payload)
+    eff = r.get("effect") or {}
+    eid = eff.get("id", "")
+    return {
+        "effect": eff,
+        "preview_url": f"{base_url()}/api/profile-effects/preview/{seg(eid)}" if eid else None,
+    }
+
+
+@mcp.tool(annotations=WRITE)
+def set_profile_effect(
+    effect_id: str | None = None,
+    person: int | str | None = None,
+    as_default: bool = False,
+    enabled: bool | None = None,
+) -> dict:
+    """Assign a profile effect to a person (by id or name), set the default effect, or toggle profile effects on/off.
+
+    Pass effect_id="none" to disable for that person/default, or effect_id=None with person to reset them to follow default.
+    """
+    patch: dict[str, Any] = {}
+    if enabled is not None:
+        patch["enabled"] = bool(enabled)
+    if as_default and effect_id:
+        patch["fallback"] = effect_id
+    if person is not None:
+        pid = person_id(person)
+        patch["artist"] = str(pid)
+        patch["effect"] = effect_id
+    if not patch:
+        raise ToolError("Provide at least one of person, as_default+effect_id, or enabled")
+    r = call("PUT", "/api/profile-effects", body=patch)
+    state = r.get("state") or {}
+    return {
+        "enabled": state.get("enabled"),
+        "default_effect": state.get("fallback"),
+        "artists": state.get("artists"),
+    }
+
+
+@mcp.tool(annotations=READ)
+def list_backgrounds() -> dict:
+    """List full-app backgrounds: built-in ids, saved custom backgrounds, and the currently active background."""
+    r = call("GET", "/api/profile-effects")
+    base = base_url()
+    custom = [
+        {
+            "id": b.get("id"),
+            "name": b.get("name"),
+            "hint": b.get("hint", ""),
+            "preview_url": f"{base}/api/profile-effects/backgrounds/preview/{seg(b.get('id', ''))}",
+        }
+        for b in (r.get("custom_backgrounds") or [])
+    ]
+    return {
+        "active_background": r.get("background", "cyber-rain"),
+        "builtins": ["cyber-rain", "grid-pulse", "ambient-orbs", "starfield", "none"],
+        "custom": custom,
+    }
+
+
+@mcp.tool(annotations=READ)
+def get_background(id: str) -> dict:
+    """Read the full HTML, CSS, and JS source of a saved custom app background, plus its live preview URL."""
+    r = call("GET", "/api/profile-effects")
+    for b in r.get("custom_backgrounds") or []:
+        if b.get("id") == id:
+            return {
+                **b,
+                "preview_url": f"{base_url()}/api/profile-effects/backgrounds/preview/{seg(id)}",
+            }
+    raise ToolError(f"Custom background {id!r} not found")
+
+
+@mcp.tool(annotations=WRITE)
+def save_background(
+    name: str,
+    html: str = "",
+    css: str = "",
+    js: str = "",
+    hint: str = "",
+    id: str | None = None,
+    activate: bool = False,
+) -> dict:
+    """Create or update a custom full-app background (HTML, CSS, JS tabs).
+
+    Renders behind the entire app UI in a transparent sandboxed overlay.
+    Pass activate=True to switch the live app background to it immediately.
+    Returns the saved background and a live `preview_url` (supports ?w=&h=).
+    """
+    payload: dict[str, Any] = {
+        "name": name, "hint": hint, "html": html, "css": css, "js": js, "activate": bool(activate),
+    }
+    if id:
+        payload["id"] = id
+    r = call("POST", "/api/profile-effects/backgrounds", body=payload)
+    bg = r.get("background") or {}
+    bid = bg.get("id", "")
+    return {
+        "background": bg,
+        "active_background": (r.get("state") or {}).get("background"),
+        "preview_url": f"{base_url()}/api/profile-effects/backgrounds/preview/{seg(bid)}" if bid else None,
+    }
+
+
+@mcp.tool(annotations=WRITE)
+def set_background(background_id: str) -> dict:
+    """Switch the active app background on the fly ('cyber-rain', 'grid-pulse', 'ambient-orbs', 'starfield', 'none', or a custom id)."""
+    r = call("PUT", "/api/profile-effects", body={"background": background_id})
+    state = r.get("state") or {}
+    return {"active_background": state.get("background")}
+
+
 def main() -> None:
     try:
         base_url()  # refuse a non-loopback FEEDVAULT_URL before serving anything
