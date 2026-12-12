@@ -40,7 +40,8 @@ OURS = {
 
 # The userscript's calls, as the issue lists them.
 EXPECTED = {
-    ("POST", "/api/saved"), ("POST", "/api/save"), ("POST", "/api/save/batch"), ("GET", "/api/jobs/<int:job_id>"),
+    ("POST", "/api/saved"), ("POST", "/api/save"), ("POST", "/api/save/batch"), ("POST", "/api/save/capture"),
+    ("GET", "/api/jobs/<int:job_id>"),
     ("GET", "/api/sources/resolve"), ("POST", "/api/sources"), ("GET", "/api/sources/<int:sid>"),
     ("POST", "/api/sources/<int:sid>/sync"),
     # The link-in-bio pages' Save links, and the "Add this page" menu command.
@@ -204,5 +205,5 @@ def _userscript_calls():
 
 def test_the_allowlist_is_what_the_userscript_calls():
     got = _userscript_calls()
-    assert len(got) == 11
+    assert len(got) == 12
     assert got == set(app_module.FOREIGN_ALLOWED)

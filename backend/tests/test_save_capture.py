@@ -1,0 +1,171 @@
+"""Browser-captured single-post saves (POST /api/save/capture, save_capture.py)."""
+import io
+import json
+import os
+
+from conftest import H
+import db
+import save
+
+
+# Minimal valid headers for magic-byte sniffing.
+JPEG_BYTES = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9"
+PNG_BYTES = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00"
+MP4_BYTES = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"
+
+
+def _post_capture(client, meta, files, headers=None):
+    data = {"meta": json.dumps(meta) if isinstance(meta, dict) else meta}
+    for key, val in files:
+        data.setdefault(key, [])
+        if isinstance(data[key], list):
+            data[key].append(val)
+    return client.post(
+        "/api/save/capture",
+        data=data,
+        content_type="multipart/form-data",
+        headers=headers or {**H, "Origin": "https://www.instagram.com"},
+    )
+
+
+def test_instagram_single_image_capture_places_indexes_and_remembers(env, client):
+    r = _post_capture(
+        client,
+        {
+            "platform": "instagram",
+            "id": "CapImg12345",
+            "author": "alice",
+            "author_id": "42",
+            "posted_at": 1717243200,
+            "caption": "hello from browser",
+        },
+        [("file", (io.BytesIO(JPEG_BYTES), "anything.bin"))],
+    )
+    assert r.status_code == 200
+    body = r.get_json()
+    assert body["ok"] is True
+    assert body["have"] is True
+    assert body["captured"] is True
+    assert body["post"]["id"] == "instagram:CapImg12345"
+
+    conn = db.connect()
+    assert "instagram:CapImg12345" in save.saved_posts(conn)
+    saved_dir = os.path.join(env["media"], "_saved")
+    assert any(n.endswith(".jpg") for n in os.listdir(saved_dir))
+
+    # Second capture of the same shortcode is a no-op returning have=True, captured=False.
+    r2 = _post_capture(
+        client,
+        {"platform": "instagram", "id": "CapImg12345"},
+        [("file", (io.BytesIO(JPEG_BYTES), "dup.jpg"))],
+    )
+    assert r2.status_code == 200
+    assert r2.get_json()["have"] is True
+    assert r2.get_json()["captured"] is False
+
+
+def test_instagram_video_with_poster_and_existing_owner_folder(env, client):
+    owner_dir = os.path.join(env["media"], "instagram", "bob")
+    os.makedirs(owner_dir, exist_ok=True)
+
+    r = _post_capture(
+        client,
+        {
+            "platform": "instagram",
+            "id": "CapVid98765",
+            "author": "bob",
+            "author_id": "99",
+            "posted_at": 1717329600,
+            "caption": "reel caption",
+        },
+        [
+            ("file", (io.BytesIO(MP4_BYTES), "reel")),
+            ("poster_1", (io.BytesIO(JPEG_BYTES), "thumb")),
+        ],
+    )
+    assert r.status_code == 200
+    body = r.get_json()
+    assert body["ok"] is True
+    assert body["post"]["id"] == "instagram:CapVid98765"
+
+    files = os.listdir(owner_dir)
+    assert any(n.endswith(".mp4") for n in files)
+    assert any(n.endswith(".jpg") for n in files)
+
+
+def test_instagram_carousel_capture(env, client):
+    r = _post_capture(
+        client,
+        {"platform": "instagram", "id": "CapCar54321", "author": "carol", "posted_at": 1717416000},
+        [
+            ("file", (io.BytesIO(JPEG_BYTES), "slide1")),
+            ("file", (io.BytesIO(PNG_BYTES), "slide2")),
+            ("file", (io.BytesIO(MP4_BYTES), "slide3")),
+        ],
+    )
+    assert r.status_code == 200
+    post_id = r.get_json()["post"]["id"]
+    assert post_id == "instagram:CapCar54321"
+    detail = client.get("/api/posts/instagram/CapCar54321", headers=H).get_json()
+    assert len(detail["media"]) == 3
+
+
+def test_redgifs_video_capture(env, client):
+    r = _post_capture(
+        client,
+        {
+            "platform": "redgifs",
+            "id": "SunnyBreezyFox",
+            "author": "creator1",
+            "posted_at": 1717502400,
+            "caption": "nice clip",
+            "tags": ["nature", "loop"],
+            "likes": 12,
+            "views": 340,
+        },
+        [("file", (io.BytesIO(MP4_BYTES), "video.mp4"))],
+        headers={**H, "Origin": "https://www.redgifs.com"},
+    )
+    assert r.status_code == 200
+    body = r.get_json()
+    assert body["ok"] is True
+    assert body["have"] is True
+    assert body["captured"] is True
+    assert body["post"]["id"] == "redgifs:sunnybreezyfox"
+
+    detail = client.get("/api/posts/redgifs/sunnybreezyfox", headers=H).get_json()
+    assert detail["author"]["handle"] == "creator1"
+    assert detail["text"] == "nice clip"
+    assert len(detail["media"]) == 1
+
+
+def test_capture_rejects_bad_inputs_and_spoofed_files(env, client):
+    # Unsupported platform
+    r = _post_capture(
+        client,
+        {"platform": "tiktok", "id": "1234567890"},
+        [("file", (io.BytesIO(MP4_BYTES), "v.mp4"))],
+    )
+    assert r.status_code == 400
+    assert r.get_json()["ok"] is False
+
+    # Invalid shortcode
+    r = _post_capture(
+        client,
+        {"platform": "instagram", "id": "../etc/passwd"},
+        [("file", (io.BytesIO(JPEG_BYTES), "x.jpg"))],
+    )
+    assert r.status_code == 400
+
+    # Spoofed non-media bytes named .jpg
+    r = _post_capture(
+        client,
+        {"platform": "instagram", "id": "Spoof12345"},
+        [("file", (io.BytesIO(b"<html><script>alert(1)</script></html>"), "fake.jpg"))],
+    )
+    assert r.status_code == 400
+    assert "unsupported media" in r.get_json()["error"]
+
+    # Missing files
+    r = _post_capture(client, {"platform": "instagram", "id": "NoFile12345"}, [])
+    assert r.status_code == 400

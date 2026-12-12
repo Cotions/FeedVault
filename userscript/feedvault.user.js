@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FeedVault
 // @namespace    https://github.com/Cotions/feedvault
-// @version      0.10.0
+// @version      0.11.1
 // @description  Marks posts you already have in FeedVault (Instagram, X, TikTok, Reddit, Bluesky, Pixiv, Tumblr, Pinterest, DeviantArt, Imgur, Twitch clips, Bilibili, YouTube Shorts and more), saves the ones you don't, and keeps link-in-bio pages' links in its Links
 // @author       Cotions
 // @match        https://www.instagram.com/*
@@ -50,7 +50,8 @@
 // @grant        GM_registerMenuCommand
 // @grant        GM_getValue
 // @grant        GM_setValue
-// @run-at       document-idle
+// @grant        unsafeWindow
+// @run-at       document-start
 // @updateURL    http://localhost:3380/userscript/feedvault.user.js
 // @downloadURL  http://localhost:3380/userscript/feedvault.user.js
 // ==/UserScript==
@@ -632,13 +633,14 @@ function known(id) {
 // One FeedVault call. Resolves { status, body } (body null if not JSON), or
 // null when FeedVault does not answer.
 function api(method, path, body) {
+  const isForm = typeof FormData !== "undefined" && body instanceof FormData;
   return new Promise((resolve) => {
     GM_xmlhttpRequest({
       method,
       url: `${API_BASE}${path}`,
-      headers: FV_HEADERS,
-      data: body === undefined ? undefined : JSON.stringify(body),
-      timeout: 10000,
+      headers: isForm ? { "X-FeedVault": "1" } : FV_HEADERS,
+      data: body === undefined ? undefined : (isForm ? body : JSON.stringify(body)),
+      timeout: isForm ? 60000 : 10000,
       onload: (r) => {
         let json = null;
         try { json = JSON.parse(r.responseText); } catch { /* not JSON */ }
@@ -869,6 +871,306 @@ function shown(id) {
   return savePost()?.id === id || !!document.querySelector(`.${TILE_SAVE_CLASS}[data-id="${id}"]`);
 }
 
+// ---------------------------------------------------------------------------
+// Passive browser capture: caches post metadata and media URLs from responses
+// the browser already receives while browsing (Instagram, RedGifs). Clicking
+// Save uploads the media directly to POST /api/save/capture with zero extra
+// API calls to the site, falling back to POST /api/save (instaloader /
+// gallery-dl) whenever a post is not cached or a fetch fails.
+// ---------------------------------------------------------------------------
+
+const CAPTURE_MAX = 200;
+const captured = new Map();
+
+function rememberCapture(postId, entry) {
+  if (!postId || !entry?.media?.length) return;
+  if (captured.has(postId)) captured.delete(postId);
+  captured.set(postId, { ...entry, at: Date.now() });
+  while (captured.size > CAPTURE_MAX) {
+    const oldest = captured.keys().next().value;
+    captured.delete(oldest);
+  }
+}
+
+function bestCandidate(obj) {
+  const list = obj?.candidates;
+  if (!Array.isArray(list) || !list.length) return null;
+  let best = list[0];
+  let bestArea = (best?.width || 0) * (best?.height || 0);
+  for (const c of list) {
+    const area = (c?.width || 0) * (c?.height || 0);
+    if (c?.url && area > bestArea) { best = c; bestArea = area; }
+  }
+  return typeof best?.url === "string" && best.url.startsWith("https://") ? best.url : null;
+}
+
+function bestVideo(list) {
+  if (!Array.isArray(list) || !list.length) return null;
+  let best = list[0];
+  let bestArea = (best?.width || 0) * (best?.height || 0);
+  for (const v of list) {
+    const area = (v?.width || 0) * (v?.height || 0);
+    if (v?.url && area > bestArea) { best = v; bestArea = area; }
+  }
+  return typeof best?.url === "string" && best.url.startsWith("https://") ? best.url : null;
+}
+
+function igItemMedia(node) {
+  const vUrl = bestVideo(node?.video_versions)
+    || (typeof node?.video_url === "string" && node.video_url.startsWith("https://") ? node.video_url : null);
+  const iUrl = bestCandidate(node?.image_versions2)
+    || (typeof node?.display_url === "string" && node.display_url.startsWith("https://") ? node.display_url : null);
+  if (vUrl) return { url: vUrl, kind: "video", poster: iUrl };
+  if (iUrl) return { url: iUrl, kind: "image", poster: null };
+  return null;
+}
+
+function igExtractNode(node) {
+  if (!node || typeof node !== "object") return;
+  const code = typeof node.code === "string" ? node.code
+    : (typeof node.shortcode === "string" ? node.shortcode : null);
+  if (!code || !/^[A-Za-z0-9_-]{5,40}$/.test(code)) return;
+
+  const media = [];
+  if (Array.isArray(node.carousel_media) && node.carousel_media.length) {
+    for (const child of node.carousel_media) {
+      const m = igItemMedia(child);
+      if (m) media.push(m);
+    }
+  } else if (Array.isArray(node.edge_sidecar_to_children?.edges) && node.edge_sidecar_to_children.edges.length) {
+    for (const edge of node.edge_sidecar_to_children.edges) {
+      const m = igItemMedia(edge?.node);
+      if (m) media.push(m);
+    }
+  } else {
+    const m = igItemMedia(node);
+    if (m) media.push(m);
+  }
+  if (!media.length) return;
+
+  const owner = node.user || node.owner || {};
+  const author = typeof owner.username === "string" ? owner.username : null;
+  const rawId = owner.pk ?? owner.id;
+  const authorId = rawId != null ? String(rawId) : null;
+  const takenAt = Number(node.taken_at ?? node.taken_at_timestamp) || null;
+  const caption = typeof node.caption?.text === "string" ? node.caption.text
+    : (typeof node.edge_media_to_caption?.edges?.[0]?.node?.text === "string"
+      ? node.edge_media_to_caption.edges[0].node.text : "");
+
+  const postId = `instagram:${code}`;
+  // Prefer richer entries (e.g. a video URL over a thumbnail-only grid tile).
+  const prev = captured.get(postId);
+  if (prev && prev.media.length >= media.length
+      && prev.media.some((m) => m.kind === "video") && !media.some((m) => m.kind === "video")) {
+    return;
+  }
+  rememberCapture(postId, {
+    meta: { platform: "instagram", id: code, author, author_id: authorId, posted_at: takenAt, caption },
+    media,
+  });
+}
+
+function rgExtractNode(node) {
+  if (!node || typeof node !== "object") return;
+  const id = typeof node.id === "string" ? node.id.toLowerCase() : null;
+  if (!id || !/^[a-z0-9]{4,80}$/.test(id)) return;
+  const urls = node.urls;
+  if (!urls || typeof urls !== "object") return;
+  const url = (typeof urls.hd === "string" && urls.hd.startsWith("https://")) ? urls.hd
+    : ((typeof urls.sd === "string" && urls.sd.startsWith("https://")) ? urls.sd : null);
+  if (!url) return;
+  rememberCapture(`redgifs:${id}`, {
+    meta: {
+      platform: "redgifs",
+      id,
+      author: typeof node.userName === "string" ? node.userName : null,
+      posted_at: Number(node.createDate) || null,
+      caption: typeof node.description === "string" ? node.description : "",
+      tags: Array.isArray(node.tags) ? node.tags.filter((t) => typeof t === "string") : [],
+      likes: typeof node.likes === "number" ? node.likes : null,
+      views: typeof node.views === "number" ? node.views : null,
+    },
+    media: [{ url, kind: "video", poster: null }],
+  });
+}
+
+function walkJson(value, visit, depth = 0) {
+  if (!value || typeof value !== "object" || depth > 32) return;
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length && i < 500; i++) walkJson(value[i], visit, depth + 1);
+    return;
+  }
+  visit(value);
+  for (const v of Object.values(value)) {
+    if (v && typeof v === "object") walkJson(v, visit, depth + 1);
+  }
+}
+
+function parseJsonStream(text, ingest) {
+  if (typeof text !== "string" || !text) return;
+  const clean = text.startsWith("for (;;);") ? text.slice(9) : text;
+  try {
+    ingest(JSON.parse(clean));
+    return;
+  } catch { /* may be newline-delimited JSON chunks (Meta Relay /api/graphql) */ }
+  for (const line of clean.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed[0] !== "{") continue;
+    try { ingest(JSON.parse(trimmed)); } catch { /* ignore non-JSON line */ }
+  }
+}
+
+const CAPTURERS = {
+  instagram: {
+    urlRe: /\/(?:api\/graphql|graphql\/query|api\/v1\/)/,
+    ingest: (data) => walkJson(data, igExtractNode),
+    scanPage: () => {
+      for (const node of document.querySelectorAll('script[type=\'application/json\']')) {
+        const text = node.textContent;
+        if (!text || (!text.includes("shortcode") && !text.includes("carousel_media")
+            && !text.includes("video_versions") && !text.includes("image_versions2"))) continue;
+        parseJsonStream(text, (data) => walkJson(data, igExtractNode));
+      }
+    },
+  },
+  redgifs: {
+    urlRe: /api\.redgifs\.com\/v2\//,
+    ingest: (data) => walkJson(data, rgExtractNode),
+    fromDom: (postId) => {
+      const gid = (postId.split(":")[1] || "").toLowerCase();
+      if (!gid) return null;
+      const candidates = [];
+      for (const v of document.querySelectorAll("video")) {
+        const urls = [v.currentSrc, v.getAttribute("src"),
+          ...[...v.querySelectorAll("source")].map((s) => s.getAttribute("src"))]
+          .filter((u) => typeof u === "string" && u.startsWith("https://") && u.includes("redgifs.com"));
+        for (const u of urls) candidates.push(u);
+      }
+      const match = candidates.find((u) => u.toLowerCase().includes(gid))
+        || (location.pathname.toLowerCase().includes(gid) ? candidates[0] : null);
+      if (!match) return null;
+      return {
+        meta: { platform: "redgifs", id: gid },
+        media: [{ url: match, kind: "video", poster: null }],
+      };
+    },
+  },
+};
+
+function exportFn(fn, target, name) {
+  if (typeof exportFunction === "function") {
+    exportFunction(fn, target, { defineAs: name });
+  } else {
+    target[name] = fn;
+  }
+}
+
+function installPassiveCapture() {
+  const cap = SITE && CAPTURERS[SITE.platform];
+  if (!cap) return;
+  const pageWin = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
+
+  if (typeof pageWin.fetch === "function") {
+    const origFetch = pageWin.fetch;
+    exportFn(function (...args) {
+      const p = origFetch.apply(this, args);
+      try {
+        const req = args[0];
+        const url = typeof req === "string" ? req : (req?.url || "");
+        if (cap.urlRe.test(url)) {
+          p.then((res) => {
+            if (!res || !res.ok) return;
+            res.clone().text().then((text) => {
+              try { parseJsonStream(text, cap.ingest); } catch { /* ignore */ }
+            }).catch(() => {});
+          }).catch(() => {});
+        }
+      } catch { /* never break site requests */ }
+      return p;
+    }, pageWin, "fetch");
+  }
+
+  if (pageWin.XMLHttpRequest?.prototype) {
+    const proto = pageWin.XMLHttpRequest.prototype;
+    const origOpen = proto.open;
+    const origSend = proto.send;
+    const xhrUrls = new WeakMap();
+    exportFn(function (method, url, ...rest) {
+      xhrUrls.set(this, typeof url === "string" ? url : String(url || ""));
+      return origOpen.call(this, method, url, ...rest);
+    }, proto, "open");
+    exportFn(function (...args) {
+      const url = xhrUrls.get(this);
+      if (url && cap.urlRe.test(url)) {
+        this.addEventListener("load", () => {
+          try {
+            if (this.status >= 200 && this.status < 300 && typeof this.responseText === "string") {
+              parseJsonStream(this.responseText, cap.ingest);
+            }
+          } catch { /* ignore */ }
+        });
+      }
+      return origSend.apply(this, args);
+    }, proto, "send");
+  }
+}
+
+async function fetchMediaBlob(url) {
+  const res = await fetch(url);
+  if (!res.ok) return null;
+  const blob = await res.blob();
+  return blob && blob.size > 0 ? blob : null;
+}
+
+// Attempts a direct browser capture for ``id``. Returns:
+//   "done"    saved via /api/save/capture (no tool invoked)
+//   "offline" FeedVault did not answer
+//   null      not cached or capture failed — caller falls back to POST /api/save
+async function tryCaptureSave(id) {
+  const cap = SITE && CAPTURERS[SITE.platform];
+  if (!cap) return null;
+  if (!captured.has(id) && cap.scanPage) {
+    try { cap.scanPage(); } catch { /* ignore */ }
+  }
+  const entry = captured.get(id) || cap.fromDom?.(id);
+  if (!entry?.media?.length) {
+    console.info(`[FeedVault] capture miss for ${id}, falling back to tool`);
+    return null;
+  }
+
+  const fd = new FormData();
+  fd.append("meta", JSON.stringify(entry.meta));
+  let idx = 0;
+  for (const item of entry.media) {
+    let blob;
+    try { blob = await fetchMediaBlob(item.url); } catch (e) {
+      console.info(`[FeedVault] capture fetch failed for ${id}, falling back to tool`, e);
+      return null;
+    }
+    if (!blob) {
+      console.info(`[FeedVault] capture empty response for ${id}, falling back to tool`);
+      return null;
+    }
+    idx += 1;
+    fd.append("file", blob, `media_${idx}`);
+    if (item.kind === "video" && item.poster) {
+      try {
+        const poster = await fetchMediaBlob(item.poster);
+        if (poster) fd.append(`poster_${idx}`, poster, `poster_${idx}`);
+      } catch { /* poster is optional */ }
+    }
+  }
+  const r = await api("POST", "/api/save/capture", fd);
+  if (r === null) { setSave(id, { state: "offline" }); return "offline"; }
+  if (r.body?.ok && r.body?.have) {
+    console.info(`[FeedVault] captured ${id} directly (${idx} file${idx === 1 ? "" : "s"})`);
+    answered(id, r);
+    return "done";
+  }
+  console.info(`[FeedVault] capture rejected for ${id}, falling back to tool`, r.status, r.body);
+  return null;
+}
+
 // Saves a post, when it is still the one clicked for: the page's (what is
 // sent is built from the path again, never kept from an earlier page), or
 // a tile's, as tilePost read it from the tile's href at the click. One
@@ -877,6 +1179,8 @@ function shown(id) {
 async function startSave(id, post = savePost()) {
   if (!post || post.id !== id || UNDER_WAY.has(saves.get(id)?.state)) return;
   setSave(id, { state: "sending" });
+  const direct = await tryCaptureSave(id);
+  if (direct) return;
   const job = answered(id, await api("POST", "/api/save", post.body));
   if (job) follow(job.id, [id]);
 }
@@ -1824,7 +2128,9 @@ function paint() {
   if (pending.size) schedule();
 }
 
-if (SITE || BIO_HOST) {
+function bootUi() {
+  const cap = SITE && CAPTURERS[SITE.platform];
+  try { if (cap?.scanPage) cap.scanPage(); } catch { /* ignore */ }
   GM_registerMenuCommand("Add this page to FeedVault Links", addPage);
   addEventListener("resize", () => place(ROOT));
   document.addEventListener("keydown", onKey, true);
@@ -1838,4 +2144,13 @@ if (SITE || BIO_HOST) {
   // These sites are single-page apps; misses expire, so look again now and then.
   setInterval(paint, MISS_TTL_MS);
   paint();
+}
+
+if (SITE || BIO_HOST) {
+  installPassiveCapture();
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bootUi, { once: true });
+  } else {
+    bootUi();
+  }
 }
