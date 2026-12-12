@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 
 // Theme CSS custom properties copied from the host document into the sandboxed
 // effect iframe so user CSS & JS always match the active theme.
@@ -102,7 +102,7 @@ function buildSrcDoc({ html, css, js, w, h, avoid, seed, themeCss, token }) {
 
 // Sandboxed transparent iframe that runs any HTML/CSS/JS profile effect.
 export default function CustomEffectFrame({ effect, seed, w, h, avoid, onError }) {
-  const tokenRef = useRef(`pfx-${Math.random().toString(36).slice(2)}`);
+  const token = `pfx-${useId()}`;
   const [themeCss, setThemeCss] = useState(readHostThemeVars);
 
   // Stay in sync when the user switches or previews a theme.
@@ -116,13 +116,13 @@ export default function CustomEffectFrame({ effect, seed, w, h, avoid, onError }
   useEffect(() => {
     if (!onError) return;
     const onMsg = e => {
-      if (e.data?.type === "pfx-error" && e.data?.token === tokenRef.current) {
+      if (e.data?.type === "pfx-error" && e.data?.token === token) {
         onError(e.data.message);
       }
     };
     window.addEventListener("message", onMsg);
     return () => window.removeEventListener("message", onMsg);
-  }, [onError]);
+  }, [onError, token]);
 
   const srcDoc = useMemo(() => {
     if (!effect || !w || !h) return "";
@@ -135,9 +135,9 @@ export default function CustomEffectFrame({ effect, seed, w, h, avoid, onError }
       avoid,
       seed,
       themeCss,
-      token: tokenRef.current,
+      token,
     });
-  }, [effect, seed, w, h, avoid, themeCss]);
+  }, [effect, seed, w, h, avoid, themeCss, token]);
 
   if (!srcDoc) return null;
   return (

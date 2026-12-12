@@ -144,6 +144,7 @@ export default function PersonPage() {
   const [newLink,   setNewLink]   = useState(false);  // the new link's form has something typed
   const [newSource, setNewSource] = useState(false);  // the new profile's field has something typed
   const sources = useSources();
+  const effectPrefs = useEffectPrefs();
   // The head's ⋯ menu: the app scoped to them, Rename, Mute, Don't sync and
   // Delete person. The rename form gives focus back to its button when it closes.
   const moreRef = useRef(null);
@@ -237,7 +238,6 @@ export default function PersonPage() {
   const notesValue = notes ?? p.notes;
   const fresh = (newApi.data?.by_person || []).find(r => r.id === p.id);
   const main = p.accounts[0];                     // most posts first (backend people._linked)
-  const effectPrefs = useEffectPrefs();
   const effectId = resolveEffect(effectPrefs, p.id);
 
   return (
