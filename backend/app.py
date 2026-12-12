@@ -49,6 +49,7 @@ import openlink
 import organize
 import people
 import save
+import save_capture
 import save_tools
 import scanner
 import scheduler
@@ -109,6 +110,7 @@ FOREIGN_ALLOWED = frozenset({
     ("saved", "POST"),                 # POST /api/saved
     ("save_post", "POST"),             # POST /api/save
     ("save_posts", "POST"),            # POST /api/save/batch
+    ("save_capture_post", "POST"),     # POST /api/save/capture
     ("get_job", "GET"),                # GET /api/jobs/<id>
     ("resolve_source", "GET"),         # GET /api/sources/resolve
     ("create_source", "POST"),         # POST /api/sources (never with a script, nor a login)
@@ -594,6 +596,25 @@ def save_post():
     is answered without running anything (where the link says its id)."""
     answer, status = _save_one(request.get_json(silent=True))
     return jsonify(answer), status
+
+
+@app.post("/api/save/capture")
+def save_capture_post():
+    """Save one post captured directly from the browser (save_capture.py):
+    multipart/form-data with JSON ``meta``, one or more ``file`` uploads, and
+    optional ``poster_<n>`` thumbnails for video items."""
+    uploads = request.files.getlist("file")
+    posters = {}
+    for key in request.files:
+        if key.startswith("poster_") and key[7:].isdigit():
+            posters[int(key[7:])] = request.files[key]
+    try:
+        post, already = save_capture.ingest(request.form.get("meta"), uploads, posters)
+    except save_capture.BadCapture as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    except OSError as e:
+        return jsonify({"ok": False, "error": f"could not save captured files: {e.strerror or e}"}), 500
+    return jsonify({"ok": True, "have": True, "captured": not already, "post": post}), 200
 
 
 @app.post("/api/save/batch")

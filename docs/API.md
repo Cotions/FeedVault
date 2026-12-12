@@ -70,6 +70,7 @@ browser from reading or changing the library; they are not a login.
   - `POST /api/saved`
   - `POST /api/save`
   - `POST /api/save/batch`
+  - `POST /api/save/capture`
   - `GET /api/jobs/<id>`
   - `GET /api/sources/resolve` (without `defaults`, `session`,
     `metadata` and `presets`)
@@ -293,6 +294,7 @@ A **full post** (`GET /api/posts/<platform>/<post_id>`) adds:
 | POST | `/api/saved` | body `{ "ids": ["instagram:C8x…"] }` (the first 500 are looked up) → `{ "saved": ["instagram:C8x…"] }` (used by the userscript) |
 | POST | `/api/save` | body `{ "platform": "instagram", "shortcode": "…" }` or `{ "url": "<a post's link>" }` (X, TikTok, Reddit, Bluesky, Pixiv, Tumblr, Pinterest, DeviantArt, Imgur, Behance, Patreon, Unsplash, Twitch clips, Bilibili, Niconico, YouTube Shorts and one more video site): download one post (used by the userscript), see [Save from the browser](#save-from-the-browser-userscript) |
 | POST | `/api/save/batch` | body `{ "posts": [ … ] }`, 1 to 50 posts each as `POST /api/save` takes one: the posts picked on a page, the Instagram ones as one job (used by the userscript), see [Several posts, one job](#several-posts-one-job) |
+| POST | `/api/save/capture` | `multipart/form-data` with JSON `meta`, one or more `file` media uploads, and optional `poster_<n>` thumbnails: saves one browser-captured Instagram or RedGifs post directly without invoking a downloader (used by the userscript) |
 | POST | `/api/quit` | stops the backend |
 | GET | `/media/<id>` | the media file bytes (Range supported, for video) |
 | GET | `/media/<id>/poster` | poster image for a video, 404 if none |
