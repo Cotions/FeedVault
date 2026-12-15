@@ -279,7 +279,7 @@ def test_a_delete_leaves_the_manifest_cache_as_a_read_would(env, client, spy):
 
 # --- metadata files skipped on purpose (long videos) ------------------------
 
-LONG = "YouTube video longer than 3 min: left to ChannelVault"
+LONG = "YouTube video longer than 3 min: left to VidVlt"
 
 
 def video(folder, vid, seconds):
