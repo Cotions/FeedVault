@@ -30,6 +30,8 @@ import sources
 
 MAX_FILES = 20
 MAX_FILE_BYTES = 250 * 1024 * 1024             # 250 MB per uploaded file
+MAX_BODY_BYTES = 1024 * 1024 * 1024            # 1 GB for the whole request, every part
+MAX_PARTS = 2 * MAX_FILES + 8                  # meta, the files and a poster each, a little slack
 MAX_CAPTION = 10_000
 MAX_TAGS = 100
 CHUNK_SIZE = 64 * 1024
@@ -234,7 +236,10 @@ def _stage_and_place_instagram(meta, uploads, posters, cfg, roots):
             saved_items.append((idx, ext, kind))
             poster = posters.get(idx)
             if kind == "video" and poster is not None:
-                _write_upload(poster.stream, stem, kinds=("image",))
+                try:
+                    _write_upload(poster.stream, stem, kinds=("image",))
+                except BadCapture:
+                    pass                       # the poster is optional
 
         is_video = any(k == "video" for _, _, k in saved_items)
         typename = "GraphSidecar" if multi else ("GraphVideo" if is_video else "GraphImage")
@@ -304,7 +309,10 @@ def _stage_and_place_gallery_dl(platform, meta, uploads, posters, cfg, roots, bu
             if poster_type and kind == "video" and poster is not None:
                 # Sorts right after its video (same num, longer name).
                 p_stem = f"{stem_name}_poster"
-                written = _write_upload(poster.stream, os.path.join(stage, p_stem), kinds=("image",))
+                try:
+                    written = _write_upload(poster.stream, os.path.join(stage, p_stem), kinds=("image",))
+                except BadCapture:
+                    written = None             # the poster is optional
                 if written is None:
                     continue
                 p_ext = written[0]

@@ -99,6 +99,9 @@ browser from reading or changing the library; they are not a login.
   collections, the other job and source routes and Quit are the
   dashboard's alone. `backend/tests/test_foreign_origin.py` checks the list
   against the userscript's calls. See [Who can run one](#scripts).
+- **Body size.** A request body is at most 64 MB (`POST /api/save/capture`:
+  1 GB), or 413 `{ "ok": false, "error": "the request body is too large" }`
+  before the route reads it.
 - **The page's profile.** The dashboard sends the id of the
   [profile](#profiles) it was loaded in as `X-FeedVault-Profile`. A request
   that is not a `GET` and names another profile than the active one is
@@ -294,17 +297,17 @@ A **full post** (`GET /api/posts/<platform>/<post_id>`) adds:
 | POST | `/api/saved` | body `{ "ids": ["instagram:C8x…"] }` (the first 500 are looked up) → `{ "saved": ["instagram:C8x…"] }` (used by the userscript) |
 | POST | `/api/save` | body `{ "platform": "instagram", "shortcode": "…" }` or `{ "url": "<a post's link>" }` (X, TikTok, Reddit, Bluesky, Pixiv, Tumblr, Pinterest, DeviantArt, Imgur, Behance, Patreon, Unsplash, Twitch clips, Bilibili, Niconico, YouTube Shorts and one more video site): download one post (used by the userscript), see [Save from the browser](#save-from-the-browser-userscript) |
 | POST | `/api/save/batch` | body `{ "posts": [ … ] }`, 1 to 50 posts each as `POST /api/save` takes one: the posts picked on a page, the Instagram ones as one job (used by the userscript), see [Several posts, one job](#several-posts-one-job) |
-| POST | `/api/save/capture` | `multipart/form-data` with JSON `meta`, one or more `file` media uploads, and optional `poster_<n>` thumbnails: saves one browser-captured Instagram, RedGifs, Reddit, X, or Bluesky post directly without invoking a downloader (used by the userscript) |
+| POST | `/api/save/capture` | `multipart/form-data` with JSON `meta`, one or more `file` media uploads, and optional `poster_<n>` thumbnails: saves one browser-captured Instagram, RedGifs, Reddit, X, or Bluesky post directly without invoking a downloader (used by the userscript). Each file is checked by its first bytes; a `poster_<n>` is kept only when it is an image and `n` is a file's number (1 to 20), else ignored. The whole request is at most 1 GB and 48 parts (each file at most 250 MB), or 413 `{ "ok": false, "error": "the request body is too large" }` before anything is saved |
 | POST | `/api/quit` | stops the backend |
 | GET | `/api/profile-effects` | active profile effects & background preferences, custom effects, and custom backgrounds |
 | PUT | `/api/profile-effects` | updates profile effects & background preferences |
 | GET | `/api/profile-effects/agent` | compact summary of effects and backgrounds for agent/MCP use |
 | POST | `/api/profile-effects/custom` | creates or updates a custom profile effect |
 | DELETE | `/api/profile-effects/custom/<eid>` | deletes a custom profile effect |
-| GET | `/api/profile-effects/preview/<eid>` | renders a standalone HTML preview of a custom profile effect |
+| GET | `/api/profile-effects/preview/<eid>` | renders a standalone HTML preview of a custom profile effect (`?w=`, `?h=`, `?seed=`, the seed shown as text). Sent with `Content-Security-Policy: sandbox allow-scripts`: the effect's JS runs at an opaque origin, never FeedVault's |
 | POST | `/api/profile-effects/backgrounds` | creates or updates a custom background |
 | DELETE | `/api/profile-effects/backgrounds/<bid>` | deletes a custom background |
-| GET | `/api/profile-effects/backgrounds/preview/<bid>` | renders a standalone HTML preview of a custom background |
+| GET | `/api/profile-effects/backgrounds/preview/<bid>` | renders a standalone HTML preview of a custom background (`?w=`, `?h=`). Sandboxed as a profile effect's preview |
 | GET | `/media/<id>` | the media file bytes (Range supported, for video) |
 | GET | `/media/<id>/poster` | poster image for a video, 404 if none |
 | GET | `/media/<id>/thumb` | small JPEG, cached in the data directory; falls back to the original for images, 404 for a video with no frame |
