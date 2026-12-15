@@ -24,7 +24,7 @@ T0 = 1717243200
 def spy():
     """This file's own patches, undone mid-test (to check the index against
     a read of every file) without undoing the env fixture's and the tool
-    guard's, as monkeypatch.undo() would: the real config and database
+    guard's, as undoing the shared monkeypatch would: the real config and database
     then."""
     patches = pytest.MonkeyPatch()
     yield patches
