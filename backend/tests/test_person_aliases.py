@@ -12,13 +12,13 @@ from test_person_attributes import _rebuild, update
 
 def test_a_database_of_version_32_migrates(tmp_path, monkeypatch):
     path = str(tmp_path / "feedvault.db")
-    monkeypatch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:32])
-    db.migrate(path)
-    conn = sqlite3.connect(path)
-    conn.execute("INSERT INTO people(name, created_at) VALUES ('Old', 5)")
-    conn.commit()
-    conn.close()
-    monkeypatch.undo()
+    with monkeypatch.context() as mp:
+        mp.setattr(db, "MIGRATIONS", db.MIGRATIONS[:32])
+        db.migrate(path)
+        conn = sqlite3.connect(path)
+        conn.execute("INSERT INTO people(name, created_at) VALUES ('Old', 5)")
+        conn.commit()
+        conn.close()
     db.migrate(path)
     assert os.path.exists(path + ".bak-v32")
     conn = sqlite3.connect(path)

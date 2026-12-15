@@ -175,11 +175,11 @@ def test_only_last_three_backups_kept(tmp_path):
 
 def test_v2_upgraded_to_v3_copies(tmp_path, monkeypatch):
     path = str(tmp_path / "feedvault.db")
-    monkeypatch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:2])
-    db.init(path)
-    db.connect().execute("INSERT INTO decisions(post_id, decision, at) VALUES ('instagram:P1', 'keep', 1)")
-    db.connect().commit()
-    monkeypatch.undo()
+    with monkeypatch.context() as mp:
+        mp.setattr(db, "MIGRATIONS", db.MIGRATIONS[:2])
+        db.init(path)
+        db.connect().execute("INSERT INTO decisions(post_id, decision, at) VALUES ('instagram:P1', 'keep', 1)")
+        db.connect().commit()
     db.init(path)
     assert version(path)[0] >= 3 and version(path + ".bak-v2")[0] == 2
     assert "copies" in tables(path) and "copies" not in tables(path + ".bak-v2")
@@ -188,9 +188,9 @@ def test_v2_upgraded_to_v3_copies(tmp_path, monkeypatch):
 
 def test_v4_upgraded_to_tags_and_collections(tmp_path, monkeypatch):
     path = str(tmp_path / "feedvault.db")
-    monkeypatch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:4])
-    db.init(path)
-    monkeypatch.undo()
+    with monkeypatch.context() as mp:
+        mp.setattr(db, "MIGRATIONS", db.MIGRATIONS[:4])
+        db.init(path)
     db.init(path)
     assert version(path)[0] >= 5 and version(path + ".bak-v4")[0] == 4
     assert {"tags", "post_tags", "collections", "collection_posts"} <= tables(path)
@@ -201,21 +201,21 @@ def test_saved_posts_filled_from_the_save_jobs_kept(tmp_path, monkeypatch):
     """Migration 15: saves made before it are known from the Save jobs still kept."""
     import json
     path = str(tmp_path / "feedvault.db")
-    monkeypatch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:14])
-    db.migrate(path)
-    conn = sqlite3.connect(path)
-    for kind, state, result in [
-            ("instaloader-post", "done", {"post": "instagram:SAVED1", "added": 1}),
-            ("instaloader-post", "done", {"post": "instagram:SYNCED", "added": 0}),     # a sync had it
-            ("instaloader-post", "failed", {"post": None, "added": 0}),
-            ("instaloader-sync", "done", {"post": "instagram:NOT", "added": 3}),
-            ("instaloader-post", "done", "not json")]:
-        conn.execute("INSERT INTO jobs(kind, params, argv, cwd, lock_group, state, created_at, ended_at, result) "
-                     "VALUES (?, '{}', '[]', '/', 'g', ?, 1, 5, ?)",
-                     (kind, state, result if isinstance(result, str) else json.dumps(result)))
-    conn.commit()
-    conn.close()
-    monkeypatch.undo()
+    with monkeypatch.context() as mp:
+        mp.setattr(db, "MIGRATIONS", db.MIGRATIONS[:14])
+        db.migrate(path)
+        conn = sqlite3.connect(path)
+        for kind, state, result in [
+                ("instaloader-post", "done", {"post": "instagram:SAVED1", "added": 1}),
+                ("instaloader-post", "done", {"post": "instagram:SYNCED", "added": 0}),     # a sync had it
+                ("instaloader-post", "failed", {"post": None, "added": 0}),
+                ("instaloader-sync", "done", {"post": "instagram:NOT", "added": 3}),
+                ("instaloader-post", "done", "not json")]:
+            conn.execute("INSERT INTO jobs(kind, params, argv, cwd, lock_group, state, created_at, ended_at, result) "
+                         "VALUES (?, '{}', '[]', '/', 'g', ?, 1, 5, ?)",
+                         (kind, state, result if isinstance(result, str) else json.dumps(result)))
+        conn.commit()
+        conn.close()
     db.migrate(path)
     conn = sqlite3.connect(path)
     assert conn.execute("SELECT post_id, saved_at FROM saved_posts").fetchall() == [("instagram:SAVED1", 5)]
@@ -229,25 +229,25 @@ def test_source_options_become_overrides(tmp_path, monkeypatch):
     import json
     import sources
     path = str(tmp_path / "feedvault.db")
-    monkeypatch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:25])
-    db.migrate(path)
-    conn = sqlite3.connect(path)
-    every = {"full_history": False, "session": None, "content": None, "media": "all", "since": None,
-             "first_posts": None, "script": None, "schedule": "off"}
-    rows = [
-        json.dumps(every),                                                   # as the form saved it: nothing set
-        json.dumps({**every, "media": "images", "schedule": "daily", "content": ["media"]}),
-        json.dumps({"since": "2024-01-01"}),                                 # older rows: only some keys
-        json.dumps({**every, "session": {"mode": "none"}, "first_posts": 20, "argv": ["-x"]}),
-        "{}", "not json", "[1]",
-        json.dumps({"v": 2, "media": "videos"}),                             # already stored as overrides
-    ]
-    for i, text in enumerate(rows):
-        conn.execute("INSERT INTO sources(platform, tool, target, folder, options, created_at) "
-                     "VALUES ('twitter', 'gallery-dl', ?, '/m', ?, 1)", (f"https://x.com/a{i}", text))
-    conn.commit()
-    conn.close()
-    monkeypatch.undo()
+    with monkeypatch.context() as mp:
+        mp.setattr(db, "MIGRATIONS", db.MIGRATIONS[:25])
+        db.migrate(path)
+        conn = sqlite3.connect(path)
+        every = {"full_history": False, "session": None, "content": None, "media": "all", "since": None,
+                 "first_posts": None, "script": None, "schedule": "off"}
+        rows = [
+            json.dumps(every),                                                   # as the form saved it: nothing set
+            json.dumps({**every, "media": "images", "schedule": "daily", "content": ["media"]}),
+            json.dumps({"since": "2024-01-01"}),                                 # older rows: only some keys
+            json.dumps({**every, "session": {"mode": "none"}, "first_posts": 20, "argv": ["-x"]}),
+            "{}", "not json", "[1]",
+            json.dumps({"v": 2, "media": "videos"}),                             # already stored as overrides
+        ]
+        for i, text in enumerate(rows):
+            conn.execute("INSERT INTO sources(platform, tool, target, folder, options, created_at) "
+                         "VALUES ('twitter', 'gallery-dl', ?, '/m', ?, 1)", (f"https://x.com/a{i}", text))
+        conn.commit()
+        conn.close()
     db.migrate(path)
     conn = sqlite3.connect(path)
     got = [json.loads(t) for (t,) in conn.execute("SELECT options FROM sources ORDER BY id")]
@@ -268,15 +268,15 @@ def test_no_sync_tables_added_and_safe_to_run_again(tmp_path, monkeypatch):
     """Migration 27 (Don't sync, nosync.py): two empty tables on a database
     in use; what it had stays, and running it again changes nothing."""
     path = str(tmp_path / "feedvault.db")
-    monkeypatch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:26])
-    db.migrate(path)
-    conn = sqlite3.connect(path)
-    conn.execute("INSERT INTO people(name, created_at) VALUES ('Carol', 1)")
-    conn.execute("INSERT INTO sources(platform, author_id, tool, target, folder, created_at) "
-                 "VALUES ('instagram', '777', 'instaloader', 'carol', '/m/carol', 1)")
-    conn.commit()
-    conn.close()
-    monkeypatch.undo()
+    with monkeypatch.context() as mp:
+        mp.setattr(db, "MIGRATIONS", db.MIGRATIONS[:26])
+        db.migrate(path)
+        conn = sqlite3.connect(path)
+        conn.execute("INSERT INTO people(name, created_at) VALUES ('Carol', 1)")
+        conn.execute("INSERT INTO sources(platform, author_id, tool, target, folder, created_at) "
+                     "VALUES ('instagram', '777', 'instaloader', 'carol', '/m/carol', 1)")
+        conn.commit()
+        conn.close()
     db.migrate(path)
     assert version(path) == (len(db.MIGRATIONS),) * 2 and len(db.MIGRATIONS) >= 27
     assert {"no_sync_people", "no_sync_accounts"} <= tables(path)
@@ -299,15 +299,15 @@ def links_at_27(tmp_path, monkeypatch, rows):
     """A database at version 27 with people Alice (1) and Bob (2) and these
     links: (url, title, notes, person_id, position, created_at, tied_at)."""
     path = str(tmp_path / "feedvault.db")
-    monkeypatch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:27])
-    db.migrate(path)
-    conn = sqlite3.connect(path)
-    conn.execute("INSERT INTO people(id, name, created_at) VALUES (1, 'Alice', 1), (2, 'Bob', 1)")
-    conn.executemany("INSERT INTO links(url, title, notes, person_id, position, created_at, tied_at) "
-                     "VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
-    conn.commit()
-    conn.close()
-    monkeypatch.undo()
+    with monkeypatch.context() as mp:
+        mp.setattr(db, "MIGRATIONS", db.MIGRATIONS[:27])
+        db.migrate(path)
+        conn = sqlite3.connect(path)
+        conn.execute("INSERT INTO people(id, name, created_at) VALUES (1, 'Alice', 1), (2, 'Bob', 1)")
+        conn.executemany("INSERT INTO links(url, title, notes, person_id, position, created_at, tied_at) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
+        conn.commit()
+        conn.close()
     return path
 
 
@@ -318,9 +318,9 @@ def all_links(conn):
 
 def migrate_to(path, monkeypatch, version):
     """db.migrate, up to ``version`` only."""
-    monkeypatch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:version])
-    db.migrate(path)
-    monkeypatch.undo()
+    with monkeypatch.context() as mp:
+        mp.setattr(db, "MIGRATIONS", db.MIGRATIONS[:version])
+        db.migrate(path)
 
 
 def test_links_lose_their_tracking_and_merge(tmp_path, monkeypatch, capsys):

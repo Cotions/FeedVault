@@ -239,14 +239,14 @@ def test_worker_steps_aside_during_the_dhash_phase(env, monkeypatch):
 
 def test_migration_5_keeps_content_hashes(tmp_path, monkeypatch):
     path = str(tmp_path / "feedvault.db")
-    monkeypatch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:4])
-    db.init(path)
-    conn = sqlite3.connect(path)
-    conn.execute("INSERT INTO media_hash(path, size, mtime_ns, partial, full, width, height, hashed_at) "
-                 "VALUES ('/m/a.jpg', 3, 4, 'p', 'f', 10, 20, 5)")
-    conn.commit()
-    conn.close()
-    monkeypatch.undo()
+    with monkeypatch.context() as mp:
+        mp.setattr(db, "MIGRATIONS", db.MIGRATIONS[:4])
+        db.init(path)
+        conn = sqlite3.connect(path)
+        conn.execute("INSERT INTO media_hash(path, size, mtime_ns, partial, full, width, height, hashed_at) "
+                     "VALUES ('/m/a.jpg', 3, 4, 'p', 'f', 10, 20, 5)")
+        conn.commit()
+        conn.close()
     db.init(path)
     row = dict(db.connect().execute("SELECT * FROM media_hash").fetchone())
     assert row == {"path": "/m/a.jpg", "size": 3, "mtime_ns": 4, "partial": "p", "full": "f",

@@ -54,15 +54,15 @@ def test_restoring_a_post_reads_its_folder_without_a_stat_per_file(env, client, 
     assert r["ok"] and r["files"] > 1
 
     looked = []
-    for name in ("islink", "isfile"):
-        real = getattr(os.path, name)
-        monkeypatch.setattr(os.path, name, lambda p, real=real, name=name: looked.append((name, str(p))) or real(p))
-    r = client.post("/api/trash/restore", json={"posts": ["instagram:P07"]}, headers=H).get_json()
-    assert r["ok"] and r["posts"] == ["instagram:P07"] and r["errors"] == []
-    # Before: an isfile and an islink for each of the folder's ~150 files.
-    in_folder = [x for x in looked if os.path.dirname(x[1]) == str(folder)]
-    assert len(in_folder) <= 3 * r["files"], in_folder
-    monkeypatch.undo()
+    with monkeypatch.context() as mp:
+        for name in ("islink", "isfile"):
+            real = getattr(os.path, name)
+            mp.setattr(os.path, name, lambda p, real=real, name=name: looked.append((name, str(p))) or real(p))
+        r = client.post("/api/trash/restore", json={"posts": ["instagram:P07"]}, headers=H).get_json()
+        assert r["ok"] and r["posts"] == ["instagram:P07"] and r["errors"] == []
+        # Before: an isfile and an islink for each of the folder's ~150 files.
+        in_folder = [x for x in looked if os.path.dirname(x[1]) == str(folder)]
+        assert len(in_folder) <= 3 * r["files"], in_folder
     assert client.get("/api/posts/instagram/P07", headers=H).status_code == 200
     # The symlink, still read as one (it stays in the roots: a post's file, not unmatched).
     assert scanner.scan(env["roots"])["added"] == 0

@@ -45,13 +45,13 @@ def ids(client, **params):
 
 def test_migration_seeds_now_on_a_database_in_use(tmp_path, monkeypatch):
     path = str(tmp_path / "feedvault.db")
-    monkeypatch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:13])
-    db.init(path)
-    conn = db.connect()
-    with conn:
-        conn.execute("INSERT INTO posts(id, platform, post_id, kind, saved_at, tool, meta_path, indexed_at) "
-                     "VALUES ('instagram:P1', 'instagram', 'P1', 'image', 1, 'instaloader', '/a.json', 1)")
-    monkeypatch.undo()
+    with monkeypatch.context() as mp:
+        mp.setattr(db, "MIGRATIONS", db.MIGRATIONS[:13])
+        db.init(path)
+        conn = db.connect()
+        with conn:
+            conn.execute("INSERT INTO posts(id, platform, post_id, kind, saved_at, tool, meta_path, indexed_at) "
+                         "VALUES ('instagram:P1', 'instagram', 'P1', 'image', 1, 'instaloader', '/a.json', 1)")
     before = int(time.time())
     db.init(path)
     conn = db.connect()
