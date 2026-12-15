@@ -15,6 +15,7 @@ reason (LEADS_OUT), and /media never serves one (in_roots).
 """
 import json
 import os
+import re
 import threading
 import time
 
@@ -220,8 +221,15 @@ def _read_folder(conn, roots, root, dirpath, names, fresh, started, report, seen
     out.unmatched.extend((path, *_size_mtime(path), reason) for path, reason in leading)
     if not names:
         return out
-    result = parsers.parse_dir(root, dirpath, names)
-    out.profiles.extend(result.profiles)
+    result, kept, _, _ = _parse(conn, root, dirpath, names)
+    seen_meta.update(r["meta_path"] for r in kept.values())
+    # The newest view of each account: the posts read, and those kept as
+    # indexed as their metadata said when it was read.
+    best = {}
+    for p in [*result.profiles, *(db.profile_of(r["profile"], r["meta_path"]) for r in kept.values())]:
+        if p is not None and ((p.platform, p.author_id) not in best or parsers.newer(p, best[p.platform, p.author_id])):
+            best[p.platform, p.author_id] = p
+    out.profiles.extend(best.values())
     out.account_files.extend(result.account_files)
     for path, message in result.errors:
         out.errors.append({"path": path, "error": message})
@@ -232,8 +240,9 @@ def _read_folder(conn, roots, root, dirpath, names, fresh, started, report, seen
     # the scan runs leaves the folders committed after it new. Not new at
     # all while the root's part of the index is built from nothing.
     first_seen = 0 if fresh else int(time.time())
+    known = _Rows(conn, [post.id for post in result.posts])
     for post in result.posts:
-        _index_post(conn, post, started, report, seen_meta, out.unmatched, out.copies, first_seen, later)
+        _index_post(conn, post, started, report, seen_meta, out.unmatched, out.copies, first_seen, later, known)
     for n in names:
         if n not in result.claimed and parsers.is_media(n):
             path = os.path.join(dirpath, n)
@@ -418,10 +427,219 @@ def _bare(tool):
     return tool.endswith(" (filenames)")
 
 
-def _index_post(conn, post, now, report, seen_meta, unmatched, copies, first_seen, later):
+def _chunks(items, n=500):
+    """``items`` (a list) in slices of at most ``n``: as many ? as SQLite takes."""
+    return (items[i:i + n] for i in range(0, len(items), n))
+
+
+# What a rescan needs of an indexed post (_Rows, _reusable). ``known``: the
+# post has its post_profiles row (it was read since that table was added).
+_ROW = ("p.id, p.meta_path, p.meta_mtime, p.meta_size, p.missing, p.side_files, p.tool, "
+        "pp.post_id IS NOT NULL AS known, pp.profile FROM posts p LEFT JOIN post_profiles pp ON pp.post_id = p.id")
+
+
+class _Rows:
+    """The index's rows of the posts a folder's parse gave, with their media
+    files not missing, read at once for _index_post (two queries per few
+    hundred posts, not two per post). One _index_post wrote or deleted is
+    read again when asked for (from the database, as it stands)."""
+
+    def __init__(self, conn, ids):
+        self.conn = conn
+        self.rows, self.media, self.by_meta = {}, {}, {}
+        self.asked = set(ids)
+        ids = list(self.asked)
+        for chunk in _chunks(ids):
+            marks = ", ".join("?" for _ in chunk)
+            for r in conn.execute(f"SELECT {_ROW} WHERE p.id IN ({marks})", chunk):
+                self.rows[r["id"]] = r
+                self.by_meta[r["meta_path"]] = r["id"]
+            for pid, path in conn.execute(f"SELECT post_id, path FROM media WHERE post_id IN ({marks}) "
+                                          f"AND missing = 0", chunk):
+                self.media.setdefault(pid, set()).add(path)
+
+    def row(self, pid):
+        if pid in self.asked:
+            return self.rows.get(pid)
+        return self.conn.execute(f"SELECT {_ROW} WHERE p.id = ?", (pid,)).fetchone()
+
+    def media_of(self, pid):
+        if pid in self.asked:
+            return self.media.get(pid, set())
+        return {r[0] for r in self.conn.execute("SELECT path FROM media WHERE post_id = ? AND missing = 0", (pid,))}
+
+    def forget(self, pid):
+        self.asked.discard(pid)
+
+    def forget_meta(self, meta_path):
+        self.asked.discard(self.by_meta.pop(meta_path, None))
+
+
+# A file's name up to its first dot, without carousel slots' _N and
+# instaloader's _comments and _location (_kin).
+_KIN_TAIL = re.compile(r"(?:_\d+|_comments|_location)+$")
+
+
+def _kin(name):
+    """What ties a file by name to the post it would join in a parse: a file
+    a parser adds to a post shares this with one of the post's files (a
+    gallery-dl item's file and its JSON, instaloader's ``<base>_2.jpg`` and
+    ``<base>.json.xz``, yt-dlp's ``<base>.en.vtt`` and its info JSON). Loose
+    on purpose: files of two posts may share it, which only means both are
+    read again."""
+    return _KIN_TAIL.sub("", name.split(".", 1)[0])
+
+
+def _reusable(conn, dirpath, names, changed=None):
+    """The posts indexed from this folder that a parse of it would give
+    again as indexed, found from the index and the folder's names alone (no
+    file read): ({post id: (row (_ROW), the names that are its)}, the names
+    looked at, None for all of them).
+
+    One is, when its metadata file is as indexed (the same size and mtime),
+    each of its files (metadata, side files, media, posters) is here, its
+    parser gives it the same files from the names now (instaloader's and
+    yt-dlp's, which go by name: parsers' ``layout``), and no file left to
+    parse shares a _kin with one of its files (a file that would join it).
+    Its media all there, it is not missing, its metadata is not waiting to
+    be read again (_enrich: no size) and its post_profiles row is there.
+
+    ``changed``: the names put in the folder since it was indexed (a
+    restore's), all that changed in it: only the names sharing a _kin with
+    one of them are looked at (the rest is as indexed: neither read nor
+    looked at), and a post none of whose files is among them is kept
+    without a stat. Should a post there have files beyond those names, all
+    of them are looked at."""
+    if changed is not None:
+        kins = {_kin(n) for n in changed}
+        scope = [n for n in names if _kin(n) in kins]
+        kept = _keep(conn, dirpath, scope, changed)
+        if kept is not None:
+            return kept, scope
+    return _keep(conn, dirpath, names, changed), None
+
+
+def _keep(conn, dirpath, names, changed):
+    """_reusable over ``names``; None when a post has files beyond them
+    (only when they are not all the folder's: ``changed``)."""
+    rows, media = {}, {}
+    prefix = os.path.join(dirpath, "")
+    for chunk in _chunks([prefix + n for n in names]):
+        marks = ", ".join("?" for _ in chunk)
+        for r in conn.execute(f"SELECT {_ROW} WHERE p.meta_path IN ({marks})", chunk):
+            rows[r["id"]] = r
+    for chunk in _chunks(list(rows)):
+        marks = ", ".join("?" for _ in chunk)
+        for m in conn.execute(f"SELECT post_id, idx, kind, path, poster_path, missing FROM media "
+                              f"WHERE post_id IN ({marks}) ORDER BY post_id, idx, path", chunk):
+            media.setdefault(m["post_id"], []).append(m)
+    present = set(names)
+    ordered, index = None, None
+    kept = {}
+    for pid, r in rows.items():
+        ms = media.get(pid, [])
+        sides = json.loads(r["side_files"])
+        files = [*sides, *(p for m in ms for p in (m["path"], m["poster_path"]) if p)]
+        if not all(p.startswith(prefix) and os.sep not in p[len(prefix):] for p in files):
+            continue                           # a file elsewhere: read again
+        own = {os.path.basename(r["meta_path"]), *(p[len(prefix):] for p in files)}
+        if changed is not None and not own <= present:
+            return None                        # files beyond the names looked at: look at all
+        if r["missing"] or r["meta_size"] is None or not r["known"] or any(m["missing"] for m in ms):
+            continue
+        meta = os.path.basename(r["meta_path"])
+        if r["tool"] in (parsers.instaloader.TOOL, parsers.yt_dlp.TOOL):
+            if r["tool"] == parsers.instaloader.TOOL:
+                if index is None:
+                    index = parsers.instaloader._media_index(names)
+                got = parsers.instaloader.layout(dirpath, meta, present, index)
+            else:
+                if ordered is None:
+                    ordered = sorted(names)
+                got = parsers.yt_dlp.layout(dirpath, meta, ordered) if meta.endswith(parsers.yt_dlp.INFO) else None
+            if got is None or got[1] != sides or [(m.idx, m.kind, m.path, m.poster_path) for m in got[0]] \
+                    != [(m["idx"], m["kind"], m["path"], m["poster_path"]) for m in ms]:
+                continue
+            own = got[2]
+        elif not own <= present:
+            continue
+        if changed is not None:
+            if own & changed:
+                continue
+        elif _stat(r["meta_path"]) != (r["meta_mtime"], r["meta_size"]):
+            continue
+        kept[pid] = (r, own)
+    # A file left to parse that would join a kept post: the post is parsed
+    # with it, its files then left to parse too.
+    owners, by_kin = {}, {}
+    for pid, (_, own) in kept.items():
+        for n in own:
+            owners.setdefault(n, set()).add(pid)
+            by_kin.setdefault(_kin(n), set()).add(pid)
+    todo = [n for n in names if n not in owners]
+    done = set()
+    while todo:
+        k = _kin(todo.pop())
+        if k in done:
+            continue
+        done.add(k)
+        for pid in by_kin.get(k, ()):
+            if pid in kept:
+                for n in kept.pop(pid)[1]:
+                    owners[n].discard(pid)
+                    if not owners[n]:
+                        todo.append(n)
+    return kept
+
+
+def _parse(conn, root, dirpath, names, changed=None):
+    """parsers.parse_dir over the folder's files, but those of the posts
+    that would come out as indexed (_reusable), which are not read: (the
+    result, its claimed names theirs too, {post id: row} of those kept, the
+    names they own, whether every name was looked at). A parse of the rest
+    that still gives one of them reads the folder whole."""
+    kept, scope = _reusable(conn, dirpath, names, changed)
+    if scope is not None:
+        owned = set().union(*(own for _, own in kept.values()))
+        result = _parse_scope(conn, root, dirpath, scope, kept, owned)
+        if result is not None:
+            return result, {pid: r for pid, (r, _) in kept.items()}, owned, False
+        kept, _ = _reusable(conn, dirpath, names)
+    owned = set().union(*(own for _, own in kept.values()))
+    result = parsers.parse_dir(root, dirpath, [n for n in names if n not in owned])
+    if not any(p.id in kept for p in result.posts):
+        parsers.foreign_ids(result, [r["tool"] for r, _ in kept.values()])
+        result.claimed |= owned
+        return result, {pid: r for pid, (r, _) in kept.items()}, owned, True
+    return parsers.parse_dir(root, dirpath, names), {}, set(), True
+
+
+def _parse_scope(conn, root, dirpath, scope, kept, owned):
+    """_parse of the names ``scope`` (_reusable's with ``changed``), None
+    when what it gives is a post indexed from another file of this folder,
+    outside those names (a gallery-dl item put back: its post was read from
+    the first item's JSON): the folder is then looked at whole."""
+    result = parsers.parse_dir(root, dirpath, [n for n in scope if n not in owned])
+    if any(p.id in kept for p in result.posts):
+        return None
+    looked = {os.path.join(dirpath, n) for n in scope}
+    ids = [p.id for p in result.posts]
+    for chunk in _chunks(ids):
+        marks = ", ".join("?" for _ in chunk)
+        for (meta,) in conn.execute(f"SELECT meta_path FROM posts WHERE id IN ({marks})", chunk):
+            if os.path.dirname(meta) == dirpath and meta not in looked:
+                return None
+    parsers.foreign_ids(result, [r["tool"] for r, _ in kept.values()])
+    result.claimed |= owned
+    return result
+
+
+def _index_post(conn, post, now, report, seen_meta, unmatched, copies, first_seen, later, known=None):
+    """Bring one parsed post's row in line. ``known``: the rows of the
+    folder's posts, read at once (_Rows)."""
+    known = _Rows(conn, ()) if known is None else known
     mtime, size = _stat(post.meta_path)
-    existing = conn.execute("SELECT meta_path, meta_mtime, meta_size, missing, side_files, tool FROM posts "
-                            "WHERE id = ?", (post.id,)).fetchone()
+    existing = known.row(post.id)
     moved = existing and existing["meta_path"] != post.meta_path and existing["meta_path"] not in post.side_files
 
     # A post read from its metadata file over the same post rebuilt from a
@@ -462,14 +680,15 @@ def _index_post(conn, post, now, report, seen_meta, unmatched, copies, first_see
         conn.execute("DELETE FROM posts_fts WHERE rowid IN (SELECT n FROM posts WHERE meta_path = ? AND id != ?)",
                      (post.meta_path, post.id))
         conn.execute("DELETE FROM posts WHERE meta_path = ? AND id != ?", (post.meta_path, post.id))
+        known.forget_meta(post.meta_path)
 
     seen_meta.add(post.meta_path)
     if existing and existing["meta_path"] == post.meta_path and not existing["missing"] \
             and existing["meta_mtime"] == mtime and existing["meta_size"] == size \
             and existing["side_files"] == json.dumps(post.side_files):
-        have = {r[0] for r in conn.execute("SELECT path FROM media WHERE post_id = ? AND missing = 0",
-                                           (post.id,))}
-        if have == {m.path for m in post.media}:
+        if known.media_of(post.id) == {m.path for m in post.media}:
+            if not existing["known"]:
+                db.save_post_profile(conn, post)   # read before post_profiles: kept from now on
             return                             # nothing changed
     # One whose media files are still to be read (_enrich) is stored with
     # no size: until that is written, every scan finds it changed and reads
@@ -477,6 +696,7 @@ def _index_post(conn, post, now, report, seen_meta, unmatched, copies, first_see
     # unread for good.
     pending = post.enrich is not None
     outcome = db.upsert_post(conn, post, mtime, None if pending else size, now, first_seen)
+    known.forget(post.id)
     report[outcome] += 1
     if pending:
         later.append((post, size))             # read once db.write_lock is let go (_enrich)
@@ -556,7 +776,8 @@ def index_dirs(roots, dirs, new=False, since=None):
     trash, where a full rescan would be far too slow for an undo key, and
     after a download (``new``: the posts it adds are new). With ``since`` (a
     download's start), the report also counts the media files changed since
-    that no parser could read (``unread``)."""
+    that no parser could read (``unread``). Only the posts that changed are
+    read again (_parse)."""
     later = []
     with db.write_lock:
         report, changed = index_dirs_locked(roots, dirs, new, since, later)
@@ -587,12 +808,22 @@ def _regular_files(d):
     return names, links
 
 
-def index_dirs_locked(roots, dirs, new=False, since=None, later=None):
+def index_dirs_locked(roots, dirs, new=False, since=None, later=None, files=None):
     """index_dirs, under db.write_lock held by the caller (a restore).
     Returns (report, the user tables changed): the caller hands those to
     _changed, and calls hashing.kick, once the lock is released. The posts
     to read their media files for go in ``later``, for the caller to
-    _enrich once the lock is released; without it, a thread does."""
+    _enrich once the lock is released; without it, a thread does.
+
+    ``files``: the paths the caller just put in these folders (a restore's),
+    all that changed in them: the posts none of whose files is one of them
+    are kept as indexed with nothing looked at but the folder's listing
+    (_reusable). Without it, each post's metadata file is checked (a stat)."""
+    fresh = None
+    if files is not None:
+        fresh = {}
+        for path in files:
+            fresh.setdefault(os.path.dirname(path), set()).add(os.path.basename(path))
     pending = [] if later is None else later
     touched(dirs)                              # a scan under way reads them again
     conn = db.connect()
@@ -610,16 +841,20 @@ def index_dirs_locked(roots, dirs, new=False, since=None, later=None):
         names, links = _regular_files(d)
         names, out = _leading_out(roots, d, names, links)
         unmatched.extend((path, *_size_mtime(path), reason) for path, reason in out)
-        result = parsers.parse_dir(root, d, names)
+        result, _, owned, whole = _parse(conn, root, d, names, None if fresh is None else fresh.get(d, set()))
         profiles.extend(result.profiles)
         account_files.extend(result.account_files)
-        read.add(d)
+        if whole:
+            read.add(d)                        # its id files are all in account_files
         seen = set()
+        known = _Rows(conn, [post.id for post in result.posts])
         for post in result.posts:
-            _index_post(conn, post, now, report, seen, unmatched, copies, first_seen, pending)
+            _index_post(conn, post, now, report, seen, unmatched, copies, first_seen, pending, known)
         indexed.extend(seen)
-        conn.execute(f"DELETE FROM unmatched WHERE path IN ({', '.join('?' for _ in result.claimed) or 'NULL'})",
-                     [os.path.join(d, n) for n in result.claimed])
+        # The files of the posts kept were claimed when they were indexed.
+        for chunk in _chunks(sorted(result.claimed - owned)):
+            conn.execute(f"DELETE FROM unmatched WHERE path IN ({', '.join('?' for _ in chunk)})",
+                         [os.path.join(d, n) for n in chunk])
         unmatched.extend((path, *_size_mtime(path), reason) for path, reason in result.skipped)
         if since is not None:
             report["unread"] += sum(1 for n in names if n not in result.claimed and parsers.is_media(n)
