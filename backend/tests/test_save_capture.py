@@ -139,6 +139,79 @@ def test_redgifs_video_capture(env, client):
     assert len(detail["media"]) == 1
 
 
+def test_reddit_gallery_capture(env, client):
+    r = _post_capture(
+        client,
+        {
+            "platform": "reddit",
+            "id": "1abc2de",
+            "author": "redditor99",
+            "posted_at": 1717588800,
+            "caption": "Cool gallery",
+        },
+        [
+            ("file", (io.BytesIO(JPEG_BYTES), "img1")),
+            ("file", (io.BytesIO(PNG_BYTES), "img2")),
+        ],
+        headers={**H, "Origin": "https://www.reddit.com"},
+    )
+    assert r.status_code == 200
+    body = r.get_json()
+    assert body["ok"] is True
+    assert body["post"]["id"] == "reddit:1abc2de"
+
+    detail = client.get("/api/posts/reddit/1abc2de", headers=H).get_json()
+    assert detail["author"]["handle"] == "redditor99"
+    assert detail["text"] == "Cool gallery"
+    assert len(detail["media"]) == 2
+
+
+def test_twitter_and_bluesky_capture(env, client):
+    r = _post_capture(
+        client,
+        {
+            "platform": "twitter",
+            "id": "1790000000000000123",
+            "author": "xuser",
+            "author_id": "998877",
+            "posted_at": 1717675200,
+            "caption": "tweet text",
+            "likes": 42,
+        },
+        [("file", (io.BytesIO(MP4_BYTES), "clip.mp4"))],
+        headers={**H, "Origin": "https://x.com"},
+    )
+    assert r.status_code == 200
+    assert r.get_json()["post"]["id"] == "twitter:1790000000000000123"
+    tw = client.get("/api/posts/twitter/1790000000000000123", headers=H).get_json()
+    assert tw["author"]["handle"] == "xuser"
+    assert tw["text"] == "tweet text"
+    assert len(tw["media"]) == 1
+
+    r2 = _post_capture(
+        client,
+        {
+            "platform": "bluesky",
+            "id": "3kxyz234567ab",
+            "author": "alice.bsky.social",
+            "author_id": "did:plc:abcdefghijklmnopqrstuvwx",
+            "posted_at": 1717761600,
+            "caption": "hello sky",
+        },
+        [
+            ("file", (io.BytesIO(JPEG_BYTES), "p1")),
+            ("file", (io.BytesIO(JPEG_BYTES), "p2")),
+        ],
+        headers={**H, "Origin": "https://bsky.app"},
+    )
+    assert r2.status_code == 200
+    assert r2.get_json()["post"]["id"] == "bluesky:3kxyz234567ab"
+    bs = client.get("/api/posts/bluesky/3kxyz234567ab", headers=H).get_json()
+    assert bs["author"]["handle"] == "alice.bsky.social"
+    assert bs["text"] == "hello sky"
+    assert len(bs["media"]) == 2
+
+
 def test_capture_rejects_bad_inputs_and_spoofed_files(env, client):
     # Unsupported platform
     r = _post_capture(

@@ -31,7 +31,7 @@ MAX_TAGS = 100
 CHUNK_SIZE = 64 * 1024
 
 _AUTHOR_ID_RE = re.compile(r"[A-Za-z0-9_.:-]{1,80}", re.ASCII)
-_HANDLE_RE = re.compile(r"[A-Za-z0-9._-]{1,64}", re.ASCII)
+_HANDLE_RE = re.compile(r"[A-Za-z0-9._-]{1,253}", re.ASCII)
 
 
 class BadCapture(ValueError):
@@ -239,47 +239,125 @@ def _stage_and_place_instagram(meta, uploads, posters, cfg, roots):
     return post
 
 
-def _stage_and_place_redgifs(meta, uploads, posters, cfg, roots):
-    gid = meta["id"]
-    stage = os.path.join(cfg["data_directory"], "gallery-dl", "saving", f"cap-redgifs-{gid}")
+def _stage_and_place_gallery_dl(platform, meta, uploads, posters, cfg, roots, build_doc):
+    pid = meta["id"]
+    stage = os.path.join(cfg["data_directory"], "gallery-dl", "saving", f"cap-{platform}-{pid}")
     save._clear(stage)
     config.make_private_dir(stage)
     notes = []
     try:
-        # RedGifs posts are single-video items (keep first upload).
-        stem = os.path.join(stage, gid)
-        ext, _, _ = _write_upload(uploads[0].stream, stem)
-        doc = {
-            "category": "redgifs",
-            "subcategory": "watch",
-            "id": gid,
-            "userName": meta["author"] or "",
-            "description": meta["caption"],
-            "createDate": meta["posted_at"],
-            "tags": meta["tags"],
-            "filename": gid,
-            "extension": ext,
-        }
-        if meta["likes"] is not None:
-            doc["likes"] = meta["likes"]
-        if meta["views"] is not None:
-            doc["views"] = meta["views"]
-        with open(os.path.join(stage, f"{gid}.{ext}.json"), "w", encoding="utf-8") as f:
-            json.dump(doc, f)
+        multi = len(uploads) > 1
+        for idx, upload in enumerate(uploads, 1):
+            stem_name = f"{pid}_{idx}" if multi else pid
+            stem = os.path.join(stage, stem_name)
+            ext, _, _ = _write_upload(upload.stream, stem)
+            doc = build_doc(meta, stem_name, ext, idx)
+            with open(os.path.join(stage, f"{stem_name}.{ext}.json"), "w", encoding="utf-8") as f:
+                json.dump(doc, f)
 
-        folder, entries, pid = save_tools._place({"platform": "redgifs", "id": gid}, stage, roots, notes.append)
+        folder, entries, full_pid = save_tools._place({"platform": platform, "id": pid}, stage, roots, notes.append)
     finally:
         save._clear(stage)
 
     for text in notes:
-        print(f"[capture] redgifs:{gid}: {text}")
-    if not folder or not pid:
+        print(f"[capture] {platform}:{pid}: {text}")
+    if not folder or not full_pid:
         raise BadCapture("could not place captured post")
 
     scanner.index_dirs(roots, [folder], new=True)
     conn = db.connect()
-    save_tools.record(conn, pid, entries)
-    return save.have_id(conn, pid)
+    save_tools.record(conn, full_pid, entries)
+    return save.have_id(conn, full_pid)
+
+
+def _redgifs_doc(meta, stem, ext, idx):
+    doc = {
+        "category": "redgifs",
+        "subcategory": "watch",
+        "id": meta["id"],
+        "userName": meta["author"] or "",
+        "description": meta["caption"],
+        "createDate": meta["posted_at"],
+        "tags": meta["tags"],
+        "num": idx,
+        "filename": stem,
+        "extension": ext,
+    }
+    if meta["likes"] is not None:
+        doc["likes"] = meta["likes"]
+    if meta["views"] is not None:
+        doc["views"] = meta["views"]
+    return doc
+
+
+def _reddit_doc(meta, stem, ext, idx):
+    return {
+        "category": "reddit",
+        "subcategory": "submission",
+        "id": meta["id"],
+        "author": meta["author"] or "",
+        "title": meta["caption"],
+        "date": meta["posted_at"],
+        "num": idx,
+        "filename": stem,
+        "extension": ext,
+    }
+
+
+def _twitter_doc(meta, stem, ext, idx):
+    author = {}
+    if meta["author_id"]:
+        author["id"] = meta["author_id"]
+    if meta["author"]:
+        author["name"] = meta["author"]
+    doc = {
+        "category": "twitter",
+        "subcategory": "tweet",
+        "tweet_id": meta["id"],
+        "author": author,
+        "content": meta["caption"],
+        "date": meta["posted_at"],
+        "hashtags": meta["tags"],
+        "num": idx,
+        "filename": stem,
+        "extension": ext,
+    }
+    if meta["likes"] is not None:
+        doc["favorite_count"] = meta["likes"]
+    if meta["views"] is not None:
+        doc["view_count"] = meta["views"]
+    return doc
+
+
+def _bluesky_doc(meta, stem, ext, idx):
+    author = {}
+    if meta["author_id"]:
+        author["did"] = meta["author_id"]
+    if meta["author"]:
+        author["handle"] = meta["author"]
+    return {
+        "category": "bluesky",
+        "subcategory": "post",
+        "post_id": meta["id"],
+        "author": author,
+        "text": meta["caption"],
+        "date": meta["posted_at"],
+        "num": idx,
+        "filename": stem,
+        "extension": ext,
+    }
+
+
+def _gallery_dl_spec(platform, id_re, build_doc, *, lower=True, single_only=False):
+    norm = (lambda s: s.lower()) if lower else (lambda s: s)
+    return {
+        "id_valid": lambda s: isinstance(s, str) and id_re.fullmatch(norm(s)) is not None,
+        "normalize_id": norm,
+        "have": lambda conn, pid: save.have_id(conn, f"{platform}:{pid}"),
+        "place": lambda meta, uploads, posters, cfg, roots: _stage_and_place_gallery_dl(
+            platform, meta, uploads[:1] if single_only else uploads, posters, cfg, roots, build_doc
+        ),
+    }
 
 
 PLATFORMS = {
@@ -289,12 +367,10 @@ PLATFORMS = {
         "have": lambda conn, pid: save.have(conn, pid),
         "place": _stage_and_place_instagram,
     },
-    "redgifs": {
-        "id_valid": lambda s: isinstance(s, str) and save_tools.REDGIFS_ID_RE.fullmatch(s.lower()) is not None,
-        "normalize_id": lambda s: s.lower(),
-        "have": lambda conn, pid: save.have_id(conn, f"redgifs:{pid}"),
-        "place": _stage_and_place_redgifs,
-    },
+    "redgifs": _gallery_dl_spec("redgifs", save_tools.REDGIFS_ID_RE, _redgifs_doc, single_only=True),
+    "reddit": _gallery_dl_spec("reddit", save_tools.REDDIT_ID_RE, _reddit_doc),
+    "twitter": _gallery_dl_spec("twitter", save_tools.ID_RE, _twitter_doc, lower=False),
+    "bluesky": _gallery_dl_spec("bluesky", save_tools.BSKY_ID_RE, _bluesky_doc),
 }
 
 
