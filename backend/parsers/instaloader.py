@@ -560,6 +560,24 @@ def parse_dir(root, dirpath, names):
     return result
 
 
+def layout(dirpath, meta_name, names_set, index):
+    """(media, side file paths, names claimed) of the post read from
+    ``meta_name`` in a folder of ``names_set`` (``index``: its
+    _media_index), as parse_dir makes them, from the names alone: what a
+    rescan checks an unchanged post's files against without reading it
+    (scanner._reusable). None for a file parse_dir would not read the post
+    from (a .json beside a .json.xz of the same name)."""
+    base = _meta_base(meta_name)
+    if base is None or not meta_name.endswith(".xz") and base + ".json.xz" in names_set:
+        return None
+    media, claimed = _media_for(dirpath, base, None, index)
+    sides = [os.path.join(dirpath, base + ".json")] \
+        if meta_name.endswith(".xz") and base + ".json" in names_set else []
+    claimed |= {meta_name, *(os.path.basename(p) for p in sides)}
+    claimed |= {base + s for s in _SIDE_SUFFIXES if base + s in names_set}
+    return media, sides, claimed
+
+
 def parse_filenames(root, dirpath, names):
     """Posts rebuilt from file names, for the files no parser with metadata
     claimed: it runs last (see parsers.PARSERS), so a gallery-dl file whose

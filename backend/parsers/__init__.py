@@ -59,6 +59,10 @@ class ParsedPost:
     # fills it in), called by the scanner only when the post is indexed or
     # its file changed: too slow for every scan (ffprobe, parsers.yt_dlp).
     enrich: Optional[Callable] = field(default=None, compare=False, repr=False)
+    # What this post's metadata says about its author (Profile below), kept
+    # with the post (db.post_profiles) so a rescan that skips its unchanged
+    # file still knows it. DirResult.profiles has the newest per account.
+    profile: Optional["Profile"] = field(default=None, compare=False, repr=False)
 
     @property
     def id(self):
@@ -107,6 +111,14 @@ class AccountFile:
     at: Optional[int]               # the file's mtime
 
 
+def newer(a, b):
+    """Whether Profile ``a`` is a more recent view of its account than ``b``:
+    a later ``at``, or on a tie the greater source path, so which one is
+    kept never depends on the order they are met in (a rescan meets some
+    posts read again and some kept as indexed: scanner._reusable)."""
+    return ((a.at or 0), a.source) > ((b.at or 0), b.source)
+
+
 from . import instaloader, gallery_dl, yt_dlp  # noqa: E402
 
 # Parsers that read metadata first; guessing posts from file names comes last,
@@ -133,8 +145,15 @@ def parse_dir(root, dirpath, names):
         result.skipped.extend(r.skipped)
         result.account_files.extend(r.account_files)
         remaining = [n for n in remaining if n not in r.claimed]
-    if any(not p.tool.startswith(instaloader.TOOL) for p in result.posts):
-        # An "id" file in another tool's folder is not instaloader's note.
+    return foreign_ids(result, [p.tool for p in result.posts])
+
+
+def foreign_ids(result, tools):
+    """An "id" file in a folder with posts of another tool than instaloader
+    (``tools``: those of the folder's posts) is not instaloader's note: its
+    AccountFile dropped from ``result``, unclaimed. Returns ``result``. For
+    the posts a rescan keeps without parsing them too (scanner._parse)."""
+    if any(not t.startswith(instaloader.TOOL) for t in tools):
         result.claimed -= {os.path.basename(a.path) for a in result.account_files}
         result.account_files = []
     return result

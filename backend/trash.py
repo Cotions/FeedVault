@@ -118,9 +118,10 @@ def _free_name(dest):
 def _move(path, roots, line, manifests=None):
     """Move one file to its root's trash and log it. Returns its manifest line.
 
-    ``manifests`` ({trash folder: fd}): the manifests a delete already
-    opened, kept open for its other files (closed by _close_manifests); one
-    write per line either way, so each line is on disk as its file moves."""
+    ``manifests`` ({trash folder: _Appending}): the manifests a delete
+    already opened, kept open for its other files (closed by
+    _close_manifests); one write per line either way, so each line is on
+    disk as its file moves."""
     root, rel = _root_for(path, roots)
     size = os.lstat(path).st_size
     dest = _free_name(os.path.join(trash_dir(root), rel))
@@ -134,25 +135,49 @@ def _move(path, roots, line, manifests=None):
     line = {"from": path, "to": dest, **line, "at": int(now), "at_ms": _next_stamp(roots, now), "size": size}
     data = (json.dumps(line) + "\n").encode("utf-8")
     folder = trash_dir(root)
-    fd = manifests.get(folder) if manifests is not None else None
-    if fd is None:
-        fd = os.open(os.path.join(folder, MANIFEST), os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_CLOEXEC, 0o666)
+    out = manifests.get(folder) if manifests is not None else None
+    if out is None:
+        # The root as set: the cache is keyed by it (_load), _root_for gives it resolved.
+        out = _Appending(next((r for r in roots if _realpath(r) == root), root))
         if manifests is not None:
-            manifests[folder] = fd
+            manifests[folder] = out
     try:
-        os.write(fd, data)
+        out.write(data)
     finally:
         if manifests is None:
-            os.close(fd)
+            out.close()
     return line
 
 
-def _close_manifests(manifests):
-    for fd in manifests.values():
+class _Appending:
+    """A root's manifest open for a delete's lines: once closed, the cache
+    takes them as written (_appended), the file not read again."""
+
+    def __init__(self, root):
+        self.root, self.written = root, []
+        self.fd = os.open(_manifest_path(root), os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_CLOEXEC, 0o666)
         try:
-            os.close(fd)
+            st = os.fstat(self.fd)
+            self.before = (st.st_mtime_ns, st.st_size, st.st_ino)
         except OSError:
-            pass
+            self.before = None
+
+    def write(self, data):
+        os.write(self.fd, data)
+        self.written.append(data)
+
+    def close(self):
+        try:
+            os.close(self.fd)
+        except OSError:
+            return
+        if self.written:
+            _appended(self.root, self.before, b"".join(self.written))
+
+
+def _close_manifests(manifests):
+    for out in manifests.values():
+        out.close()
     manifests.clear()
 
 
@@ -560,8 +585,8 @@ def _forget_gone(roots, gone):
 # ---------------------------------------------------------------------------
 
 _cache = {}                     # manifest path -> ((mtime_ns, size, inode), lines, entries, entries by key,
-#                                  bytes read up to, their sha1, each line's text in the file or None,
-#                                  each line's _line_key)
+#                                  bytes read up to, their sha1 (a hashlib object, to go on from),
+#                                  each line's text in the file or None, each line's _line_key)
 _cache_lock = threading.Lock()
 
 
@@ -661,8 +686,8 @@ def _load_sig(root):
     A manifest that only grew (a delete appends to it: same file, the bytes
     read before unchanged) is read from where the last read stopped, and
     only the entries its new lines belong to are grouped again: a big trash
-    is not parsed whole after every delete."""
-    global _last_stamp
+    is not parsed whole after every delete (and not read at all after one
+    of this process's: _appended)."""
     path = _manifest_path(root)
     with _cache_lock:
         hit = _cache.get(path)
@@ -684,28 +709,68 @@ def _load_sig(root):
         return hit[0:4]
     view = memoryview(data)
     h = hashlib.sha1(view[:hit[4]] if hit and hit[4] <= end else b"")
-    if hit and hit[0][2] == st.st_ino and hit[4] <= end and h.digest() == hit[5]:
-        parsed, texts = _parse(data[hit[4]:end])
-        new = _rebased(parsed, root)
-        lines = hit[1] + new
-        texts = hit[6] + _texts(new, parsed, texts)
-        keys = hit[7] + [_line_key(root, line) for line in new]
-        entries = _group(root, lines, prior=hit[3], start=len(hit[1]), keys=keys)
-        h.update(view[hit[4]:end])
-    else:
-        parsed, texts = _parse(data[:end])
-        lines = _rebased(parsed, root)
-        texts = _texts(lines, parsed, texts)
-        keys = [_line_key(root, line) for line in lines]
-        entries = _group(root, lines, keys=keys)
-        h = hashlib.sha1(view[:end])
-    digest = h.digest()
-    by_key = {g["key"]: g for g in entries}
+    if hit and hit[0][2] == st.st_ino and hit[4] <= end and h.digest() == hit[5].digest():
+        return _extend(root, path, hit, sig, data[hit[4]:end])
+    parsed, texts = _parse(data[:end])
+    lines = _rebased(parsed, root)
+    texts = _texts(lines, parsed, texts)
+    keys = [_line_key(root, line) for line in lines]
+    entries = _group(root, lines, keys=keys)
+    return _cached(path, (sig, lines, entries, {g["key"]: g for g in entries}, end, hashlib.sha1(view[:end]),
+                          texts, keys))
+
+
+def _extend(root, path, hit, sig, data):
+    """The cache ``hit`` of the manifest at ``path`` with the lines in
+    ``data`` (bytes of whole lines) after the ones it has: the manifest
+    whose signature is ``sig`` now. Only the entries they belong to are
+    grouped again. Returns what _load_sig does."""
+    parsed, texts = _parse(data)
+    new = _rebased(parsed, root)
+    lines = hit[1] + new
+    texts = hit[6] + _texts(new, parsed, texts)
+    keys = hit[7] + [_line_key(root, line) for line in new]
+    entries = _group(root, lines, prior=hit[3], start=len(hit[1]), keys=keys)
+    h = hit[5].copy()
+    h.update(data)
+    return _cached(path, (sig, lines, entries, {g["key"]: g for g in entries}, hit[4] + len(data), h, texts, keys))
+
+
+def _cached(path, hit):
+    """Keep ``hit`` as the cache of the manifest at ``path``. Returns what
+    _load_sig does."""
+    global _last_stamp
     with _stamp_lock:
-        _last_stamp = max(_last_stamp or 0, max((g["stamp"] for g in entries), default=0))
+        _last_stamp = max(_last_stamp or 0, max((g["stamp"] for g in hit[2]), default=0))
     with _cache_lock:
-        _cache[path] = (sig, lines, entries, by_key, end, digest, texts, keys)
-    return sig, lines, entries, by_key
+        _cache[path] = hit
+    return hit[0:4]
+
+
+def _appended(root, before, data):
+    """After a delete appended ``data`` (whole lines) to ``root``'s manifest,
+    whose signature was ``before`` when it was opened: when the cache was
+    that manifest, and the file is it with ``data`` after (its size grew by
+    that much, the same file), the cache takes the new lines too, so the
+    next read (the Trash page, the Storage page's total) neither reads nor
+    hashes the whole manifest again. Otherwise it is read next time, as
+    any change. Under db.write_lock, as every write to it."""
+    path = _manifest_path(root)
+    with _cache_lock:
+        hit = _cache.get(path)
+    if hit is None or before is None or hit[0] != before or hit[4] != before[1]:
+        return
+    try:
+        st = os.stat(path)
+    except OSError:
+        return
+    if st.st_ino != before[2] or st.st_size != before[1] + len(data):
+        return
+    sig = (st.st_mtime_ns, st.st_size, st.st_ino)
+    with _cache_lock:
+        if _cache.get(path) is not hit:        # read meanwhile: that read stands
+            return
+    _extend(root, path, hit, sig, data)
 
 
 def _read_manifest(root):
@@ -764,7 +829,7 @@ def _write_manifest(root, lines):
     raw = data.encode("utf-8")
     with _cache_lock:
         _cache[path] = ((st.st_mtime_ns, st.st_size, st.st_ino), lines, entries, {g["key"]: g for g in entries},
-                        len(raw), hashlib.sha1(raw).digest(), texts, keys)
+                        len(raw), hashlib.sha1(raw), texts, keys)
 
 
 def _regroup(root, lines, keys, was, hit):
@@ -1303,7 +1368,9 @@ def _put_back(restored, roots, data_dir):
         archives.take_back({t: sorted(es) for t, es in archived.items()}, data_dir)
     changed = []
     if dirs:
-        _, changed = scanner.index_dirs_locked(roots, dirs)
+        # Only the posts of the files put back are read: the rest of their
+        # folders stays as indexed (a restore into a folder of thousands).
+        _, changed = scanner.index_dirs_locked(roots, dirs, files=[dest for _, dest in restored])
     if _decide_again(decided):
         changed.append("decisions")
     conn = db.connect()

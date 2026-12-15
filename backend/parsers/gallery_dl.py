@@ -31,7 +31,7 @@ import re
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
-from . import DirResult, Media, ParsedPost, Profile, ext_of, IMAGE_EXT, VIDEO_EXT
+from . import DirResult, Media, ParsedPost, Profile, ext_of, newer, IMAGE_EXT, VIDEO_EXT
 
 TOOL = "gallery-dl"
 
@@ -937,10 +937,10 @@ def parse_dir(root, dirpath, names):
         post = _post_from(platform, category, entries, dirpath)
         result.posts.append(post)
         # The newest post's view of its author, one per account.
-        profile = _profile(_site(category), post, entries[0][1])
+        profile = post.profile = _profile(_site(category), post, entries[0][1])
         if profile:
             key = (profile.platform, profile.author_id)
-            if key not in profiles or (profile.at or 0) > (profiles[key].at or 0):
+            if key not in profiles or newer(profile, profiles[key]):
                 profiles[key] = profile
         result.claimed |= {e[0] for e in entries} | {e[2] for e in entries if e[2]}
     result.profiles = list(profiles.values())
