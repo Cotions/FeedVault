@@ -51,6 +51,7 @@ refresh_menu() {
 # --- uninstall ------------------------------------------------------------
 if [ "$MODE" = uninstall ]; then
   rm -f "$BIN_DIR/feedvlt" "$ICON_DIR/feedvlt.svg" "$APP_DIR/FeedVlt.desktop"
+  rm -f "$BIN_DIR/feedvault" "$ICON_DIR/feedvault.svg" "$APP_DIR/FeedVault.desktop"
   refresh_menu
   say "Uninstalled. Your config, database and media were left untouched."
   exit 0
@@ -119,6 +120,10 @@ fi
 
 # --- install --------------------------------------------------------------
 mkdir -p "$BIN_DIR" "$ICON_DIR" "$APP_DIR"
+# The install from before the rename (FeedVault): its binary looks for the
+# config and database under the old names, so its menu entry would open an
+# empty library.
+rm -f "$BIN_DIR/feedvault" "$ICON_DIR/feedvault.svg" "$APP_DIR/FeedVault.desktop"
 install -m 755 "$OUT" "$BIN_DIR/feedvlt"
 install -m 644 "$ROOT/packaging/feedvlt.svg" "$ICON_DIR/feedvlt.svg"
 # Quoted as the desktop entry spec wants, so a space in $HOME does not split

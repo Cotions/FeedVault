@@ -134,6 +134,13 @@ def test_the_header_is_still_required_first(client, spies):
     assert spies == []
 
 
+def test_the_old_header_name_still_counts(client, spies):
+    # A userscript installed before the rename sends X-FeedVault until it updates.
+    r = client.post("/api/saved", json={"ids": []},
+                    headers={"Origin": "https://www.instagram.com", "X-FeedVault": "1"})
+    assert r.status_code == 200 and spies == ["saved"]
+
+
 @pytest.mark.parametrize("method, url", [("GET", "/api/nope"), ("POST", "/api/jobs/1"), ("PUT", "/api/saved"),
                                          ("GET", "/api/jobs/" + "9" * 25)])
 def test_an_unknown_path_or_method_is_refused_too(client, spies, method, url):
@@ -146,7 +153,8 @@ def test_an_unknown_path_or_method_is_refused_too(client, spies, method, url):
 def test_the_pages_and_media_rules_are_unchanged(env, client):
     # The dashboard's pages still open from a link anywhere (the userscript
     # links to them); media stays refused, as before.
-    for url in ("/", "/settings", "/people/1", "/userscript/feedvlt.user.js"):
+    for url in ("/", "/settings", "/people/1", "/userscript/feedvlt.user.js",
+                "/userscript/feedvault.user.js"):
         assert client.get(url, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 200, url
     assert client.get("/media/1", headers={"Origin": "https://www.instagram.com"}).status_code == 403
 
