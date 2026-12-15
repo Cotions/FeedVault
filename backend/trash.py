@@ -434,8 +434,9 @@ def usage(roots):
             files = size = 0
             sig, _, entries, _ = _load_sig(root)
             manifests.append([_manifest_path(root), list(sig) if sig else None])
+            ahead = _measure_ahead(entries, False, now)
             for g in entries:
-                b, n, _ = _measured_now(g, False, now)
+                b, n, _ = _measured_now(g, False, now, ahead=ahead)
                 files += n
                 size += b
             out["roots"].append({"root": root, "path": trash_dir(root), "files": files, "bytes": size})
@@ -989,25 +990,116 @@ _measured = {}                  # entry key -> (its files, time measured, (bytes
 
 def _measure(g):
     """(bytes, files, missing) of an entry, from the files still in the trash.
-    One lstat per file: a file moved out by hand is only noticed this way."""
-    size = files = 0
-    missing = False
-    for line in g["lines"]:
-        try:
-            st = os.lstat(line["to"])
-        except OSError:
-            missing = True
+    A file moved out by hand is only noticed this way."""
+    return _measure_many([g])[g["key"]]
+
+
+def _measure_many(gs):
+    """{entry key: _measure} of each of ``gs``, looking at each folder once.
+
+    A folder holding two or more of their files is listed (os.scandir, only
+    until all of them are seen) instead of an lstat per file: a page of the
+    Trash list, or a check of the whole trash, costs a listing per folder,
+    not a round trip per trashed file on a FUSE mount. A file seen there
+    counts as its line's recorded size. One not seen (gone, or a listing
+    that spells names otherwise), one whose line recorded no size (old
+    lines), and any file alone in its folder are lstat'ed as before, so the
+    answer is what an lstat per file gives."""
+    want = {}                                    # folder -> names to look for there
+    sizes = {}                                   # root -> its folders' file counts (_folder_files)
+    for g in gs:
+        if g["root"] not in sizes:
+            sizes[g["root"]] = _folder_files(g["root"])
+        for line in g["lines"]:
+            folder, name = os.path.split(line["to"])
+            want.setdefault(folder, [set(), 0])[0].add(name)
+            want[folder][1] = max(want[folder][1], sizes[g["root"]].get(folder, 0))
+    seen = {}                                    # folder -> the names of ``want`` listed there
+    for folder, (names, held) in want.items():
+        # A listing reads the whole folder at worst, NAMES_PER_READ names a
+        # round trip (a FUSE readdir is a page): two names in a folder of
+        # thousands of trashed files are cheaper lstat'ed.
+        if len(names) < 2 or held > len(names) * NAMES_PER_READ:
             continue
-        files += 1
-        size += line["size"] if isinstance(line.get("size"), int) else st.st_size
-    return size, files, missing
+        found = set()
+        try:
+            with os.scandir(folder) as it:
+                for e in it:
+                    if e.name in names:
+                        found.add(e.name)
+                        if len(found) == len(names):
+                            break
+        except OSError:
+            continue                             # each of its files lstat'ed
+        seen[folder] = found
+    out = {}
+    for g in gs:
+        size = files = 0
+        missing = False
+        for line in g["lines"]:
+            recorded = line["size"] if isinstance(line.get("size"), int) else None
+            folder, name = os.path.split(line["to"])
+            if recorded is not None and name in seen.get(folder, ()):
+                files += 1
+                size += recorded
+                continue
+            try:
+                st = os.lstat(line["to"])
+            except OSError:
+                missing = True
+                continue
+            files += 1
+            size += st.st_size if recorded is None else recorded
+        out[g["key"]] = (size, files, missing)
+    return out
 
 
-def _measured_now(g, fresh, now, force=False):
+NAMES_PER_READ = 64
+_folders = {}                   # root -> (the manifest lines counted, {folder: lines with a file there})
+
+
+def _folder_files(root):
+    """How many of ``root``'s manifest lines (as last read: no file is
+    looked at) have their file in each folder: about how many names a
+    listing of that folder reads."""
+    with _cache_lock:
+        hit = _cache.get(_manifest_path(root))
+    if hit is None:
+        return {}
+    lines = hit[1]
+    known = _folders.get(root)
+    if known is None or known[0] is not lines:
+        counts = {}
+        for line in lines:
+            folder = os.path.dirname(line["to"])
+            counts[folder] = counts.get(folder, 0) + 1
+        _folders[root] = known = (lines, counts)
+    return known[1]
+
+
+def _stale(g, fresh, now):
+    """Whether _measured_now(g, fresh, now) measures ``g`` again."""
+    hit = _measured.get(g["key"])
+    if hit and hit[0] == g["paths"] and (not fresh or now - hit[1] < MEASURE_TTL):
+        return False
+    return bool(fresh or hit is not None or not g["recorded"])
+
+
+def _measure_ahead(gs, fresh, now):
+    """_measure_many of those of ``gs`` that _measured_now would measure
+    (``fresh``: a bool for all, or a list of one per entry): what it takes
+    as ``ahead``."""
+    flags = fresh if isinstance(fresh, list) else [fresh] * len(gs)
+    todo = [g for g, f in zip(gs, flags) if _stale(g, f, now)]
+    return _measure_many(todo) if todo else {}
+
+
+def _measured_now(g, fresh, now, force=False, ahead=None):
     """_measure, from _measured when that is still good: for ``fresh``, one
     younger than MEASURE_TTL, else any as long as the entry lists the same
     files (``force``: none). Never measured and not ``fresh``: as its lines
-    say, when each recorded its size (old lines did not: measured once then)."""
+    say, when each recorded its size (old lines did not: measured once then).
+    ``ahead``: measures taken for this call already (_measure_ahead)."""
     global _measures_changed
     paths = g["paths"]
     hit = None if force else _measured.get(g["key"])
@@ -1015,7 +1107,7 @@ def _measured_now(g, fresh, now, force=False):
         return hit[2]
     if not fresh and hit is None and g["recorded"]:
         return g["recorded"]
-    m = _measure(g)
+    m = ahead[g["key"]] if ahead and g["key"] in ahead else _measure(g)
     _measured[g["key"]] = (paths, now, m)
     if m[:2] != (hit[2][:2] if hit and hit[0] == paths else g["recorded"][:2] if g["recorded"] else None):
         _measures_changed = True               # usage() counts it differently now (republish)
@@ -1036,8 +1128,9 @@ def check(roots):
     entries = _all_entries(roots)
     now = time.monotonic()
     out = {"entries": len(entries), "files": 0, "bytes": 0, "missing": 0}
+    ahead = _measure_many(entries)             # a listing per folder, not an lstat per file
     for g in entries:
-        size, files, missing = _measured_now(g, True, now, force=True)
+        size, files, missing = _measured_now(g, True, now, force=True, ahead=ahead)
         out["files"] += files
         out["bytes"] += size
         out["missing"] += missing
@@ -1074,11 +1167,17 @@ def items(roots, author=None, since=None, before=None, platform=None, offset=0, 
            "trash": {"entries": len(entries), "files": 0, "bytes": 0}, "authors": [], "entries": []}
     authors = {}
     now = time.monotonic()
+    # Only the page shown is measured again (see MEASURE_TTL): all of it at
+    # once, each of its folders looked at once (_measure_many).
+    matches, shown, seen = [], [], 0
     for g in entries:
         match = _matches(g, author, since, before, platform, accounts, upto)
-        # Only the page shown is measured again (see MEASURE_TTL).
-        shown = match and offset <= out["total"] < offset + limit
-        size, files, missing = _measured_now(g, shown, now)
+        matches.append(match)
+        shown.append(match and offset <= seen < offset + limit)
+        seen += match
+    ahead = _measure_ahead(entries, shown, now)
+    for g, match, fresh in zip(entries, matches, shown):
+        size, files, missing = _measured_now(g, fresh, now, ahead=ahead)
         p = g["public"]
         out["trash"]["files"] += files
         out["trash"]["bytes"] += size
@@ -1115,8 +1214,27 @@ def _find(roots, key):
 # ---------------------------------------------------------------------------
 
 def _inside_trash(path, root):
-    """Whether ``path`` (symlinks followed) is a file inside ``root``'s trash folder."""
-    base = os.path.realpath(trash_dir(root))
+    """Whether ``path`` (symlinks followed) is a file inside ``root``'s trash folder.
+
+    A path written under the trash folder, none of whose components below
+    it is a symlink (or "." or ".."), is: its real path is the trash
+    folder's, wherever that is, with the same names after. That takes an
+    lstat per component below the trash folder (a manifest line's path, as
+    written); resolving both paths whole took one per component of each,
+    the root's included, on every thumbnail of the Trash page. Any other
+    path is resolved whole, as before."""
+    base = trash_dir(root)
+    if path.startswith(base + os.sep):
+        parts = path[len(base) + 1:].split(os.sep)
+        if parts != [MANIFEST] and not any(p in ("", ".", "..") for p in parts):
+            here = base
+            for p in parts:
+                here = os.path.join(here, p)
+                if os.path.islink(here):
+                    break
+            else:
+                return True
+    base = os.path.realpath(base)
     real = os.path.realpath(path)
     return real.startswith(base + os.sep) and real != os.path.join(base, MANIFEST)
 
