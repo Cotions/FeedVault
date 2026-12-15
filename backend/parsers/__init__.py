@@ -84,6 +84,12 @@ class DirResult:
     # (path, reason) for files that are ours but deliberately not indexed
     # (a long YouTube video): listed on the Unmatched page with the reason.
     skipped: list = field(default_factory=list)
+    # For each of ``skipped`` that is a metadata file's decision: (that
+    # file's path, the names it claimed, the path shown, the reason, the
+    # rule it was decided by: skip_rule's then). A rescan gives the same
+    # outcome from these while the file is unchanged, without reading it
+    # (scanner._skips, db's skipped_meta).
+    skipped_meta: list = field(default_factory=list)
     # A tool's own note of whose folder this is (AccountFile below).
     account_files: list = field(default_factory=list)
 
@@ -143,9 +149,18 @@ def parse_dir(root, dirpath, names):
         result.errors.extend(r.errors)
         result.profiles.extend(r.profiles)
         result.skipped.extend(r.skipped)
+        result.skipped_meta.extend(r.skipped_meta)
         result.account_files.extend(r.account_files)
         remaining = [n for n in remaining if n not in r.claimed]
     return foreign_ids(result, [p.tool for p in result.posts])
+
+
+def skip_rule():
+    """What a parser's decision to skip a metadata file depends on besides
+    the file and its neighbours' names (DirResult.skipped_meta): the
+    config's longest video, as text. A decision taken under another rule
+    is taken again."""
+    return yt_dlp.skip_rule(yt_dlp.youtube_max_seconds())
 
 
 def foreign_ids(result, tools):

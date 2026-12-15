@@ -187,10 +187,11 @@ def scan(roots):
 
 class _Folder:
     """What a scan found in one folder."""
-    __slots__ = ("unmatched", "copies", "profiles", "account_files", "errors")
+    __slots__ = ("unmatched", "copies", "profiles", "account_files", "errors", "skips")
 
     def __init__(self):
         self.unmatched, self.copies, self.profiles, self.account_files, self.errors = [], [], [], [], []
+        self.skips = []                        # skipped_meta rows (_parse)
 
 
 def _files_in(dirpath, links=None):
@@ -211,17 +212,19 @@ def _files_in(dirpath, links=None):
         return None
 
 
-def _read_folder(conn, roots, root, dirpath, names, fresh, started, report, seen_meta, later, links=None):
+def _read_folder(conn, roots, root, dirpath, names, fresh, started, report, seen_meta, later, links=None,
+                 rule=None):
     """Parse and index one folder's files (under db.write_lock). Returns
     what it found besides the posts, as a _Folder; the posts to read their
     media files for (_enrich, once the lock is let go) go in ``later``.
-    ``links``: the symlinks among ``names`` (_files_in)."""
+    ``links``: the symlinks among ``names`` (_files_in). ``rule``:
+    parsers.skip_rule() (_skips)."""
     out = _Folder()
     names, leading = _leading_out(roots, dirpath, names, links)
     out.unmatched.extend((path, *_size_mtime(path), reason) for path, reason in leading)
     if not names:
         return out
-    result, kept, _, _ = _parse(conn, root, dirpath, names)
+    result, kept, _, _, out.skips = _parse(conn, root, dirpath, names, rule=rule)
     seen_meta.update(r["meta_path"] for r in kept.values())
     # The newest view of each account: the posts read, and those kept as
     # indexed as their metadata said when it was read.
@@ -290,6 +293,7 @@ def _scan(roots):
                              [(BUILDING + root,) for root in roots if fresh[root]])
     seen_meta = set()
     found = {}                                 # folder -> _Folder
+    rule = _skip_rule()
 
     def read(root, dirpath):
         """One folder, under db.write_lock, listed again there: a delete may
@@ -301,7 +305,7 @@ def _scan(roots):
             found.pop(dirpath, None)
             return later
         found[dirpath] = _read_folder(conn, roots, root, dirpath, names, fresh[root], started, report, seen_meta,
-                                      later, links)
+                                      later, links, rule)
         conn.commit()
         return later
 
@@ -333,17 +337,19 @@ def _scan(roots):
                 later += read(root, d)
             elif d in found and not os.path.isdir(d):
                 del found[d]
-        unmatched, copies, profiles, account_files = [], [], [], []
+        unmatched, copies, profiles, account_files, skips = [], [], [], [], []
         for f in found.values():
             unmatched += f.unmatched
             copies += f.copies
             profiles += f.profiles
             account_files += f.account_files
+            skips += f.skips
             report["errors"] += f.errors
         report["missing"], trashed = _mark_missing(conn, seen_meta, walked)
         db.save_copies(conn, copies, started, prune=True)
         db.save_profiles(conn, profiles, prune=True)
         db.save_account_files(conn, account_files, prune=walked)
+        db.save_skipped_meta(conn, skips)      # those of files gone, or now read, dropped
         changed = _owners(conn, roots)
         conn.execute("DELETE FROM unmatched")
         conn.executemany("INSERT OR REPLACE INTO unmatched(path, size, mtime, reason) VALUES (?, ?, ?, ?)",
@@ -592,34 +598,116 @@ def _keep(conn, dirpath, names, changed):
     return kept
 
 
-def _parse(conn, root, dirpath, names, changed=None):
+def _parse(conn, root, dirpath, names, changed=None, rule=None):
     """parsers.parse_dir over the folder's files, but those of the posts
-    that would come out as indexed (_reusable), which are not read: (the
-    result, its claimed names theirs too, {post id: row} of those kept, the
-    names they own, whether every name was looked at). A parse of the rest
-    that still gives one of them reads the folder whole."""
+    that would come out as indexed (_reusable) and those of the metadata
+    files that would be skipped again (_skips), which are not read: (the
+    result, its claimed names and skipped files theirs too, {post id: row}
+    of the posts kept, the names they own, the names looked at (None: all
+    of them), the skipped_meta rows of the folder's names looked at). A
+    parse of the rest that still gives a kept post reads the folder whole.
+    ``rule``: parsers.skip_rule(), None to read every skipped file again."""
     kept, scope = _reusable(conn, dirpath, names, changed)
     if scope is not None:
         owned = set().union(*(own for _, own in kept.values()))
-        result = _parse_scope(conn, root, dirpath, scope, kept, owned)
+        skips = _skips(conn, dirpath, names, owned, rule, set(scope))
+        result = _parse_scope(conn, root, dirpath, scope, kept, owned, skips)
         if result is not None:
-            return result, {pid: r for pid, (r, _) in kept.items()}, owned, False
+            return result, {pid: r for pid, (r, _) in kept.items()}, owned, scope, _skip_rows(dirpath, result, skips)
         kept, _ = _reusable(conn, dirpath, names)
     owned = set().union(*(own for _, own in kept.values()))
-    result = parsers.parse_dir(root, dirpath, [n for n in names if n not in owned])
+    skips = _skips(conn, dirpath, names, owned, rule)
+    skipped = owned.union(*(own for own, _ in skips.values()))
+    result = parsers.parse_dir(root, dirpath, [n for n in names if n not in skipped])
     if not any(p.id in kept for p in result.posts):
         parsers.foreign_ids(result, [r["tool"] for r, _ in kept.values()])
         result.claimed |= owned
-        return result, {pid: r for pid, (r, _) in kept.items()}, owned, True
-    return parsers.parse_dir(root, dirpath, names), {}, set(), True
+        _skipped_again(dirpath, result, skips)
+        return result, {pid: r for pid, (r, _) in kept.items()}, owned, None, _skip_rows(dirpath, result, skips)
+    result = parsers.parse_dir(root, dirpath, names)
+    return result, {}, set(), None, _skip_rows(dirpath, result, {})
 
 
-def _parse_scope(conn, root, dirpath, scope, kept, owned):
+def _skip_rule():
+    """parsers.skip_rule(), read once per scan; None when the config cannot
+    be read (every skipped file is then read again, as the parse would)."""
+    try:
+        return parsers.skip_rule()
+    except Exception:
+        return None
+
+
+def _skips(conn, dirpath, names, taken, rule, only=None):
+    """The metadata files of this folder a parse skipped when it last read
+    them (a long video: parsers' DirResult.skipped_meta, kept in
+    skipped_meta) that a parse would skip again, found from the index and
+    the folder's names alone: {name: (the names it claims, its row)}.
+
+    One is, when it has the size and mtime it had when read, it was
+    skipped under the same ``rule`` (the config's longest video), the names
+    it claimed are all here, none is ``taken`` (a kept post's), and no
+    other name shares a _kin with one of them (a file that would join it,
+    or a post it would join). ``only``: the names to look at (a
+    restore's, _reusable), the others are neither read nor looked at."""
+    if rule is None:
+        return {}
+    rows = db.skipped_meta_in(conn, dirpath)
+    if not rows:
+        return {}
+    present = set(names)
+    by_kin = {}
+    out = {}
+    for r in rows:
+        own = set(json.loads(r["names"]))
+        if only is not None and r["name"] not in only:
+            continue
+        if r["rule"] != rule or r["name"] not in own or not own <= present or own & taken:
+            continue
+        if not by_kin:
+            for n in names:
+                by_kin.setdefault(_kin(n), set()).add(n)
+        if any(not by_kin[k] <= own for k in {_kin(n) for n in own}):
+            continue
+        if _stat(os.path.join(dirpath, r["name"])) != (r["mtime"], r["size"]):
+            continue
+        out[r["name"]] = (own, r)
+    return out
+
+
+def _skipped_again(dirpath, result, skips):
+    """Add to ``result`` what the parse gave for the files of ``skips``
+    (_skips) when it read them: their names claimed, their files skipped."""
+    for name, (own, r) in skips.items():
+        result.claimed |= own
+        result.skipped.append((r["shown"], r["reason"]))
+        result.skipped_meta.append((os.path.join(dirpath, name), sorted(own), r["shown"], r["reason"], r["rule"]))
+
+
+def _skip_rows(dirpath, result, skips):
+    """The skipped_meta rows of ``result``'s skipped files in ``dirpath``:
+    those of ``skips`` (_skips) as they are, the others with their size and
+    mtime now."""
+    rows = []
+    for path, own, shown, reason, rule in result.skipped_meta:
+        name = os.path.basename(path)
+        if name in skips:
+            r = skips[name][1]
+            size, mtime = r["size"], r["mtime"]
+        else:
+            mtime, size = _stat(path)
+            if size is None:
+                continue
+        rows.append((dirpath, name, size, mtime, rule, own, shown, reason))
+    return rows
+
+
+def _parse_scope(conn, root, dirpath, scope, kept, owned, skips):
     """_parse of the names ``scope`` (_reusable's with ``changed``), None
     when what it gives is a post indexed from another file of this folder,
     outside those names (a gallery-dl item put back: its post was read from
     the first item's JSON): the folder is then looked at whole."""
-    result = parsers.parse_dir(root, dirpath, [n for n in scope if n not in owned])
+    skipped = owned.union(*(own for own, _ in skips.values()))
+    result = parsers.parse_dir(root, dirpath, [n for n in scope if n not in skipped])
     if any(p.id in kept for p in result.posts):
         return None
     looked = {os.path.join(dirpath, n) for n in scope}
@@ -631,6 +719,7 @@ def _parse_scope(conn, root, dirpath, scope, kept, owned):
                 return None
     parsers.foreign_ids(result, [r["tool"] for r, _ in kept.values()])
     result.claimed |= owned
+    _skipped_again(dirpath, result, skips)
     return result
 
 
@@ -831,6 +920,8 @@ def index_dirs_locked(roots, dirs, new=False, since=None, later=None, files=None
     first_seen = now if new else 0
     report = {"added": 0, "updated": 0, "unread": 0}
     unmatched, copies, indexed, profiles, account_files, read = [], [], [], [], [], set()
+    skips, looked = [], {}
+    rule = _skip_rule()
     real_roots = [(r, os.path.realpath(r)) for r in roots]
     for d in sorted(set(dirs)):
         real = os.path.realpath(d)
@@ -841,11 +932,14 @@ def index_dirs_locked(roots, dirs, new=False, since=None, later=None, files=None
         names, links = _regular_files(d)
         names, out = _leading_out(roots, d, names, links)
         unmatched.extend((path, *_size_mtime(path), reason) for path, reason in out)
-        result, _, owned, whole = _parse(conn, root, d, names, None if fresh is None else fresh.get(d, set()))
+        result, _, owned, scope, rows = _parse(conn, root, d, names, None if fresh is None else fresh.get(d, set()),
+                                               rule)
         profiles.extend(result.profiles)
         account_files.extend(result.account_files)
-        if whole:
+        if scope is None:
             read.add(d)                        # its id files are all in account_files
+        skips += rows
+        looked[d] = scope
         seen = set()
         known = _Rows(conn, [post.id for post in result.posts])
         for post in result.posts:
@@ -867,6 +961,7 @@ def index_dirs_locked(roots, dirs, new=False, since=None, later=None, files=None
     db.save_copies(conn, copies, now, prune=False)
     db.save_profiles(conn, profiles, prune=False)
     db.save_account_files(conn, account_files, prune=False, dirs=read)
+    db.save_skipped_meta(conn, skips, looked)
     changed = _owners(conn, roots)
     conn.commit()
     if later is None and pending:
