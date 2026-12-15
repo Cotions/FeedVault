@@ -315,6 +315,7 @@ A **full post** (`GET /api/posts/<platform>/<post_id>`) adds:
 | GET | `/media/avatars/<file>` | a person's picture: `<avatar>.webp` (the 600 x 900 portrait), `<avatar>-300.webp` (300 x 450, the cards') or `<avatar>-96.webp` (a 96 px square), cached for good (`immutable`: a new picture has a new name); see [Profile pictures](#profile-pictures) |
 | GET | `/media/people/<id>/profile-pic/<key>` | one of the profile pictures instaloader saved for a person's accounts, as listed by `/api/people/<id>/avatar/choices` |
 | GET | `/userscript/feedvlt.user.js` | the userscript (no header needed), with this instance's port in `API_BASE`, `@updateURL` and `@downloadURL` (the port the server listens on, never one from the request), see [Save from the browser](#save-from-the-browser-userscript) |
+| GET | `/userscript/feedvault.user.js` | the same userscript, at the address copies installed before the rename (FeedVault) check for updates |
 | GET | `/` | the dashboard (`frontend/dist/index.html`; no header needed). Without a built dashboard, a plain-text note to run `./run.sh --build` |
 | GET | `/<path>` | a file of the built dashboard, else `index.html` (the dashboard's own routes, such as `/review`); `api/…`, `media/…` and `userscript/…` paths are a 404 here |
 
