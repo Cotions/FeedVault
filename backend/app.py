@@ -19,7 +19,7 @@ import time
 import webbrowser
 
 from flask import Flask, Response, abort, g, jsonify, make_response, request, send_file, send_from_directory
-from werkzeug.exceptions import NotFound
+from werkzeug.exceptions import NotFound, RequestEntityTooLarge
 from werkzeug.routing import IntegerConverter
 from werkzeug.security import safe_join
 from werkzeug.serving import make_server
@@ -78,6 +78,12 @@ class IdConverter(IntegerConverter):
 
 
 app = Flask(__name__, static_folder=None)
+# No request body is read past this (a JSON body, an avatar): Werkzeug
+# answers 413 before a route reads it, rather than holding or spooling
+# whatever a sender streams. POST /api/save/capture raises it for its own
+# request (save_capture.MAX_BODY_BYTES).
+MAX_BODY = 64 * 1024 * 1024
+app.config["MAX_CONTENT_LENGTH"] = MAX_BODY
 # Before any route is added: each rule takes its converter when it is.
 app.url_map.converters["int"] = IdConverter
 
@@ -184,6 +190,11 @@ NO_FRAMES = "frame-ancestors 'none'"
 # Google Fonts, which saw every page load). A response with a policy of its
 # own (a file's: default-src 'none') keeps it, stricter already.
 OWN_FONTS = "font-src 'self'"
+
+
+@app.errorhandler(RequestEntityTooLarge)
+def _too_large(_e):
+    return jsonify({"ok": False, "error": "the request body is too large"}), 413
 
 
 @app.after_request
@@ -604,10 +615,14 @@ def save_capture_post():
     """Save one post captured directly from the browser (save_capture.py):
     multipart/form-data with JSON ``meta``, one or more ``file`` uploads, and
     optional ``poster_<n>`` thumbnails for video items."""
+    # Werkzeug spools every part to a temp file before the route sees one:
+    # the whole body and its number of parts are capped first (413).
+    request.max_content_length = save_capture.MAX_BODY_BYTES
+    request.max_form_parts = save_capture.MAX_PARTS
     uploads = request.files.getlist("file")
     posters = {}
     for key in request.files:
-        if key.startswith("poster_") and key[7:].isdigit():
+        if key.startswith("poster_") and key[7:].isdigit() and 1 <= int(key[7:]) <= save_capture.MAX_FILES:
             posters[int(key[7:])] = request.files[key]
     try:
         post, already = save_capture.ingest(request.form.get("meta"), uploads, posters)
@@ -3362,6 +3377,17 @@ def browse():
 # Profile effects (profile_effects.py: custom banner overlays + live preview)
 # ---------------------------------------------------------------------------
 
+def _effect_page(html):
+    """A preview page runs an effect's own JS and HTML (the dashboard's Studio,
+    or an MCP agent, wrote them): never at FeedVault's origin, where it could
+    call the API as the dashboard does. A sandbox without allow-same-origin
+    gives it an opaque origin, as the dashboard's iframe for effects does."""
+    resp = Response(html, mimetype="text/html; charset=utf-8")
+    resp.headers["Content-Security-Policy"] = "sandbox allow-scripts"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
+
+
 @app.get("/api/profile-effects")
 def get_profile_effects():
     return jsonify(profile_effects.load())
@@ -3408,7 +3434,7 @@ def preview_custom_profile_effect(eid):
     h = request.args.get("h", 172, type=int) or 172
     seed = request.args.get("seed", "Sample Creator") or "Sample Creator"
     html = profile_effects.render_preview_html(eff, w=w, h=h, seed=seed)
-    return Response(html, mimetype="text/html; charset=utf-8")
+    return _effect_page(html)
 
 
 @app.post("/api/profile-effects/backgrounds")
@@ -3437,7 +3463,7 @@ def preview_custom_background(bid):
     w = request.args.get("w", 960, type=int) or 960
     h = request.args.get("h", 540, type=int) or 540
     html = profile_effects.render_background_preview_html(bg, w=w, h=h)
-    return Response(html, mimetype="text/html; charset=utf-8")
+    return _effect_page(html)
 
 
 @app.post("/api/quit")

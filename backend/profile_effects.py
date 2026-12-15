@@ -7,6 +7,7 @@ Studio and the MCP server share the exact same effects and assignments.
 
 from __future__ import annotations
 
+import html as _html
 import json
 import os
 import re
@@ -291,11 +292,11 @@ def render_background_preview_html(bg: dict[str, Any], w: int = 960, h: int = 54
     """Self-contained HTML preview of a custom background behind a mock app shell."""
     w = max(320, min(int(w), 1600))
     h = max(240, min(int(h), 1000))
-    init_json = json.dumps({"w": w, "h": h, "avoid": None, "seed": "app-bg"})
+    init_json = _script_json({"w": w, "h": h, "avoid": None, "seed": "app-bg"})
     safe_css = _escape_close(bg.get("css", ""), "style")
     safe_js = _escape_close(bg.get("js", ""), "script")
     user_html = bg.get("html", "")
-    title = bg.get("name", "Background Preview")
+    title = _html.escape(bg.get("name", "Background Preview"))
 
     return f"""<!doctype html>
 <html lang="en">
@@ -379,6 +380,12 @@ def render_background_preview_html(bg: dict[str, Any], w: int = 960, h: int = 54
 </html>"""
 
 
+def _script_json(value: Any) -> str:
+    """JSON for inside a <script>: no "<" that could close it (a seed of
+    "</script>" from the query string)."""
+    return json.dumps(value).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+
+
 def _escape_close(s: str, tag: str) -> str:
     return re.sub(rf"</{tag}", rf"<\/{tag}", s or "", flags=re.IGNORECASE)
 
@@ -388,11 +395,15 @@ def render_preview_html(effect: dict[str, Any], w: int = 820, h: int = 172, seed
     w = max(280, min(int(w), 1400))
     h = max(120, min(int(h), 500))
     avoid = {"x1": 0, "x2": min(w, 340), "y1": 0, "y2": min(h, 130)}
-    init_json = json.dumps({"w": w, "h": h, "avoid": avoid, "seed": seed})
+    seed = str(seed)[:80]
+    init_json = _script_json({"w": w, "h": h, "avoid": avoid, "seed": seed})
     safe_css = _escape_close(effect.get("css", ""), "style")
     safe_js = _escape_close(effect.get("js", ""), "script")
     user_html = effect.get("html", "")
-    title = effect.get("name", "Profile Effect Preview")
+    title = _html.escape(effect.get("name", "Profile Effect Preview"))
+    initial = _html.escape((seed[:1] or "C").upper())
+    handle = _html.escape(seed.lower().replace(" ", "_"))
+    seed_text = _html.escape(seed)
 
     return f"""<!doctype html>
 <html lang="en">
@@ -439,10 +450,10 @@ def render_preview_html(effect: dict[str, Any], w: int = 820, h: int = 172, seed
 <body>
   <div class="banner">
     <div id="root">{user_html}</div>
-    <div class="avatar">{(seed[:1] or 'C').upper()}</div>
+    <div class="avatar">{initial}</div>
     <div class="meta">
-      <div class="name">{seed}</div>
-      <div class="handle">@{(seed.lower().replace(' ', '_'))}</div>
+      <div class="name">{seed_text}</div>
+      <div class="handle">@{handle}</div>
       <div class="sub">142 posts &middot; 3 accounts</div>
     </div>
   </div>

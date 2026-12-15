@@ -26,6 +26,8 @@ import sources
 
 MAX_FILES = 20
 MAX_FILE_BYTES = 250 * 1024 * 1024             # 250 MB per uploaded file
+MAX_BODY_BYTES = 1024 * 1024 * 1024            # 1 GB for the whole request, every part
+MAX_PARTS = 2 * MAX_FILES + 8                  # meta, the files and a poster each, a little slack
 MAX_CAPTION = 10_000
 MAX_TAGS = 100
 CHUNK_SIZE = 64 * 1024
@@ -146,14 +148,16 @@ def parse_meta(raw):
     }
 
 
-def _write_upload(stream, dst):
+def _write_upload(stream, dst, kinds=("image", "video")):
     """Stream an uploaded file to ``dst``, checking magic bytes and size limit.
-    Returns (ext, kind, size)."""
+    Nothing is written unless it sniffs as one of ``kinds``: a poster that is
+    a video would otherwise land on its video's own name. Returns (ext,
+    kind, size)."""
     head = stream.read(CHUNK_SIZE)
     if not head:
         raise BadCapture("empty media file")
     sniffed = sniff_media(head)
-    if sniffed is None:
+    if sniffed is None or sniffed[1] not in kinds:
         raise BadCapture("unsupported media file (expected image or video)")
     ext, kind = sniffed
     final_path = f"{dst}.{ext}"
@@ -193,12 +197,10 @@ def _stage_and_place_instagram(meta, uploads, posters, cfg, roots):
             saved_items.append((idx, ext, kind))
             poster = posters.get(idx)
             if kind == "video" and poster is not None:
-                p_ext, p_kind, _ = _write_upload(poster.stream, stem)
-                if p_kind != "image":
-                    try:
-                        os.remove(f"{stem}.{p_ext}")
-                    except OSError:
-                        pass
+                try:
+                    _write_upload(poster.stream, stem, kinds=("image",))
+                except BadCapture:
+                    pass                       # the poster is optional
 
         is_video = any(k == "video" for _, _, k in saved_items)
         typename = "GraphSidecar" if multi else ("GraphVideo" if is_video else "GraphImage")
