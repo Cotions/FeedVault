@@ -6,7 +6,7 @@ yt-dlp writes the cookies it sent for a video into that video's info JSON
 cookies would leave a logged-in session in plaintext beside every video, in
 a folder people back up and share. So:
 
-- after every yt-dlp sync (the cookies may come from FeedVault's setting or
+- after every yt-dlp sync (the cookies may come from FeedVlt's setting or
   from the user's own yt-dlp config), the info JSONs it wrote in the
   source's folder are rewritten without them (sync.py), before the folder
   is indexed;
@@ -29,7 +29,7 @@ import threading
 from parsers import yt_dlp
 
 INFO = yt_dlp.INFO
-MAX_BYTES = 64 * 2**20                         # bigger is not an info JSON FeedVault wrote
+MAX_BYTES = 64 * 2**20                         # bigger is not an info JSON FeedVlt wrote
 FAILED_KEPT = 20                               # failures listed in an answer
 # What one file can raise besides OSError: a JSON too deep to parse, a lone
 # surrogate that cannot be written back as UTF-8.
@@ -110,7 +110,7 @@ def clean(path, apply=True):
             os.fsync(f.fileno())
         try:
             os.chown(tmp, st.st_uid, st.st_gid)
-        except PermissionError:                # another user's file: it becomes FeedVault's
+        except PermissionError:                # another user's file: it becomes FeedVlt's
             pass
         os.chmod(tmp, stat.S_IMODE(st.st_mode))
         os.utime(tmp, ns=(st.st_atime_ns, st.st_mtime_ns))

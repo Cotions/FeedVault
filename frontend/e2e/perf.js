@@ -49,7 +49,7 @@ async function call(base, method, url, body) {
   const t = performance.now();
   const r = await fetch(base + url, {
     method,
-    headers: { "X-FeedVault": "1", ...(body ? { "Content-Type": "application/json" } : {}) },
+    headers: { "X-FeedVlt": "1", ...(body ? { "Content-Type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(300_000),
   });

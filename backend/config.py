@@ -1,6 +1,6 @@
 """Paths and the user's config file.
 
-The config lives in ~/.config/feedvault/config.json (or FEEDVAULT_CONFIG), never
+The config lives in ~/.config/feedvlt/config.json (or FEEDVLT_CONFIG), never
 next to the code, so the repo holds the app only and a frozen binary works too.
 """
 import errno
@@ -20,14 +20,14 @@ REPO_DIR   = os.path.dirname(BASE_DIR)
 
 def bundled(name):
     """A folder that ships with the app: inside the bundle when frozen
-    (packaging/feedvault.spec's datas), in the repo when run from source."""
+    (packaging/feedvlt.spec's datas), in the repo when run from source."""
     return os.path.join(BUNDLE_DIR if FROZEN else REPO_DIR, name)
 
 
 def restore_library_path(environ=None):
-    """Give LD_LIBRARY_PATH back to the programs a frozen FeedVault starts.
+    """Give LD_LIBRARY_PATH back to the programs a frozen FeedVlt starts.
     PyInstaller's bootloader puts the bundle's folder first in it, for
-    FeedVault's own libraries, and keeps what it was in LD_LIBRARY_PATH_ORIG:
+    FeedVlt's own libraries, and keeps what it was in LD_LIBRARY_PATH_ORIG:
     left like that, a downloader, ffmpeg, zenity, notify-send or the browser
     would load the bundle's libssl or libz in place of the system's. This
     process has loaded its own by then. Nothing to do from source."""
@@ -46,22 +46,22 @@ restore_library_path()
 
 
 def _port(value):
-    """FEEDVAULT_PORT: unset is 3380; anything but a number from 1 to 65535
-    (empty too) stops FeedVault, as it stops run.sh and Vite (#100)."""
+    """FEEDVLT_PORT: unset is 3380; anything but a number from 1 to 65535
+    (empty too) stops FeedVlt, as it stops run.sh and Vite (#100)."""
     if value is None:
         return 3380
     if not re.fullmatch(r"[0-9]{1,5}", value) or not 1 <= int(value) <= 65535:
-        raise SystemExit(f"FEEDVAULT_PORT must be a port number from 1 to 65535, not {value!r}")
+        raise SystemExit(f"FEEDVLT_PORT must be a port number from 1 to 65535, not {value!r}")
     return int(value)
 
 
-PORT = _port(os.environ.get("FEEDVAULT_PORT"))
+PORT = _port(os.environ.get("FEEDVLT_PORT"))
 # Release builds rewrite this line with the tag being built.
 __version__ = "0.0.0-dev"
 
 DEFAULT_DATA = os.path.join(
     os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share"),
-    "feedvault",
+    "feedvlt",
 )
 
 _lock = threading.Lock()
@@ -70,11 +70,11 @@ editing = threading.Lock()
 
 
 def config_path():
-    override = os.environ.get("FEEDVAULT_CONFIG")
+    override = os.environ.get("FEEDVLT_CONFIG")
     if override:
         return os.path.abspath(override)
     base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
-    return os.path.join(base, "feedvault", "config.json")
+    return os.path.join(base, "feedvlt", "config.json")
 
 
 def static_dir():
@@ -89,7 +89,7 @@ def static_dir():
 
 
 # A profile is a whole separate library: its own data directory (so its own
-# feedvault.db, thumbnails, user data, archives) and its own media roots.
+# feedvlt.db, thumbnails, user data, archives) and its own media roots.
 # One is active at a time. Everything else in the config (tool paths, the
 # downloaders' settings, schedules_paused) is shared by all of them. load()
 # flattens the active profile into the top level, so the rest of the code
@@ -409,7 +409,7 @@ def tool_refused(path):
     executable file, and the file and its folder (where the path leads, and
     the folder it is written in) root's or ours, not writable by group or
     others, and the folders above those as ancestors_refused says: someone
-    else could swap the program FeedVault runs."""
+    else could swap the program FeedVlt runs."""
     if not is_executable(path):
         return f"not an executable file: {path}"
     real = os.path.realpath(path)
@@ -518,4 +518,4 @@ def rating_band(rating, bands):
 
 def db_path(cfg=None):
     cfg = cfg or load()
-    return os.path.join(cfg["data_directory"], "feedvault.db")
+    return os.path.join(cfg["data_directory"], "feedvlt.db")

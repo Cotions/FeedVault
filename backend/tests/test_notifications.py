@@ -169,7 +169,7 @@ def test_desktop_notifications_with_notify_send(env, client, monkeypatch, tmp_pa
     t = notify.desktop(text)
     t.join(10)
     argv = json.loads(out.read_text())
-    assert argv[:3] == ["--app-name=FeedVault", "--", "FeedVault"] and len(argv) == 4
+    assert argv[:3] == ["--app-name=FeedVlt", "--", "FeedVlt"] and len(argv) == 4
     body = argv[3]
     assert "<b>" not in body and "&lt;b&gt;&amp;&lt;/b&gt;" in body and "abcdef0123456789" not in body
     assert "\x1b" not in body and len(body) < notify.TEXT_MAX + 40

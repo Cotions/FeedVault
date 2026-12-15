@@ -1,10 +1,10 @@
-// The throwaway FeedVault the browser tests run against (npm run e2e).
+// The throwaway FeedVlt the browser tests run against (npm run e2e).
 //
 // A fresh tmp dir holds everything: the demo vault scripts/make_demo.py
 // builds (invented posts, fake gallery-dl, yt-dlp and instaloader in its
 // bin/), its config and database, and a HOME, XDG folders, TMPDIR and an
 // empty PATH of its own, so neither the generator nor the backend can see
-// the user's ~/.config/feedvault, ~/.cache/feedvault-demo or a real tool.
+// the user's ~/.config/feedvlt, ~/.cache/feedvlt-demo or a real tool.
 // Both run under the backend tests' guard (#56, backend/tests/toolguard.py,
 // through guard_site on PYTHONPATH): starting a program outside the tmp dir
 // and the fakes (this Python and the backend's own front server aside), importing a downloader's package or
@@ -30,7 +30,7 @@ import { fileURLToPath } from "node:url";
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const TESTS = path.join(REPO, "backend", "tests");
 export const RESERVED_PORTS = new Set([3380, 3389]);   // the live app, testapp.sh
-const TMP_PREFIX = "feedvault-e2e-";
+const TMP_PREFIX = "feedvlt-e2e-";
 const READY_MS = 90_000;
 const STOP_MS = 10_000;
 const EXIT_STOP_MS = 5_000;                   // the backend's shutdown, on the runner's way out
@@ -39,18 +39,18 @@ const OWNER = "owner.pid";
 const LAUNCHER = path.join(REPO, "frontend", "e2e", "die-with-runner.py");
 const PROC = fs.existsSync("/proc/self/stat");   // Linux: processes can be checked
 // The backend's front server (native/, Rust): it starts it and stays its parent.
-export const FRONT = path.join(REPO, "native", "target", "release", "feedvault-front");
+export const FRONT = path.join(REPO, "native", "target", "release", "feedvlt-front");
 
 // Folders the instance must never be in: the user's real config and demo.
 export function protectedDirs(env = process.env, home = os.homedir()) {
   const configHome = env.XDG_CONFIG_HOME || path.join(home, ".config");
   const cacheHome = env.XDG_CACHE_HOME || path.join(home, ".cache");
   return [...new Set([
-    path.join(home, ".config", "feedvault"),
-    path.join(configHome, "feedvault"),
-    path.join(home, ".cache", "feedvault-demo"),
-    path.join(cacheHome, "feedvault-demo"),
-    env.FEEDVAULT_DEMO_DIR,                   // testapp.sh --demo's, moved
+    path.join(home, ".config", "feedvlt"),
+    path.join(configHome, "feedvlt"),
+    path.join(home, ".cache", "feedvlt-demo"),
+    path.join(cacheHome, "feedvlt-demo"),
+    env.FEEDVLT_DEMO_DIR,                   // testapp.sh --demo's, moved
   ].filter(Boolean).map(p => path.resolve(p)))];
 }
 
@@ -79,7 +79,7 @@ export function checkSafe({ port, configPath, root }, env = process.env, home = 
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`e2e: bad port ${port}`);
   if (RESERVED_PORTS.has(port)) throw new Error(`e2e: refusing port ${port} (3380 is the live app, 3389 testapp.sh's)`);
   // The live app or testapp.sh moved: their ports are refused too, running or not.
-  for (const name of ["FEEDVAULT_PORT", "FEEDVAULT_TEST_PORT"]) {
+  for (const name of ["FEEDVLT_PORT", "FEEDVLT_TEST_PORT"]) {
     if (/^[0-9]{1,5}$/.test(env[name] || "") && Number(env[name]) === port) {
       throw new Error(`e2e: refusing port ${port} (${name}, the live app's or testapp.sh's)`);
     }
@@ -91,8 +91,8 @@ export function checkSafe({ port, configPath, root }, env = process.env, home = 
   }
 }
 
-// Whether something already listens on ``port``: another FeedVault on a
-// moved port (FEEDVAULT_PORT, FEEDVAULT_TEST_PORT) is refused that way.
+// Whether something already listens on ``port``: another FeedVlt on a
+// moved port (FEEDVLT_PORT, FEEDVLT_TEST_PORT) is refused that way.
 export function portBusy(port) {
   return new Promise(resolve => {
     const sock = net.connect({ port, host: "127.0.0.1" });
@@ -101,10 +101,10 @@ export function portBusy(port) {
   });
 }
 
-// FEEDVAULT_E2E_PORT when set (checked, never ignored), else a free port.
+// FEEDVLT_E2E_PORT when set (checked, never ignored), else a free port.
 export async function pickPort(env = process.env, free = freePort) {
-  if (env.FEEDVAULT_E2E_PORT === undefined || env.FEEDVAULT_E2E_PORT === "") {
-    // The OS's pick may be a reserved port (FEEDVAULT_PORT in the ephemeral
+  if (env.FEEDVLT_E2E_PORT === undefined || env.FEEDVLT_E2E_PORT === "") {
+    // The OS's pick may be a reserved port (FEEDVLT_PORT in the ephemeral
     // range, its app down): another one, a few times.
     for (let i = 0; i < 20; i++) {
       const port = await free();
@@ -115,7 +115,7 @@ export async function pickPort(env = process.env, free = freePort) {
     }
     throw new Error("e2e: no free port that is not reserved");
   }
-  const port = /^\d+$/.test(env.FEEDVAULT_E2E_PORT) ? Number(env.FEEDVAULT_E2E_PORT) : NaN;
+  const port = /^\d+$/.test(env.FEEDVLT_E2E_PORT) ? Number(env.FEEDVLT_E2E_PORT) : NaN;
   checkSafe({ port }, env);
   return port;
 }
@@ -146,18 +146,18 @@ export function freePort() {
   });
 }
 
-// The Python with the backend's requirements: FEEDVAULT_E2E_PYTHON, else the
+// The Python with the backend's requirements: FEEDVLT_E2E_PYTHON, else the
 // backend's virtualenv, else python3 on PATH (CI's setup-python). An
 // absolute path: the instance's own PATH is empty.
 export function findPython(env = process.env) {
-  if (env.FEEDVAULT_E2E_PYTHON) return path.resolve(env.FEEDVAULT_E2E_PYTHON);
+  if (env.FEEDVLT_E2E_PYTHON) return path.resolve(env.FEEDVLT_E2E_PYTHON);
   const venv = path.join(REPO, "backend", "venv", "bin", "python");
   if (fs.existsSync(venv)) return venv;
   for (const dir of (env.PATH || "").split(path.delimiter)) {
     const p = path.join(dir, "python3");
     if (path.isAbsolute(dir) && fs.existsSync(p)) return p;
   }
-  throw new Error("e2e: no Python found (set FEEDVAULT_E2E_PYTHON)");
+  throw new Error("e2e: no Python found (set FEEDVLT_E2E_PYTHON)");
 }
 
 function isolatedEnv(root, python) {
@@ -167,7 +167,7 @@ function isolatedEnv(root, python) {
     allowed: {
       [fs.realpathSync(python)]: "this Python: the backend, and every fake's shebang",
       // Built: startInstance checks before it starts anything.
-      ...(fs.existsSync(FRONT) ? { [fs.realpathSync(FRONT)]: "FeedVault's own front server (native/), which the backend starts" } : {}),
+      ...(fs.existsSync(FRONT) ? { [fs.realpathSync(FRONT)]: "FeedVlt's own front server (native/), which the backend starts" } : {}),
     },
     interpreters: {},
     log: path.join(root, "guard.log"),
@@ -183,10 +183,10 @@ function isolatedEnv(root, python) {
     LANG: "C.UTF-8",
     PYTHONDONTWRITEBYTECODE: "1",
     PYTHONPATH: path.join(TESTS, "guard_site"),
-    FEEDVAULT_TEST_GUARD: JSON.stringify(guard),
+    FEEDVLT_TEST_GUARD: JSON.stringify(guard),
     // POST /api/open refuses every launch (backend/openlink.py): no test
     // starts a browser through it, a stub forgotten or not.
-    FEEDVAULT_NO_LAUNCH: "1",
+    FEEDVLT_NO_LAUNCH: "1",
   };
 }
 
@@ -203,15 +203,15 @@ function run(cmd, args, opts) {
 // them tries to start /bin/true, which is outside the guard's roots, and
 // must be refused (into a log of its own, not the run's).
 async function probeGuard(python, env, root) {
-  const guard = { ...JSON.parse(env.FEEDVAULT_TEST_GUARD), log: path.join(root, "probe.log") };
+  const guard = { ...JSON.parse(env.FEEDVLT_TEST_GUARD), log: path.join(root, "probe.log") };
   const code = "import subprocess\ntry:\n    subprocess.run(['/bin/true'])\nexcept Exception as e:\n    print(type(e).__name__)\n";
-  const out = await run(python, ["-c", code], { env: { ...env, FEEDVAULT_TEST_GUARD: JSON.stringify(guard) }, cwd: root });
+  const out = await run(python, ["-c", code], { env: { ...env, FEEDVLT_TEST_GUARD: JSON.stringify(guard) }, cwd: root });
   if (out.trim() !== "ToolGuardError") throw new Error(`e2e: the test guard is not in force (${out.trim() || "/bin/true ran"})`);
   fs.rmSync(guard.log, { force: true });
 }
 
 async function ask(base, url) {
-  const r = await fetch(base + url, { headers: { "X-FeedVault": "1" }, signal: AbortSignal.timeout(5000) });
+  const r = await fetch(base + url, { headers: { "X-FeedVlt": "1" }, signal: AbortSignal.timeout(5000) });
   if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
   return r.json();
 }
@@ -252,7 +252,7 @@ export function ownerAlive(owner) {
   return owner.boot === bootId() && startTime(owner.pid) === owner.start;
 }
 
-// Deletes this user's tmp dirs (``feedvault-e2e-*`` in ``tmp``) whose
+// Deletes this user's tmp dirs (``feedvlt-e2e-*`` in ``tmp``) whose
 // runner is gone, after killing, by PID, what still runs in them with
 // their run's guard (pidsIn). A dir whose runner is alive (another
 // checkout's run, say), or with no valid owner.pid (made before #110, or
@@ -297,7 +297,7 @@ export function openRun({ python, tmp = os.tmpdir(), log = () => {} }) {
   const inst = { root, guard: null, env: null, pid: null, proc: null, url: null, logFile: path.join(root, "backend.log") };
   try {
     inst.env = isolatedEnv(root, python);
-    inst.guard = inst.env.FEEDVAULT_TEST_GUARD;
+    inst.guard = inst.env.FEEDVLT_TEST_GUARD;
     const owner = { pid: process.pid, start: startTime(process.pid) || "", boot: bootId(), guard: inst.guard };
     fs.writeFileSync(path.join(root, OWNER), JSON.stringify(owner), { flag: "wx", mode: 0o600 });
   } catch (e) {
@@ -400,7 +400,7 @@ export async function startInstance({ log = () => {}, stress = false, large = 0,
     // Not detached: a Ctrl+C reaches it too. What it starts in sessions of
     // its own is found by stopInstance.
     launchBackend(inst, python, [path.join(REPO, "backend", "app.py")], {
-      env: { FEEDVAULT_CONFIG: configPath, FEEDVAULT_PORT: String(port), FEEDVAULT_NO_BROWSER: "1" },
+      env: { FEEDVLT_CONFIG: configPath, FEEDVLT_PORT: String(port), FEEDVLT_NO_BROWSER: "1" },
       stdio: ["ignore", out, out],
     });
     fs.closeSync(out);
@@ -441,7 +441,7 @@ async function waitReady(inst, readyMs = READY_MS) {
 
 // PIDs of this user's processes whose working folder or command line is in
 // ``root`` and whose environment holds ``guard`` as its
-// FEEDVAULT_TEST_GUARD (Linux's /proc; none elsewhere): what the run's
+// FEEDVLT_TEST_GUARD (Linux's /proc; none elsewhere): what the run's
 // backend started in sessions of their own (jobs, tool probes) and left
 // behind. The guard names the run's tmp dir, so a shell cd'd there or a
 // tail -f of its log is not the run's; nor is a process whose environment
@@ -453,7 +453,7 @@ export function pidsIn(root, guard) {
   let realRoot = root;
   try { realRoot = fs.realpathSync(root); } catch { /* deleted: as given */ }
   const inRoot = x => [root, realRoot].some(r => x === r || x.startsWith(r + path.sep));
-  const mark = `FEEDVAULT_TEST_GUARD=${guard}`;
+  const mark = `FEEDVLT_TEST_GUARD=${guard}`;
   const out = [];
   for (const e of entries) {
     if (!/^\d+$/.test(e) || Number(e) === process.pid) continue;

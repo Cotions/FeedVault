@@ -1,6 +1,6 @@
 // The e2e harness (e2e/harness.js) refuses to run its throwaway instance on
 // the live app's or testapp.sh's port, or with a config in the user's real
-// FeedVault folders.
+// FeedVlt folders.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -15,7 +15,7 @@ import {
 
 const HOME = "/home/someone";
 const ENV = {};                                   // no XDG overrides
-const ok = { port: 45123, configPath: "/tmp/feedvault-e2e-abc/vault/config.json", root: "/tmp/feedvault-e2e-abc" };
+const ok = { port: 45123, configPath: "/tmp/feedvlt-e2e-abc/vault/config.json", root: "/tmp/feedvlt-e2e-abc" };
 
 test("ports 3380 and 3389 are refused", () => {
   for (const port of [3380, 3389]) {
@@ -24,15 +24,15 @@ test("ports 3380 and 3389 are refused", () => {
 });
 
 test("the live app's and testapp.sh's moved ports are refused too", () => {
-  const env = { FEEDVAULT_PORT: "4100", FEEDVAULT_TEST_PORT: "04200" };
-  assert.throws(() => checkSafe({ ...ok, port: 4100 }, env, HOME), /refusing port 4100 \(FEEDVAULT_PORT/);
-  assert.throws(() => checkSafe({ ...ok, port: 4200 }, env, HOME), /refusing port 4200 \(FEEDVAULT_TEST_PORT/);
+  const env = { FEEDVLT_PORT: "4100", FEEDVLT_TEST_PORT: "04200" };
+  assert.throws(() => checkSafe({ ...ok, port: 4100 }, env, HOME), /refusing port 4100 \(FEEDVLT_PORT/);
+  assert.throws(() => checkSafe({ ...ok, port: 4200 }, env, HOME), /refusing port 4200 \(FEEDVLT_TEST_PORT/);
   checkSafe({ ...ok, port: 4300 }, env, HOME);
 });
 
 test("a free port that is a reserved one is passed over", async () => {
   const picks = [4100, 3380, 4200];
-  const port = await pickPort({ FEEDVAULT_PORT: "4100" }, async () => picks.shift());
+  const port = await pickPort({ FEEDVLT_PORT: "4100" }, async () => picks.shift());
   assert.equal(port, 4200);
 });
 
@@ -42,61 +42,61 @@ test("a bad port is refused", () => {
   }
 });
 
-test("a config under ~/.config/feedvault is refused", () => {
+test("a config under ~/.config/feedvlt is refused", () => {
   for (const configPath of [
-    `${HOME}/.config/feedvault/config.json`,
-    `${HOME}/.config/feedvault/config.test.json`,
-    `${HOME}/.config/feedvault/sub/../config.json`,
+    `${HOME}/.config/feedvlt/config.json`,
+    `${HOME}/.config/feedvlt/config.test.json`,
+    `${HOME}/.config/feedvlt/sub/../config.json`,
   ]) {
     assert.throws(() => checkSafe({ ...ok, configPath }, ENV, HOME), /refusing/);
   }
 });
 
-test("a config under XDG_CONFIG_HOME/feedvault is refused", () => {
+test("a config under XDG_CONFIG_HOME/feedvlt is refused", () => {
   const env = { XDG_CONFIG_HOME: "/elsewhere/cfg" };
-  assert.throws(() => checkSafe({ ...ok, configPath: "/elsewhere/cfg/feedvault/config.json" }, env, HOME), /refusing/);
-  // ~/.config/feedvault stays refused with XDG_CONFIG_HOME set.
-  assert.throws(() => checkSafe({ ...ok, configPath: `${HOME}/.config/feedvault/config.json` }, env, HOME), /refusing/);
+  assert.throws(() => checkSafe({ ...ok, configPath: "/elsewhere/cfg/feedvlt/config.json" }, env, HOME), /refusing/);
+  // ~/.config/feedvlt stays refused with XDG_CONFIG_HOME set.
+  assert.throws(() => checkSafe({ ...ok, configPath: `${HOME}/.config/feedvlt/config.json` }, env, HOME), /refusing/);
 });
 
 test("the demo folder, and a root that holds a protected folder, are refused", () => {
-  assert.throws(() => checkSafe({ ...ok, root: `${HOME}/.cache/feedvault-demo` }, ENV, HOME), /refusing/);
+  assert.throws(() => checkSafe({ ...ok, root: `${HOME}/.cache/feedvlt-demo` }, ENV, HOME), /refusing/);
   assert.throws(() => checkSafe({ ...ok, root: HOME }, ENV, HOME), /refusing/);
   assert.throws(() => checkSafe({ ...ok, root: `${HOME}/.config` }, ENV, HOME), /refusing/);
 });
 
 test("a tmp dir on a free port passes", async () => {
   assert.doesNotThrow(() => checkSafe(ok, ENV, HOME));
-  assert.doesNotThrow(() => checkSafe({ ...ok, configPath: `${HOME}/.config/feedvault-other/config.json` }, ENV, HOME));
+  assert.doesNotThrow(() => checkSafe({ ...ok, configPath: `${HOME}/.config/feedvlt-other/config.json` }, ENV, HOME));
   const port = await freePort();
   assert.ok(port > 0 && port !== 3380 && port !== 3389);
 });
 
 test("the protected folders", () => {
   assert.deepEqual(protectedDirs(ENV, HOME), [
-    path.join(HOME, ".config", "feedvault"),
-    path.join(HOME, ".cache", "feedvault-demo"),
+    path.join(HOME, ".config", "feedvlt"),
+    path.join(HOME, ".cache", "feedvlt-demo"),
   ]);
 });
 
-test("startInstance refuses FEEDVAULT_E2E_PORT=3380 or 3389 before making anything", async () => {
-  const before = process.env.FEEDVAULT_E2E_PORT;
+test("startInstance refuses FEEDVLT_E2E_PORT=3380 or 3389 before making anything", async () => {
+  const before = process.env.FEEDVLT_E2E_PORT;
   try {
     for (const port of ["3380", "3389"]) {
-      process.env.FEEDVAULT_E2E_PORT = port;
+      process.env.FEEDVLT_E2E_PORT = port;
       await assert.rejects(startInstance(), /refusing port/);
     }
   } finally {
-    if (before === undefined) delete process.env.FEEDVAULT_E2E_PORT;
-    else process.env.FEEDVAULT_E2E_PORT = before;
+    if (before === undefined) delete process.env.FEEDVLT_E2E_PORT;
+    else process.env.FEEDVLT_E2E_PORT = before;
   }
 });
 
-test("a FEEDVAULT_E2E_PORT that is not a port is refused, not ignored", async () => {
+test("a FEEDVLT_E2E_PORT that is not a port is refused, not ignored", async () => {
   for (const v of ["0", "34o00", "-1", "99999"]) {
-    await assert.rejects(pickPort({ FEEDVAULT_E2E_PORT: v }), /bad port/);
+    await assert.rejects(pickPort({ FEEDVLT_E2E_PORT: v }), /bad port/);
   }
-  assert.equal(await pickPort({ FEEDVAULT_E2E_PORT: "45123" }), 45123);
+  assert.equal(await pickPort({ FEEDVLT_E2E_PORT: "45123" }), 45123);
 });
 
 test("a port something listens on is busy", async () => {
@@ -109,13 +109,13 @@ test("a port something listens on is busy", async () => {
   }
 });
 
-test("a moved demo folder (FEEDVAULT_DEMO_DIR) is refused", () => {
-  assert.throws(() => checkSafe({ ...ok, root: "/srv/fv-demo/x" }, { FEEDVAULT_DEMO_DIR: "/srv/fv-demo" }, HOME), /refusing/);
+test("a moved demo folder (FEEDVLT_DEMO_DIR) is refused", () => {
+  assert.throws(() => checkSafe({ ...ok, root: "/srv/fv-demo/x" }, { FEEDVLT_DEMO_DIR: "/srv/fv-demo" }, HOME), /refusing/);
 });
 
 // An interrupted run (#110), with a stub backend: a Python that sleeps, in
 // the run's tmp dir with its guard. Each test works in a tmp folder of its
-// own (never the real /tmp/feedvault-e2e-*) and stops what it started by PID.
+// own (never the real /tmp/feedvlt-e2e-*) and stops what it started by PID.
 const LINUX = { skip: process.platform !== "linux" && "Linux's /proc and PR_SET_PDEATHSIG" };
 const HARNESS = new URL("../e2e/harness.js", import.meta.url).href;
 const STUB = ["-c", "import time; time.sleep(120)"];
@@ -225,11 +225,11 @@ function withEnv(dir) {
   }).map(Number);
 }
 
-// A process sleeping in ``cwd``, with FEEDVAULT_TEST_GUARD=``guard`` (none: unset).
+// A process sleeping in ``cwd``, with FEEDVLT_TEST_GUARD=``guard`` (none: unset).
 function sleeper(cwd, guard) {
   const env = { ...process.env };
-  delete env.FEEDVAULT_TEST_GUARD;
-  if (guard !== undefined) env.FEEDVAULT_TEST_GUARD = guard;
+  delete env.FEEDVLT_TEST_GUARD;
+  if (guard !== undefined) env.FEEDVLT_TEST_GUARD = guard;
   return spawn(process.execPath, ["-e", "setTimeout(() => {}, 120000)"], { cwd, env, stdio: "ignore" });
 }
 
@@ -256,7 +256,7 @@ test("the sweep leaves a live runner's dir and an unowned one, and kills only a 
   const tmp = testTmp();
   const boot = fs.readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim();
   const make = (name, owner) => {
-    const dir = path.join(tmp, `feedvault-e2e-${name}`);
+    const dir = path.join(tmp, `feedvlt-e2e-${name}`);
     fs.mkdirSync(dir);
     const guard = guardFor(dir);
     if (owner) fs.writeFileSync(path.join(dir, "owner.pid"), JSON.stringify({ ...owner, boot, guard }));

@@ -1,4 +1,4 @@
-"""Link-in-bio import (biofetch.py, #11): the one page FeedVault fetches.
+"""Link-in-bio import (biofetch.py, #11): the one page FeedVlt fetches.
 
 No test opens a socket: the fetcher's resolver, connect, TLS layer and
 clock are fakes here (Net), and the endpoint's FETCHER is replaced. Every
@@ -320,7 +320,7 @@ def test_the_request_has_no_proxy_cookie_auth_or_referer(monkeypatch, tmp_path):
     names = {line.split(":", 1)[0].lower() for line in head[1:] if line}
     assert names == {"host", "user-agent", "accept", "accept-encoding", "connection"}
     assert "Host: linktr.ee" in head and "Accept-Encoding: identity" in head and "Connection: close" in head
-    assert any(line.startswith("User-Agent: FeedVault/") for line in head)
+    assert any(line.startswith("User-Agent: FeedVlt/") for line in head)
     assert "secret" not in sent and "frag" not in sent
 
 
@@ -721,7 +721,7 @@ def test_import_end_to_end(bio, client, monkeypatch):
     assert got["instagram", "alice.example"]["person"] == {"id": bio["id"], "name": "Alice"}
     assert got["instagram", "alice.example"]["url"] == "https://instagram.com/alice.example"
     assert got["tiktok", "new.one"]["url"] == "https://tiktok.com/@new.one"         # query dropped
-    # The link the dashboard shows is FeedVault's own for the platform, or none.
+    # The link the dashboard shows is FeedVlt's own for the platform, or none.
     assert {k: a["profile_url"] for k, a in got.items()} == {
         ("instagram", "alice.example"): "https://www.instagram.com/alice.example/",
         ("tiktok", "new.one"): "https://www.tiktok.com/@new.one", ("twitter", "example_user1"): "https://x.com/example_user1",
@@ -812,7 +812,7 @@ def test_refusals_from_the_endpoint(bio, client, monkeypatch):
         r = bio_import(client, bio["id"], headers={**H, **foreign}, status=403)
         assert "own dashboard" in r["error"]
     r = client.post(f"/api/people/{bio['id']}/bio-import", json={"url": "https://linktr.ee/a"})
-    assert r.status_code == 403                                             # no X-FeedVault
+    assert r.status_code == 403                                             # no X-FeedVlt
     r = client.post(f"/api/people/{bio['id']}/bio-import", json={"url": "https://linktr.ee/a"}, headers={**H, "Host": "evil.example"})
     assert r.status_code == 403 and r.get_json()["error"] == "forbidden host"
 

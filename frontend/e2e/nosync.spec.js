@@ -6,7 +6,7 @@
 // and every switch is turned off again; nothing is synced.
 import { test, expect, idle, checkLayout, dismissToasts, formatFindings, stressData, settle, menuItem, openMenu } from "./fixtures.js";
 
-const H = { "X-FeedVault": "1" };
+const H = { "X-FeedVlt": "1" };
 const S = stressData();
 const SIZES = [
   { label: "1024x768", width: 1024, height: 768 },

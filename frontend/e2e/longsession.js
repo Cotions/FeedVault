@@ -95,7 +95,7 @@ function videoFiles(dir) {
 }
 
 async function ask(base, url) {
-  const r = await fetch(base + url, { headers: { "X-FeedVault": "1" }, signal: AbortSignal.timeout(60_000) });
+  const r = await fetch(base + url, { headers: { "X-FeedVlt": "1" }, signal: AbortSignal.timeout(60_000) });
   if (!r.ok) throw new Error(`longsession: GET ${url}: HTTP ${r.status}`);
   return r.json();
 }

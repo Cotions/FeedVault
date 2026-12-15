@@ -5,7 +5,7 @@ import { BROWSERS, profileChoices, profileMissing } from "../lib/browserProfiles
 /* The browser a cookies session reads, and which of its profiles: "Default"
    leaves that to the tool; the names come from the browser itself (GET
    /api/browsers/profiles: Firefox's profiles.ini, the others' folders). A
-   stored profile the browser no longer has stays shown, marked: FeedVault
+   stored profile the browser no longer has stays shown, marked: FeedVlt
    refuses its syncs sooner than use another profile's cookies.
    ``className``: the selects' own (the form's input style). */
 export default function BrowserPick({ browser, profile, onChange, className = "insta-input", disabled = false }) {

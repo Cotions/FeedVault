@@ -56,7 +56,7 @@ test("Sources and People: a logo before each name, TikTok's in the text colour",
   await openPage(page, { name: "Creators", path: "/creators" });
   const rows = page.locator(".sources-panel .source-row");
   await expect(rows.first()).toBeVisible();
-  const { sources } = await (await page.request.get("/api/sources", { headers: { "X-FeedVault": "1" } })).json();
+  const { sources } = await (await page.request.get("/api/sources", { headers: { "X-FeedVlt": "1" } })).json();
   const seen = new Set();
   for (const s of sources) {
     const row = page.locator(`.sources-panel .source-row[data-source-id="${s.id}"]`);

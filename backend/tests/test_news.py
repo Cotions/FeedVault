@@ -44,7 +44,7 @@ def ids(client, **params):
 # ---------------------------------------------------------------------------
 
 def test_migration_seeds_now_on_a_database_in_use(tmp_path, monkeypatch):
-    path = str(tmp_path / "feedvault.db")
+    path = str(tmp_path / "feedvlt.db")
     with monkeypatch.context() as mp:
         mp.setattr(db, "MIGRATIONS", db.MIGRATIONS[:13])
         db.init(path)
@@ -131,7 +131,7 @@ def test_the_scan_that_builds_the_index_finds_nothing_new(env, client):
 
 
 def test_a_build_cut_short_goes_on_at_the_next_scan_with_nothing_new(env, client, monkeypatch):
-    # QA pass 4: FeedVault killed while its first scan built the index (a
+    # QA pass 4: FeedVlt killed while its first scan built the index (a
     # deleted database, a large archive). The folders committed by then made
     # the root look indexed, so the next scan found every other post new.
     archive(env)                               # carol.cooks, walked first

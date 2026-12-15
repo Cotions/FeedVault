@@ -1,11 +1,11 @@
-# FeedVault API
+# FeedVlt API
 
-Backend listens on `127.0.0.1:3380` (the port is `FEEDVAULT_PORT`'s when
+Backend listens on `127.0.0.1:3380` (the port is `FEEDVLT_PORT`'s when
 set). The built dashboard is served by the backend itself (same origin). The
 Vite dev server (`./run.sh --dev`) proxies `/api`, `/media`, trash
 thumbnails and `/userscript` to the backend's port on `127.0.0.1`, so dev
 mode also runs same-origin. `run.sh` exports the port it starts the backend
-on, and Vite reads `FEEDVAULT_PORT` (3380 when unset); a value that is not a
+on, and Vite reads `FEEDVLT_PORT` (3380 when unset); a value that is not a
 port from 1 to 65535 (empty too) stops `run.sh`, Vite and the backend
 rather than falling back to 3380.
 
@@ -45,15 +45,15 @@ browser from reading or changing the library; they are not a login.
   carry a `Host` of `localhost`, `127.0.0.1` or `[::1]`, any port, or it gets
   403 `{ "ok": false, "error": "forbidden host" }`. This blocks DNS
   rebinding.
-- **`X-FeedVault` header.** Every `/api/*` request, whatever its method (GET
-  included; OPTIONS aside), must carry a non-empty `X-FeedVault` header
-  (the dashboard sends `X-FeedVault: 1`), or it gets 403 `{ "ok": false,
-  "error": "missing X-FeedVault header" }`. A page on another origin cannot
+- **`X-FeedVlt` header.** Every `/api/*` request, whatever its method (GET
+  included; OPTIONS aside), must carry a non-empty `X-FeedVlt` header
+  (the dashboard sends `X-FeedVlt: 1`), or it gets 403 `{ "ok": false,
+  "error": "missing X-FeedVlt header" }`. A page on another origin cannot
   add a custom header without a CORS preflight, and **no CORS header is ever
   sent**. The userscript sends it through `GM_xmlhttpRequest`.
 - **Exempt from the header**, because they cannot send one: `/media/*` and
   `/trash/<key>/thumb` (loaded by `<img>` and `<video>`),
-  `/userscript/feedvault.user.js` (installed by the userscript manager) and
+  `/userscript/feedvlt.user.js` (installed by the userscript manager) and
   the dashboard's own pages and files (`/`, `/<path>`). They are still under
   the Host rule.
 - **Another site.** A request comes from another site's page when it has an
@@ -63,7 +63,7 @@ browser from reading or changing the library; they are not a login.
   x.com and tiktok.com are; the dashboard's are not, nor a request with
   neither header.
 - **Only the userscript's routes from another site (default-deny).** The
-  `X-FeedVault` header does not say who sends it: any userscript can, from
+  `X-FeedVlt` header does not say who sends it: any userscript can, from
   any site. So a `/api/*` request from another site reaches only what the
   userscript calls, matched by route and method (`FOREIGN_ALLOWED` in
   `backend/app.py`):
@@ -94,7 +94,7 @@ browser from reading or changing the library; they are not a login.
   Every other `/api/*` request from another site, whatever its method
   (`HEAD` and `OPTIONS` included), a path no route has, and any route added
   later, answers 403 `{ "ok": false, "error": "this can only be called from
-  FeedVault's own dashboard" }` before the route runs, after the Host and
+  FeedVlt's own dashboard" }` before the route runs, after the Host and
   header rules. Settings, scripts, deleting, the trash, people, tags,
   collections, the other job and source routes and Quit are the
   dashboard's alone. `backend/tests/test_foreign_origin.py` checks the list
@@ -103,7 +103,7 @@ browser from reading or changing the library; they are not a login.
   1 GB), or 413 `{ "ok": false, "error": "the request body is too large" }`
   before the route reads it.
 - **The page's profile.** The dashboard sends the id of the
-  [profile](#profiles) it was loaded in as `X-FeedVault-Profile`. A request
+  [profile](#profiles) it was loaded in as `X-FeedVlt-Profile`. A request
   that is not a `GET` and names another profile than the active one is
   answered 409 `{ "ok": false, "error": "another profile is active now;
   reload the page", "profile_switched": true }` before the route runs: a
@@ -111,13 +111,13 @@ browser from reading or changing the library; they are not a login.
   [Profiles](#profiles).
 - **Media from other sites.** `/media/*` and `/trash/<key>/thumb` answer 403
   before doing any work when the request comes from another site. The
-  dashboard's pages and `/userscript/feedvault.user.js` still open from a
+  dashboard's pages and `/userscript/feedvlt.user.js` still open from a
   link on any site (the userscript links to them).
 - **No framing.** Every response carries `X-Frame-Options: DENY` and a
   `Content-Security-Policy` with `frame-ancestors 'none'`, so no page can put
   the dashboard under its own and steer clicks into it.
 - **Nothing from other sites.** The dashboard loads all it needs from
-  FeedVault itself: its two fonts (Bricolage Grotesque, JetBrains Mono,
+  FeedVlt itself: its two fonts (Bricolage Grotesque, JetBrains Mono,
   both SIL OFL, licences in `dist/assets/fonts-*.LICENSE.txt`) are woff2
   files the build puts in `frontend/dist/assets`. Responses with no policy
   of their own add `font-src 'self'` to that `Content-Security-Policy`. The
@@ -304,7 +304,7 @@ A **full post** (`GET /api/posts/<platform>/<post_id>`) adds:
 | GET | `/api/profile-effects/agent` | compact summary of effects and backgrounds for agent/MCP use |
 | POST | `/api/profile-effects/custom` | creates or updates a custom profile effect |
 | DELETE | `/api/profile-effects/custom/<eid>` | deletes a custom profile effect |
-| GET | `/api/profile-effects/preview/<eid>` | renders a standalone HTML preview of a custom profile effect (`?w=`, `?h=`, `?seed=`, the seed shown as text). Sent with `Content-Security-Policy: sandbox allow-scripts`: the effect's JS runs at an opaque origin, never FeedVault's |
+| GET | `/api/profile-effects/preview/<eid>` | renders a standalone HTML preview of a custom profile effect (`?w=`, `?h=`, `?seed=`, the seed shown as text). Sent with `Content-Security-Policy: sandbox allow-scripts`: the effect's JS runs at an opaque origin, never FeedVlt's |
 | POST | `/api/profile-effects/backgrounds` | creates or updates a custom background |
 | DELETE | `/api/profile-effects/backgrounds/<bid>` | deletes a custom background |
 | GET | `/api/profile-effects/backgrounds/preview/<bid>` | renders a standalone HTML preview of a custom background (`?w=`, `?h=`). Sandboxed as a profile effect's preview |
@@ -314,13 +314,13 @@ A **full post** (`GET /api/posts/<platform>/<post_id>`) adds:
 | GET | `/media/copy/<copy_id>/thumb` | the same for the first item of an extra copy (see [Duplicates](#duplicates)) |
 | GET | `/media/avatars/<file>` | a person's picture: `<avatar>.webp` (the 600 x 900 portrait), `<avatar>-300.webp` (300 x 450, the cards') or `<avatar>-96.webp` (a 96 px square), cached for good (`immutable`: a new picture has a new name); see [Profile pictures](#profile-pictures) |
 | GET | `/media/people/<id>/profile-pic/<key>` | one of the profile pictures instaloader saved for a person's accounts, as listed by `/api/people/<id>/avatar/choices` |
-| GET | `/userscript/feedvault.user.js` | the userscript (no header needed), with this instance's port in `API_BASE`, `@updateURL` and `@downloadURL` (the port the server listens on, never one from the request), see [Save from the browser](#save-from-the-browser-userscript) |
+| GET | `/userscript/feedvlt.user.js` | the userscript (no header needed), with this instance's port in `API_BASE`, `@updateURL` and `@downloadURL` (the port the server listens on, never one from the request), see [Save from the browser](#save-from-the-browser-userscript) |
 | GET | `/` | the dashboard (`frontend/dist/index.html`; no header needed). Without a built dashboard, a plain-text note to run `./run.sh --build` |
 | GET | `/<path>` | a file of the built dashboard, else `index.html` (the dashboard's own routes, such as `/review`); `api/…`, `media/…` and `userscript/…` paths are a 404 here |
 
 A media file (its poster, what a thumbnail is made from) is served only when
 what it opens as, symlinks followed, is inside a media root and outside its
-`.feedvault-trash`: else 404. It is opened once and that is what is checked
+`.feedvlt-trash`: else 404. It is opened once and that is what is checked
 and sent, so a file swapped for a symlink meanwhile is not served. A scan
 never indexes a symlink that leads out of every media root or into a trash;
 it is listed as unmatched ("a symlink that leads out of the media roots (or
@@ -330,9 +330,9 @@ own or another) is indexed and served as any file.
 ## Profiles
 
 A profile is a whole separate library: its own data directory (its
-`feedvault.db`, thumbnails, `userdata/*.json`, the downloaders' archives and
+`feedvlt.db`, thumbnails, `userdata/*.json`, the downloaders' archives and
 stamps, so its own posts, tags, people, collections, links, sources and
-jobs) and its own media roots (each with its own `.feedvault-trash`).
+jobs) and its own media roots (each with its own `.feedvlt-trash`).
 Exactly one is active, and every other route of this file reads and writes
 the active one. The rest of the config is shared by all profiles: tool
 paths, the instaloader, gallery-dl and yt-dlp settings, link routing,
@@ -354,7 +354,7 @@ switcher is not shown).
 ```json
 {
   "id": "3f9a1c2e", "name": "Work", "active": false,
-  "data_directory": "/home/me/.local/share/feedvault-work",
+  "data_directory": "/home/me/.local/share/feedvlt-work",
   "media_roots": ["/mnt/archive/work"],
   "posts": 1204, "people": 37
 }
@@ -386,7 +386,7 @@ read-only for the ones that are not active: 0 when it has no database yet,
 - **Switch** (`POST /api/profiles/<id>/activate`). The backend points
   everything at the other library, as a start does: its database is opened
   (made or migrated), its user data read back into empty tables, the jobs
-  a stopped FeedVault left in it are marked interrupted, a scan of its
+  a stopped FeedVlt left in it are marked interrupted, a scan of its
   media roots starts. Before that, the user data changes not yet written
   are written into the library being left. The hashing pass is stopped
   (what it had read is kept) and starts again in the new library. Notes of
@@ -400,12 +400,12 @@ read-only for the ones that are not active: 0 when it has no database yet,
   Requests being answered are waited for (up to 10 s, then the same 409),
   and those that arrive during the switch wait for it. 404 for an unknown
   id; the active one is a 200 that changes nothing. A library that cannot
-  be opened (a database from a newer FeedVault, a disk that is not
+  be opened (a database from a newer FeedVlt, a disk that is not
   mounted) is a 500 `{ "ok": false, "error": "cannot open that profile: …"
   }`, and the profile that was active stays active.
 - **A tab left open across a switch.** Every id on its pages is the other
   library's. The dashboard sends the profile it was loaded in as
-  `X-FeedVault-Profile: <id>` (the first `GET /api/profiles` or `GET
+  `X-FeedVlt-Profile: <id>` (the first `GET /api/profiles` or `GET
   /api/config` tells it); a request that is not a `GET`, carries that
   header and names another profile than the active one gets 409 `{ "ok":
   false, "error": "another profile is active now; reload the page",
@@ -436,7 +436,7 @@ new.
   by Duplicates are not: they were there before. Files put by hand into a
   root that never had a post count as that root's first scan too. Such a
   build is noted in the database (`meta` key `building:<root>`) until it
-  ends, so when FeedVault is stopped or killed halfway, the next scan goes
+  ends, so when FeedVlt is stopped or killed halfway, the next scan goes
   on building and what it finds is not new either.
 - `seen_at` is user data: table `seen_at`, one row, written to
   `<data_directory>/userdata/seen_at.json` (`{"version": 1, "rows": [{"id":
@@ -583,7 +583,7 @@ the config, Settings → Sync). On, a new entry pops up on the desktop:
   hidden one once a minute), which tells the backend a tab tells of them.
 - When no tab has said so for 150 seconds, the backend runs `notify-send`
   instead, if it is on the PATH (else nothing, quietly): the argument list
-  is fixed (`notify-send --app-name=FeedVault -- FeedVault <text>`), no
+  is fixed (`notify-send --app-name=FeedVlt -- FeedVlt <text>`), no
   shell, the text one argument, scrubbed, at most 200 characters and its
   `&`, `<`, `>` escaped (notification servers may read markup), with 5
   seconds to finish.
@@ -591,14 +591,14 @@ the config, Settings → Sync). On, a new entry pops up on the desktop:
 ## Deleting
 
 Deleting never destroys a file directly. Files move to a trash folder inside
-the media root they came from (`<root>/.feedvault-trash/`, same relative path),
+the media root they came from (`<root>/.feedvlt-trash/`, same relative path),
 which is an instant rename on the same disk. The scanner skips that folder.
 Only **Empty trash** and **purge** (below) remove files for good.
 
 | Method | Path | Returns |
 |---|---|---|
 | POST | `/api/delete` | body `{ "posts": ["instagram:C8x…"], "media": [17, 18], "from": "review" }` (either list may be omitted, not both; at most 5000 of each are taken; `from` optional, see [Trash history](#trash-history)) → see below |
-| GET | `/api/trash` | `{ "files": 12, "bytes": 1048576, "roots": [{ "root": "/abs", "path": "/abs/.feedvault-trash", "files": 12, "bytes": 1048576 }] }`: the trash as `GET /api/trash/items` counts it (`trash` there), from the manifests, without looking at any trashed file (see [Trash contents](#trash-contents)) |
+| GET | `/api/trash` | `{ "files": 12, "bytes": 1048576, "roots": [{ "root": "/abs", "path": "/abs/.feedvlt-trash", "files": 12, "bytes": 1048576 }] }`: the trash as `GET /api/trash/items` counts it (`trash` there), from the manifests, without looking at any trashed file (see [Trash contents](#trash-contents)) |
 | POST | `/api/trash/empty` | permanently removes every trash folder → `{ "ok": true, "files": 12, "bytes": 1048576 }`: every file that was in them, counted on disk right before |
 | GET | `/api/trash/items?offset=&limit=&platform=&author=&person=&since=&before=&upto=` | what is in the trash, one entry per deletion, see [Trash contents](#trash-contents) |
 | POST | `/api/trash/check` | looks at every trashed file now → `{ "ok": true, "entries": 7, "files": 21, "bytes": 52428800, "missing": 1 }`, see [Trash contents](#trash-contents) |
@@ -648,7 +648,7 @@ does not count it in `added`. A sync cancelled while instaloader ran has
 its folder indexed when it ends, for the same check. The list of trashed
 posts it checks against is kept in
 `<data_directory>/instaloader/retrash/<source id>.json` while the sync
-runs, so a sync that FeedVault stopped (Quit, or killed) gets the same
+runs, so a sync that FeedVlt stopped (Quit, or killed) gets the same
 check at the next start: its folder is indexed and the posts it brought
 back go back to the trash (the server log says so), then the file goes.
 A file whose source is gone is dropped; one whose folder is missing
@@ -670,7 +670,7 @@ Every file moved to the trash gets one line in its trash folder's
 `.manifest.jsonl`:
 
 ```json
-{ "from": "/abs/alice/2024-06-01_12-00-00_UTC.jpg", "to": "/abs/.feedvault-trash/alice/2024-06-01_12-00-00_UTC.jpg",
+{ "from": "/abs/alice/2024-06-01_12-00-00_UTC.jpg", "to": "/abs/.feedvlt-trash/alice/2024-06-01_12-00-00_UTC.jpg",
   "post": "instagram:C8x…", "batch": "3f2a…", "at": 1727500000,
   "platform": "instagram", "author": { "id": "123456", "handle": "somebody" },
   "kind": "carousel", "posted_at": 1727481600, "items": 5, "partial": true,
@@ -695,7 +695,7 @@ extension, the size from the file on disk, and `author` is `null`.
 
 `from` and `to` are absolute. A media root that moved with its trash
 (renamed, or its disk mounted elsewhere, and the root set to the new place
-in Settings) keeps working: a line whose `to` is in a `.feedvault-trash`
+in Settings) keeps working: a line whose `to` is in a `.feedvlt-trash`
 folder of another place than its root (nor the root's symlink target) is
 read with that place replaced by the root, in `to` and, when it starts with
 the same place, in `from`. A restore or purge writes the lines back that
@@ -729,7 +729,7 @@ deletion first:
 - `upto`: the newest deletion in the trash when the list was made (with
   `upto` given, the smaller of the two). It is a stamp, not a time to
   compare with a clock: each manifest line written has `at_ms`, the
-  deletion time in milliseconds but always above every stamp FeedVault
+  deletion time in milliseconds but always above every stamp FeedVlt
   wrote or read before, so a deletion made after a list is never inside
   its `upto`, even within the same millisecond. Lines written before it
   count as their whole second (`at` × 1000). Send it with later pages and
@@ -760,7 +760,7 @@ deletion first:
 
 `GET /trash/<key>/thumb` serves a thumbnail of the entry's first media item
 (its poster for a video). It only ever reads a file listed in a manifest that
-resolves (symlinks followed) inside that root's `.feedvault-trash` folder.
+resolves (symlinks followed) inside that root's `.feedvlt-trash` folder.
 Thumbnails are cached under the trash path in the data directory, and dropped
 when the entry is restored or purged.
 
@@ -780,7 +780,7 @@ decision: they may have been kept. The Trash page's toast says all three.
 
 A restore marks its manifest lines (`"restoring"`: where the file goes)
 before any file moves, and drops them only once the files are back, indexed
-and their Keep put back. A restore cut short (FeedVault killed) is finished
+and their Keep put back. A restore cut short (FeedVlt killed) is finished
 by the next restore, purge, empty or scan (one runs at startup): a marked
 line whose file is at its destination and gone from the trash is done as
 the restore would have (indexed, not new, its Keep back) and dropped; any
@@ -795,7 +795,7 @@ target. Lines of files already gone are dropped. Response:
 
 ```json
 { "ok": true, "entries": 2, "keys": ["…", "…"], "files": 4, "bytes": 5242880, "dropped": 1,
-  "errors": [{ "path": "/abs/.feedvault-trash/x.jpg", "error": "outside the trash folder" }] }
+  "errors": [{ "path": "/abs/.feedvlt-trash/x.jpg", "error": "outside the trash folder" }] }
 ```
 
 Instead of `keys`, `{ "filter": { … } }` purges every entry the same filters
@@ -818,7 +818,7 @@ again in a moment" }`. The folders they change after the scan read
 them are read again at its end, before it marks anything missing.
 
 A delete moves each post's files, writes their lines, then drops the posts
-from the index in one commit at the end. When FeedVault is stopped or killed
+from the index in one commit at the end. When FeedVlt is stopped or killed
 in between, the next scan finishes the job: a post whose metadata file is
 not where the index has it, but in a trash folder on a line of that post
 (not of an extra copy), is dropped from the index (with its decision, which
@@ -1672,7 +1672,7 @@ only: see [Link-in-bio import](#link-in-bio-import)).
 
 ### Link-in-bio import
 
-The one web page FeedVault fetches itself, and only when asked: a person's
+The one web page FeedVlt fetches itself, and only when asked: a person's
 link-in-bio page (linktr.ee and the like), read for the profiles it links
 to, which are suggested, and for the links it shows a visitor, which are
 saved to that person's [Links](#links) so they outlast the page. Off until
@@ -1715,9 +1715,9 @@ import); `backend/biofetch.py`.
   the profile's own page or one of its tabs (`youtube.com/@name/videos`),
   never a post, a video, a search, an intent link or a site's home page;
   TikTok only as `tiktok.com/@name`. Two links to one profile count once.
-  `url` is the link as FeedVault normalizes it (https, no query), what
+  `url` is the link as FeedVlt normalizes it (https, no query), what
   `POST /api/sources` is sent. `profile_url` is the profile's address as
-  FeedVault builds it from the platform and the handle (the indexed
+  FeedVlt builds it from the platform and the handle (the indexed
   account's `url`, else Instagram, X, TikTok or YouTube `@name`), or
   `null`: the only link the dashboard shows in this list, never one taken
   from the page. At most 100 accounts, from at most 1000 distinct links.
@@ -1839,7 +1839,7 @@ import); `backend/biofetch.py`.
     certificate against it.
   - **Nothing from the environment**: no proxy (`HTTP(S)_PROXY`,
     `ALL_PROXY` are not read), no `.netrc`, no cookies, no `Referer`; the
-    request carries `Host`, a `User-Agent` naming FeedVault, `Accept:
+    request carries `Host`, a `User-Agent` naming FeedVlt, `Accept:
     text/html`, `Accept-Encoding: identity` and `Connection: close` only.
   - **Limits**: at most 3 redirects (301, 302, 303, 307, 308), each checked
     again from scratch (site, subdomain, port, addresses); 10 s for the whole fetch
@@ -1866,7 +1866,7 @@ import); `backend/biofetch.py`.
 The same import from the [userscript](#save-from-the-browser-userscript),
 with the links as the browser rendered them (so a page drawn by JavaScript
 works too) and **nothing fetched**, by the browser's extension or by
-FeedVault: on a person's page of one of the sites above, the userscript
+FeedVlt: on a person's page of one of the sites above, the userscript
 bubble's **Save links** sends the page's address and its
 outbound `<a href>` links with their text, to a person's Links or to no
 one's (**Unsorted**). Under the same switch (`bio_import`, Settings →
@@ -1906,7 +1906,7 @@ rules](#security-rules)).
 
 ## Links
 
-Web addresses worth keeping that are not an account FeedVault downloads: a
+Web addresses worth keeping that are not an account FeedVlt downloads: a
 creator's Linktree, Patreon, personal site or Discord invite, an interview,
 an article. A link may be tied to people, often one, several when it is
 theirs together (a band's account is the band's and each member's), or to
@@ -1926,16 +1926,16 @@ downloaded); one that is not a time, or a file from before either, puts
 the link back without it, and a `downloaded_at` on a row with no
 `download_at` is dropped (only a download is downloaded).
 
-FeedVault never fetches a saved link: no title, preview or icon is looked
+FeedVlt never fetches a saved link: no title, preview or icon is looked
 up, and nothing leaves the machine. (The [link-in-bio
 import](#link-in-bio-import) fetches only the page pasted into it, when
 switched on; it saves that page's address and the links it shows to the
 person's Links, as text, and fetches none of them.) The dashboard opens a
 link in a new tab (`rel="noopener noreferrer"`), and only an `http:` or
 `https:` one; or, when asked, in another browser, profile or private
-window, which FeedVault starts on the link (see [Opening a link
+window, which FeedVlt starts on the link (see [Opening a link
 elsewhere](#opening-a-link-elsewhere)): the browser fetches it, not
-FeedVault.
+FeedVlt.
 
 A **link**:
 
@@ -1998,7 +1998,7 @@ A **link**:
   link that is not one. A download is a category of its own, apart from
   the `social` and `other` links (its `kind` is still read from its URL):
   the user's note that another app should download what it points at.
-  FeedVault never downloads from a link, nor reads the two fields for
+  FeedVlt never downloads from a link, nor reads the two fields for
   anything else. It is apart from the link's people: giving a link to
   someone (or to no one) keeps it, and changing it does not touch its
   people. A download made one again keeps its time.
@@ -2196,14 +2196,14 @@ is.
   `label`, else its address; the row's buttons keep the title or address
   in their names, which tell two links of one site apart.
 - `label` is the rule's, for any site. With no rule: `null` for a site
-  FeedVault syncs (one the [routing table](#link-routing) in use covers:
+  FeedVlt syncs (one the [routing table](#link-routing) in use covers:
   the address says whose profile it is), else the site's own name, its
   first letter a capital (`patreon.com` → `Patreon.com`, `bbc.co.uk` →
   `Bbc.co.uk`; an IP address as it is).
 
 ### Opening a link elsewhere
 
-A link opens in the browser showing FeedVault by default. FeedVault runs on
+A link opens in the browser showing FeedVlt by default. FeedVlt runs on
 your own machine, so it can also start another browser on a link, in one of
 its profiles and in a private window if asked (`backend/openlink.py`):
 
@@ -2231,7 +2231,7 @@ its profiles and in a private window if asked (`backend/openlink.py`):
   --profile-directory=<name> <url>`, private with `--incognito` (Edge:
   `--inprivate`) before the URL. Without a profile, its flag is left out.
   It starts detached (its own session, no terminal, every stream on
-  `/dev/null`) and FeedVault does not wait for it: a browser already
+  `/dev/null`) and FeedVlt does not wait for it: a browser already
   running takes the link from it.
 - Refused, a 400 that says why, nothing started: a URL that is not one a
   link may be (`http` or `https`, see the link's `url` above; one starting
@@ -2241,7 +2241,7 @@ its profiles and in a private window if asked (`backend/openlink.py`):
   cleaned as a link's is.
 - The backend's log says which browser, profile and private or not, never
   the URL.
-- With `FEEDVAULT_NO_LAUNCH=1` in its environment (the e2e tests' instance)
+- With `FEEDVLT_NO_LAUNCH=1` in its environment (the e2e tests' instance)
   the backend refuses every launch, after the checks above.
 
 The default is `"open_links"` in `config.json` (shared by every
@@ -2357,7 +2357,7 @@ repairs a source left without its account by an older version.
     never, [profile only](#profile-only). Each source's own, whatever
     it follows: never part of a preset.
   - `full_history`: `false` (default): the first sync starts after the
-    newest post FeedVault already has for the account, see below. `true`:
+    newest post FeedVlt already has for the account, see below. `true`:
     the next sync walks the whole profile and downloads every post not in
     the folder yet (without `--fast-update`, the post, reels and tagged
     stamps dropped first); once it succeeds, it is set back to `false`.
@@ -2494,13 +2494,13 @@ repairs a source left without its account by an older version.
     when the tool reported that the profile `target` names is now called
     `to` (instaloader only, see [Account health](#account-health)), else
     `null`. Stored as `last_result.rename`; shown while `from` is still the
-    target. FeedVault never renames on its own: the user accepts it
+    target. FeedVlt never renames on its own: the user accepts it
     (`POST /api/sources/<id>/rename`) or dismisses it.
   - `login`: the session the last sync used, as its output told
     (`last_result.login`): `mode` (`none`, `cookies`, `login`), `found`
     (the session file or the browser's cookies were there) and `accepted`
     (the site took them), each `true`, `false` or `null` when the output
-    did not say; `null` before a sync. Never from a request of FeedVault's.
+    did not say; `null` before a sync. Never from a request of FeedVlt's.
 - `job`: the source's sync while it is queued or running (`waits_until`,
   see [Jobs](#jobs)), else `null`.
 - `session`: the session its sync would use (`options.session`, else the
@@ -2590,7 +2590,7 @@ such source" }` for an unknown id.
 **Suggestions.** Profile folders that already hold instaloader posts but no
 source (nor are inside a source's folder), for the user to confirm
 (`POST /api/sources` with the suggestion's `tool`, `target`, `folder` and
-`account`). FeedVault never creates a source on its own. One per account:
+`account`). FeedVlt never creates a source on its own. One per account:
 its own folder (see `folder` above) wherever it is
 (`<root>/instagram/<name>`, a new source's, or `<root>/<name>`, an
 instaloader source's before), the one with the most of its posts, and the topmost when they nest
@@ -2693,7 +2693,7 @@ instaloader --latest-stamps <data_directory>/instaloader/stamps.ini [--fast-upda
 `:` in tagged posts' and highlights' names is not allowed)
 
 - **Incremental.** `--latest-stamps` keeps, per profile, the time of the
-  newest post downloaded, in FeedVault's data directory, not next to the
+  newest post downloaded, in FeedVlt's data directory, not next to the
   media: instaloader stops at it whatever files exist (trashed posts are
   not downloaded again), and skips the files that already exist one by one.
 - **`--fast-update` only without a stamp.** It stops at the first post
@@ -2719,7 +2719,7 @@ instaloader --latest-stamps <data_directory>/instaloader/stamps.ini [--fast-upda
   them right before its next sync, as above. The job log says how many
   moved.
 - **First sync.** When `stamps.ini` has no entry for the target yet, it is
-  seeded with the newest trustworthy `posted_at` FeedVault has for the
+  seeded with the newest trustworthy `posted_at` FeedVlt has for the
   source's account (and the account's numeric id, when it has one), so the
   first sync only fetches what is newer instead of walking the whole
   profile again. Not with `options.full_history`, nor for a source with no
@@ -2786,7 +2786,7 @@ A refused value answers `{ "ok": false, "error" }` with a 200, as every
 | `{ "mode": "cookies", "browser": "firefox", "profile": "test" }` | `--load-cookies firefox --cookiefile <profile folder>/cookies.sqlite` | The same from one [browser profile](#browser-profiles); `Cookies` instead of `cookies.sqlite` for the other browsers |
 | `{ "mode": "login", "user": "name" }` (1 to 30 of `A-Z a-z 0-9 . _`) | `--login name` | instaloader uses the session file it saved after a `instaloader --login name` run in a terminal. Without one, the sync fails (`login_required`); it never asks for a password |
 
-FeedVault only passes on the browser's name, the path of the browser
+FeedVlt only passes on the browser's name, the path of the browser
 profile named, or the user name. It never stores, opens, reads or sends
 cookies, passwords or session files. `pause`: whole seconds from 0 to 3600.
 
@@ -2828,10 +2828,10 @@ itself (the most recently used one, in general).
   unreadable `profiles.ini`, a folder that is gone) refuses the job with a
   message naming it (`the firefox profile "test" was not found …`): a 400
   for a sync or a test asked by hand, a skipped run for a scheduled sync.
-  FeedVault never falls back to another profile. Refused too: a name two
+  FeedVlt never falls back to another profile. Refused too: a name two
   Firefox installations both have, and a folder whose path holds `::`, `$`,
   `*`, `?`, `[` or a control character (the tools would read those as something else).
-- FeedVault reads `profiles.ini` (names and paths) and which folders exist.
+- FeedVlt reads `profiles.ini` (names and paths) and which folders exist.
   It never opens a cookie database: the tool does.
 - The dashboard only: `GET /api/browsers/profiles` answers 403 to another
   site, as does `POST /api/sources` with a `"profile"` in `options.session`
@@ -2856,7 +2856,7 @@ yt-dlp [--ignore-config] --write-info-json --write-thumbnail --download-archive 
        [--match-filters "duration <= <youtube_max_seconds>"] [--cookies-from-browser <browser>] -- <link>
 ```
 
-- **Incremental.** Each tool's download archive, in FeedVault's data
+- **Incremental.** Each tool's download archive, in FeedVlt's data
   directory, lists what it already has: gallery-dl stops after 5 files in
   a row that it has (`skip=abort:5`), yt-dlp at the first video it has
   (`--break-on-existing`, exit code 101, which counts as success). With
@@ -2871,7 +2871,7 @@ yt-dlp [--ignore-config] --write-info-json --write-thumbnail --download-archive 
   per request), the archive still skipping what it lists. Which platforms
   may stop is a table in `sync.py` (`STOPS_AT_ARCHIVED`).
 - **First sync.** When the source has never synced, the archive is seeded
-  first with what FeedVault already indexed for its account (aliases
+  first with what FeedVlt already indexed for its account (aliases
   included): gallery-dl gets the entry of every file of the account's
   gallery-dl posts (from their metadata JSONs: `<category>` and the
   extractor's archive format), yt-dlp a line `<platform> <id>` for every
@@ -2881,10 +2881,10 @@ yt-dlp [--ignore-config] --write-info-json --write-thumbnail --download-archive 
   at most, output checked: plain `{field}` and `{field[key]}` formats
   only; a category gets one format for all its files only when every
   extractor of it was accepted), cached until the gallery-dl file changes
-  and read once when FeedVault starts if a gallery-dl source exists or
+  and read once when FeedVlt starts if a gallery-dl source exists or
   gallery-dl posts are indexed (else by the first seed). Trashing a gallery-dl post uses the last formats
-  read (it never starts gallery-dl itself), else FeedVault's table. When that cannot be
-  done (no Python found beside it, a timeout, odd output), FeedVault's own
+  read (it never starts gallery-dl itself), else FeedVlt's table. When that cannot be
+  done (no Python found beside it, a timeout, odd output), FeedVlt's own
   table is used (twitter, tiktok, instagram, reddit, bluesky, pixiv) and
   the log says so. Files of a category with no known format, or whose
   metadata lacks a key the format needs, are not seeded, and the log says
@@ -2893,7 +2893,7 @@ yt-dlp [--ignore-config] --write-info-json --write-thumbnail --download-archive 
   with no account yet.
 - **YouTube.** A youtube.com source only downloads videos up to
   `youtube_max_seconds` long (the same rule the parser applies: longer
-  ones are left to ChannelVault).
+  ones are left to VidVlt).
 - **The folder.** `-D` (gallery-dl) puts every file directly in it; the
   yt-dlp template is the folder with `%` doubled, so it stays literal.
 - **Trash.** Trashing a post adds it to the archives so no sync brings it
@@ -2979,7 +2979,7 @@ stored value that is not valid counts as the default (no flag).
 - The job log says when a floor or "last N" applies.
 - **`script`**: `null`, or the id of a [script](#scripts) the source's
   Sync runs instead of the flags above (they then do nothing: the script
-  is the whole command). Set from FeedVault's own dashboard only (403
+  is the whole command). Set from FeedVlt's own dashboard only (403
   otherwise), and only to a script that exists, is not refused and does
   not run another tool than the source's (400).
   A script that goes missing or is refused later fails the source's next
@@ -3013,7 +3013,7 @@ tiktok digits, a bluesky TID, …), a two-digit number and the date;
 categories without a reliable id format are not read from names.
 
 yt-dlp embeds with ffmpeg, passed as `--ffmpeg-location` (the one
-FeedVault finds, see [Tools](#tools)). With none found, a yt-dlp sync or
+FeedVlt finds, see [Tools](#tools)). With none found, a yt-dlp sync or
 save in `none` writes the files as `full` instead, and its log says
 `ffmpeg not found: …` (embedding would fail every video, which yt-dlp
 then never records in its archive). `GET /api/config` has `"ffmpeg":
@@ -3183,7 +3183,7 @@ those of its 1.32.14 source.
 name. Only instaloader says so: with `--latest-stamps` it keeps each
 profile's id, and when the name is gone it looks the id up and prints
 `Profile <old> has changed its name to <new>.` (it exits 1 for that line
-alone; FeedVault counts that run as done). It moves the stamps to the new
+alone; FeedVlt counts that run as done). It moves the stamps to the new
 name but not the files (that is only without `--latest-stamps`). The new
 name is kept as `health.rename`, a suggestion: accepting it changes the
 source's target only. Until then each sync finds the profile by its id
@@ -3262,7 +3262,7 @@ account id, stored as the id it stands for), written to
 ### Profile only
 
 Some profiles are to be shown as someone's and never downloaded: a
-platform FeedVault has no use downloading, or a site no downloader takes
+platform FeedVlt has no use downloading, or a site no downloader takes
 (Spotify, Twitch…). A source is **profile only** when:
 
 - its `download` option is `"off"`; or
@@ -3306,12 +3306,12 @@ ordinary sync job (the tool's pause applies; a source already queued or
 running is never queued again).
 
 - When it is due (UTC): never synced, or its last sync was interrupted
-  (FeedVault stopped): now. Else `last_sync_at` (the end of its last sync,
+  (FeedVlt stopped): now. Else `last_sync_at` (the end of its last sync,
   whatever the outcome) plus the interval (1 h, 24 h, 7 days); after n
   failed syncs in a row (`last_result.failures`) the interval × 2^n, at most
   24 h and never less than the interval: a failing hourly source waits
   2 h, 4 h, 8 h, 16 h, then once a day, until a sync works.
-- A time missed while FeedVault was off is only due: one sync at startup,
+- A time missed while FeedVlt was off is only due: one sync at startup,
   not one per missed slot.
 - At most one source per platform is queued at a time, the most overdue
   first, and only when no sync of that platform is queued or running and
@@ -3360,7 +3360,7 @@ running is never queued again).
 | `{ "mode": "cookies", "browser": "firefox" }` | `--cookies-from-browser firefox` | The tool reads that browser's cookies itself, from the profile it picks. `browser`: `firefox`, `chrome`, `chromium`, `brave`, `edge` |
 | `{ "mode": "cookies", "browser": "firefox", "profile": "test" }` | `--cookies-from-browser firefox:<profile folder>` | The same from one [browser profile](#browser-profiles) |
 
-FeedVault only passes on the browser's name and the path of the browser
+FeedVlt only passes on the browser's name and the path of the browser
 profile named. It never stores, opens, reads or sends cookies.
 
 `pause`: whole seconds from 0 to 3600 (default 30). As for instaloader,
@@ -3372,9 +3372,9 @@ never holds the other's syncs.
 tool's syncs and its Test skip the user's own config files
 (`--config-ignore` for gallery-dl, `--ignore-config` for yt-dlp), so
 options set there (another output folder, a different archive, cookies)
-do not change what FeedVault runs. With `false`, a sync that wrote media
+do not change what FeedVlt runs. With `false`, a sync that wrote media
 files no parser could read (changed since the tool started, in the
-source's folder, with no metadata FeedVault knows beside them) says the
+source's folder, with no metadata FeedVlt knows beside them) says the
 user's config is the likely cause at the end of its `message` (`…; 2 files
 it wrote could not be read: your own gallery-dl config is the likely cause
 …`); with `true`, only that they could not be read.
@@ -3388,13 +3388,13 @@ yt-dlp copies the cookies it sent for a video into that video's info JSON
 `http_headers`), in the media folder. So after every `yt-dlp-sync` job (the
 cookies can come from `--cookies-from-browser` or from the user's own
 yt-dlp config), once yt-dlp has exited (cancelled or not) and before the
-folder is indexed, FeedVault rewrites the info JSONs right in the source's
+folder is indexed, FeedVlt rewrites the info JSONs right in the source's
 folder that are new or changed since just before yt-dlp started (compared
 with a listing of their names and mtimes taken then, not with the clock):
 every `cookies` key at any depth and every `Cookie` header inside an
 `http_headers` are dropped, everything else stays as it was once parsed.
 The rewrite is atomic (a temporary file in the same folder renamed over the
-JSON) and keeps the file's mode, mtime and, when FeedVault may set it, its
+JSON) and keeps the file's mode, mtime and, when FeedVlt may set it, its
 owner. Only regular files (never a symlink) that parse as yt-dlp's
 (`extractor_key`, `id`, `webpage_url`) are touched. The job log says
 `cookies removed from N info JSONs`; a file that cannot be rewritten gets a
@@ -3460,10 +3460,10 @@ most 200), to `POST /api/links/import`; it says what came of it ("4 saved,
 2 already there"). See [Save links from the browser](#save-links-from-the-browser).
 On every page the script runs on (those sites and the sites above,
 nowhere else), the bubble's **Add this page to Links** and the
-userscript manager's menu item **Add this page to FeedVault Links** send the
+userscript manager's menu item **Add this page to FeedVlt Links** send the
 page's address and title, to no one, by `POST /api/links`.
 
-**Who talks to FeedVault.** Only the userscript, through
+**Who talks to FeedVlt.** Only the userscript, through
 `GM_xmlhttpRequest` (`@connect localhost`, `@connect 127.0.0.1`). The page
 itself never does, and is given nothing to do it with: no function on
 `unsafeWindow`, no `window.postMessage` handler, nothing read from the
@@ -3476,21 +3476,21 @@ real click only (`event.isTrusted`): the page's scripts can call
 `element.click()` or dispatch a click on them, and that does nothing.
 
 **Why a page cannot forge the request.** Every `/api` call needs the
-`X-FeedVault` header and a `Host` naming this machine (see the top of this
+`X-FeedVlt` header and a `Host` naming this machine (see the top of this
 file). A script on instagram.com (or any site) that calls
 `http://localhost:3380/api/save` with that header makes the browser send a
 CORS preflight first (`OPTIONS`, a custom header is not "simple"), and
-FeedVault never answers one with `Access-Control-Allow-*`, so the browser
+FeedVlt never answers one with `Access-Control-Allow-*`, so the browser
 never sends the real request. Without the header, the request is a 403. A
 DNS-rebinding page has the wrong `Host`: a 403. `GM_xmlhttpRequest` runs
 in the extension, outside the page's origin, so CORS does not apply to it:
 that is what lets the userscript, and only it, send the header.
 
 **Where it comes from.** Settings › About links to
-`/userscript/feedvault.user.js`, which serves `userscript/feedvault.user.js`
+`/userscript/feedvlt.user.js`, which serves `userscript/feedvlt.user.js`
 with `http://localhost:3380` replaced, in `API_BASE`, `@updateURL` and
-`@downloadURL` only, by `http://localhost:<port>`, the port FeedVault
-listens on (`FEEDVAULT_PORT`, 3380 by default; the demo's 3389). On 3380 it
+`@downloadURL` only, by `http://localhost:<port>`, the port FeedVlt
+listens on (`FEEDVLT_PORT`, 3380 by default; the demo's 3389). On 3380 it
 is the file as written. The port never comes from the request: the `Host`
 header, forwarding headers and the query are not read, so a request cannot
 choose where an installed script sends its calls, and a `Host` not naming
@@ -3499,7 +3499,7 @@ this machine is a 403 as for any URL. The host stays `localhost`, and
 
 | Method | Path | Returns |
 |---|---|---|
-| POST | `/api/save` | body `{ "platform": "instagram", "shortcode": "C8xYzAbCdEf" }` or `{ "url": "https://x.com/someone/status/1800000000000000001" }` → `{ "ok": true, "have": true, "post": { "id": "instagram:C8xYzAbCdEf", "path": "/p/instagram/C8xYzAbCdEf" } }` when FeedVault already has the post (nothing runs), else `{ "ok": true, "have": false, "job": {…}, "existing": false }` |
+| POST | `/api/save` | body `{ "platform": "instagram", "shortcode": "C8xYzAbCdEf" }` or `{ "url": "https://x.com/someone/status/1800000000000000001" }` → `{ "ok": true, "have": true, "post": { "id": "instagram:C8xYzAbCdEf", "path": "/p/instagram/C8xYzAbCdEf" } }` when FeedVlt already has the post (nothing runs), else `{ "ok": true, "have": false, "job": {…}, "existing": false }` |
 | POST | `/api/save/batch` | body `{ "posts": [{ "platform": "instagram", "shortcode": "C8xYzAbCdEf" }, { "platform": "instagram", "shortcode": "C8xYzAbCdEg" }] }` → `{ "ok": true, "results": [ … ] }`, one answer per post, in order, each as `POST /api/save`'s; see [Several posts, one job](#several-posts-one-job) |
 
 - Instagram: `platform` must be `"instagram"`; `shortcode` must match
@@ -3576,7 +3576,7 @@ letters, gallery-dl); see `PLATFORMS`.
   (`x.com.evil.com`, `reddit.com.evil.example`), and short links (`t.co`,
   `vm.tiktok.com`, `vt.tiktok.com`, `pin.it`, `b23.tv`, `youtu.be`,
   `fav.me`, `tmblr.co`, and Reddit's `/r/<sub>/s/<code>` share links: only
-  the site can resolve them, and FeedVault does not fetch them; the error
+  the site can resolve them, and FeedVlt does not fetch them; the error
   says to open the post and save from there). TikTok photo posts
   (`/@<name>/photo/<id>`) are refused: yt-dlp downloads videos. So are a
   YouTube video that is not a Short and a Twitch video or channel (not a
@@ -3597,7 +3597,7 @@ a job and a pause per post.
   `POST /api/save` answers for it (`have` and `post`; or `job` and
   `existing`; or `{ "ok": false, "error": "…" }` for one it refuses or that
   the queue is too full for). The request itself answers 200.
-- The Instagram posts FeedVault lacks, and no Save job holds yet, share one
+- The Instagram posts FeedVlt lacks, and no Save job holds yet, share one
   new job: kind `instaloader-posts`, params `{ "shortcodes": "a,b,c" }`
   (a single one is a plain `instaloader-post`). One a Save job already holds
   (its own, or a batch it is in) gets that job, `existing: true`; a later
@@ -3620,7 +3620,7 @@ the others.
 
 - `result`: `{ "posts": ["instagram:…"], "failed": { "instagram:…":
   { "error", "message" } }, "folders", "added", "updated", "error",
-  "line" }`: `posts` the ones FeedVault now has, `failed` why each other
+  "line" }`: `posts` the ones FeedVlt now has, `failed` why each other
   one was not saved (from the output lines that name it, else the run's).
 - State `done` when at least one post was saved (`message` `Saved 3 posts`,
   or `Saved 2 of 3 posts; 1 not saved`); `failed` when none was, with
@@ -3633,7 +3633,7 @@ loaded, without running any tool: the userscript keeps what the site's own
 answers said about a post (Instagram, RedGifs, X and Bluesky API answers,
 Reddit's JSON, or the RedGifs and Reddit page), and on Save fetches its
 files and sends them here. When it has no complete capture of the post, a
-file cannot be fetched, or FeedVault refuses the upload, it sends
+file cannot be fetched, or FeedVlt refuses the upload, it sends
 `POST /api/save` instead, as before.
 
 - `multipart/form-data`: `meta`, a JSON object; `file`, 1 to 20 media files
@@ -3658,7 +3658,7 @@ file cannot be fetched, or FeedVault refuses the upload, it sends
   added to the download archives exactly as a save's: a sync of the
   account skips them. A refused upload leaves nothing behind.
 - Answers `{ "ok": true, "have": true, "captured": true, "post": … }`;
-  `captured: false` when FeedVault already had the post (nothing is
+  `captured: false` when FeedVlt already had the post (nothing is
   written).
 
 ### How a save runs
@@ -3701,7 +3701,7 @@ instaloader --dirname-pattern <data_directory>/instaloader/saving/<shortcode>
   are taken from the Save jobs still kept (the last 100 jobs).
 - `result`: `{ "post": "instagram:C8xYzAbCdEf" | null, "folder", "added",
   "updated", "error", "line", "account", "person" }`: `post` the post's
-  FeedVault id once it is indexed; `error` as for a sync (`login_required`,
+  FeedVlt id once it is indexed; `error` as for a sync (`login_required`,
   `private`, `not_found`, `rate_limited`, `setup`, `generic`; `missing` when
   instaloader is not found), with a message for people. The userscript
   says "see Settings → Downloaders" for `missing` and `login_required`.
@@ -3823,7 +3823,7 @@ from the trash manifests). Their answers are cached until anything in the index 
 instaloader writes Instagram's whole answer beside each post
 (`<base>.json.xz`, or plain `<base>.json` from `--no-compress-json`) and a
 `<handle>_<id>.json[.xz]` per profile: tens of kilobytes each, most of it
-nothing FeedVault reads. FeedVault reads both forms, and a folder may hold
+nothing FeedVlt reads. FeedVlt reads both forms, and a folder may hold
 both. A post with both files is one post, read from the `.json.xz`; the
 `.json` is one of its files (trashed, restored and moved with it).
 
@@ -3888,14 +3888,14 @@ is gone.
 `bytes_after`: the size of those files and what they take slim, exact in
 both modes (a preview slims and compresses each in memory); `failed`: the
 first 20 `{ path, error }`, `failures` how many in all (each is in the
-job's log); `stopped`: cancelled, or FeedVault quit, before the end.
+job's log); `stopped`: cancelled, or FeedVlt quit, before the end.
 `message`: `1200 files to slim: 46.0 MB now, 792.2 KB after`, `1200 files
 slimmed, 45.2 MB freed; 2 files failed and were left as they were`. `400`
 with no media root.
 
 One file at a time: the slim form goes to a temporary file in the same
-folder (`.<name>.<random>.feedvault-slim.tmp`) with the original's mode,
-times and, when FeedVault may set it, owner, and is fsynced; that file is
+folder (`.<name>.<random>.feedvlt-slim.tmp`) with the original's mode,
+times and, when FeedVlt may set it, owner, and is fsynced; that file is
 read back from the disk and must hold the slim form and parse to the same
 post; it is then renamed over the `.json.xz`, or put beside the `.json`
 under the name `.json.xz` (never over a file that is there); only then is
@@ -3938,7 +3938,7 @@ A **job**:
   "label": "Check a tool's version",
   "params": { "tool": "yt-dlp" },
   "argv": ["yt-dlp", "--version"],
-  "cwd": "/home/me/.local/share/feedvault",
+  "cwd": "/home/me/.local/share/feedvlt",
   "group": "tool-version",
   "state": "done",
   "created_at": 1727500000, "started_at": 1727500000, "ended_at": 1727500001,
@@ -3951,14 +3951,14 @@ A **job**:
 ```
 
 - `state`: `queued` → `running` → `done` (exit code 0) | `failed` |
-  `cancelled` | `interrupted` (FeedVault stopped while it was queued or
+  `cancelled` | `interrupted` (FeedVlt stopped while it was queued or
   running): set on quit (`ended_at` is then when it stopped), or on the
   next start after a crash (`ended_at` is then `null`: when it stopped is
   unknown).
 - `argv`: for display. The first item is the tool's name; the path actually
   run is resolved when the job starts (see [Tools](#tools)). A kind that is
-  FeedVault's own work (`slim-metadata`) runs no process: its first item is
-  `feedvault`, its `exit_code` stays `null`, and cancelling it stops it
+  FeedVlt's own work (`slim-metadata`) runs no process: its first item is
+  `feedvlt`, its `exit_code` stays `null`, and cancelling it stops it
   after the file it is on, with its `result` so far.
 - `rescan`: a folder inside a media root, or `null`. When the job exits 0,
   that folder (with its subfolders) is indexed and `result` is
@@ -3967,7 +3967,7 @@ A **job**:
   A job whose tool was not found has `{ "error": "missing" }`.
 - `message`: one line for people: `"3 new posts"`, the version, the last
   line of output of a failed job (or `"exit code 2"`), `"<tool> not found;
-  set its path in Settings"`, `"cancelled"`, `"FeedVault stopped while it ran"`.
+  set its path in Settings"`, `"cancelled"`, `"FeedVlt stopped while it ran"`.
 - `waits_until`: for a queued job held by its kind's pause (see
   [How a sync runs](#how-a-sync-runs)), when it may start; else `null`.
   Only the next job of its group has one: those queued behind it start
@@ -4000,7 +4000,7 @@ Built-in kinds:
 | `instaloader-posts` | `shortcodes` (1 to 50, comma separated) | instaloader for several posts in one run, see [Several posts, one job](#several-posts-one-job); started by `POST /api/save/batch` only | `instaloader` |
 | `gallery-dl-post` | `platform` (a gallery-dl site: `twitter`, `reddit`, `bluesky`, `pixiv`, `tumblr`, `pinterest`, `deviantart`, `imgur`, `behance`, `patreon`, `unsplash`, …), `id`, `handle` (optional), `kind` (optional); the same params as `yt-dlp-post` | gallery-dl for one post, see [How a post link's save runs](#how-a-post-links-save-runs); started by `POST /api/save` only | `gallery-dl` |
 | `yt-dlp-post` | `platform` (a yt-dlp site: `tiktok`, `twitch`, `bilibili`, `youtube`, `niconico`), `id`, `handle` (optional), `kind` (optional) | yt-dlp for one video, as above | `yt-dlp` |
-| `slim-metadata` | `mode`: `preview` or `apply` | no tool: FeedVault's own work, see [instaloader metadata](#instaloader-metadata); `argv` is `["feedvault", "slim-metadata", mode]`, `exit_code` `null` | `instaloader` |
+| `slim-metadata` | `mode`: `preview` or `apply` | no tool: FeedVlt's own work, see [instaloader metadata](#instaloader-metadata); `argv` is `["feedvlt", "slim-metadata", mode]`, `exit_code` `null` | `instaloader` |
 | `script` | `script`, `target`, `url`, `folder`, `sha256` | a script on its own, see [Scripts](#scripts); started by `POST /api/scripts/<id>/run` only | the tool's name for a downloader's command, else `scripts` |
 | `script-sync` | `source`, `script`, `target`, `sha256` or `why`, `scheduled` | a source's script instead of its tool's command, see [Scripts](#scripts); started by the source's Sync (or the scheduler) only; `result` as a sync's; one with `why` is `failed` at once, never queued | the source's tool |
 
@@ -4008,7 +4008,7 @@ Built-in kinds:
 
 `sync_all` in `GET /api/jobs` is the last `POST /api/sources/sync-all` (or
 `POST /api/people/<id>/sync`, which goes through the same batch) that queued
-anything since FeedVault started, or `null`. Muted sources count in
+anything since FeedVlt started, or `null`. Muted sources count in
 `ended`, but not in `failed`, `added`, `profiles` or `first`. One sent while the
 last is still running adds its jobs to it (one batch, one summary):
 
@@ -4049,7 +4049,7 @@ Lines are numbered from 1 and end at `\n` or at a lone `\r`; a line longer
 than 4 KB is cut and ends with ` …`. Progress bars redraw with `\r`, often
 without a `\n` for minutes: such a redraw is kept at most once a second, so
 the live log moves without filling up; a line ended by `\n` is always kept.
-Lines FeedVault adds itself start with `[feedvault]`.
+Lines FeedVlt adds itself start with `[feedvlt]`.
 
 Every line is **scrubbed** as it is read, before it is kept, shown or
 stored (live, in the kept tail, and in the job's `message`), as
@@ -4059,7 +4059,7 @@ opaque strings of 40 characters or more become `…`, a path under a browser
 profile or a session or cookie folder `<private path>`, escape codes and
 control characters go and runs of spaces become one. One line stays one
 line (an empty one stays, empty), so the numbering is the tool's. Only
-FeedVault's own parsing of a run's outcome sees the output as printed; it
+FeedVlt's own parsing of a run's outcome sees the output as printed; it
 is never stored.
 
 - While the job is queued or running: the last 5000 lines. Poll with
@@ -4071,10 +4071,10 @@ is never stored.
 
 Cancelling sends SIGTERM to the job's process group (the tool and anything
 it started), then SIGKILL after 10 seconds. Partial files stay, for the tool
-to resume. Quitting FeedVault (Quit, Ctrl+C, SIGTERM) stops running jobs the
+to resume. Quitting FeedVlt (Quit, Ctrl+C, SIGTERM) stops running jobs the
 same way.
 
-If FeedVault itself is killed (SIGKILL, a crash, a power cut), a job's
+If FeedVlt itself is killed (SIGKILL, a crash, a power cut), a job's
 process may still be running when it starts again. Each running job records
 its process id, the process's start time (field 22 of `/proc/<pid>/stat`)
 and its executable; on the next start, a job left `running` has its process
@@ -4084,7 +4084,7 @@ signalled: the process is pinned (a pidfd) when it is checked, and each
 signal goes only while that same process is alive. The server log says
 which processes were stopped (and which pids are another program's now),
 and the job's own log gets a line (`process <pid> was still running after
-FeedVault stopped: stopped at the next start`). Linux only: without
+FeedVlt stopped: stopped at the next start`). Linux only: without
 `/proc`, nothing is looked for or signalled. The job is then
 `interrupted`.
 
@@ -4105,7 +4105,7 @@ be an executable file whose name starts with the tool's (`yt-dlp`,
 folder (the one it is in, and where it leads when it is a symlink) must be
 root's or yours and not writable by group or others, and every folder above
 those root's or yours and not writable by group or others unless sticky
-(`/tmp`), so nobody else can swap the program FeedVault runs; anything else
+(`/tmp`), so nobody else can swap the program FeedVlt runs; anything else
 is refused. This is checked
 again each time the tool is looked for: a set path that stops working, or
 that someone else could swap by now, makes jobs fail with the reason
@@ -4117,7 +4117,7 @@ within those seconds.
 
 ### Downloaders
 
-What FeedVault knows of each tool, for the Downloaders card in Settings.
+What FeedVlt knows of each tool, for the Downloaders card in Settings.
 
 | Method | Path | Returns |
 |---|---|---|
@@ -4185,7 +4185,7 @@ tools set in Settings (or `PATH`) change, and on `POST /api/downloaders/check`.
   `session_file` says whether instaloader's session file for that user
   exists (`$XDG_CONFIG_HOME/instaloader/session-<user>`, else
   `~/.config/…`, or its legacy place in the temp folder; the user name
-  lowercased, as instaloader does). FeedVault only checks that the file is
+  lowercased, as instaloader does). FeedVlt only checks that the file is
   there; it never opens it, nor any cookie. `null` for ffmpeg.
 
 - `update`: whether the Update button can run (`possible`), the command it
@@ -4207,7 +4207,7 @@ tools set in Settings (or `PATH`) change, and on `POST /api/downloaders/check`.
   its own. `command`: what adds it, shown with a copy button and never run:
   `pipx inject <the pipx virtualenv's name> browser_cookie3` (`pipx`),
   `<venv>/bin/python -m pip install browser_cookie3` (`venv`), and for a
-  `system` install, which FeedVault cannot add it to, instaloader's
+  `system` install, which FeedVlt cannot add it to, instaloader's
   `install_hint` (a copy that has it, its path then set in Settings). The
   card warns only when `found` is `false` and `login.mode` is `cookies`.
 
@@ -4276,8 +4276,8 @@ its new version.
 Your own download commands and shell scripts. They are **files on disk
 only**: they are written and edited in a text editor in
 `<config dir>/scripts/`, the folder of `config.json`
-(`$XDG_CONFIG_HOME/feedvault/scripts/`, by default
-`~/.config/feedvault/scripts/`, or beside `FEEDVAULT_CONFIG`). The API
+(`$XDG_CONFIG_HOME/feedvlt/scripts/`, by default
+`~/.config/feedvlt/scripts/`, or beside `FEEDVLT_CONFIG`). The API
 lists them, shows them read-only and runs them. No request writes,
 renames or deletes a script, and none ever carries a command. The folder
 is read again on every request, so an edit counts right away.
@@ -4337,7 +4337,7 @@ the file's path. Its inputs are only environment variables: `FV_TARGET`,
 `FV_URL`, `FV_ROOT`, `FV_DATA_DIR` and `FV_ARCHIVE` (plus `FV_SCRIPT`, its path). The rest of its environment is minimal:
 `PATH`, `HOME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TZ`, `USER`, `LOGNAME`,
 `TMPDIR` and the `XDG_*_HOME` folders (`PATH` the system default when
-FeedVault has none), plus `PYTHONUNBUFFERED=1`, which every job gets. The
+FeedVlt has none), plus `PYTHONUNBUFFERED=1`, which every job gets. The
 header keys are `name`,
 `description`, `needs` and `rescan`; `needs` is required.
 
@@ -4363,10 +4363,10 @@ header keys are `name`,
 
 **Refused**, listed with `refused` saying why and never run (a mode
 refusal ends with the command that fixes it, such as
-`(chmod go-w '/home/me/.config/feedvault')`). The listing makes the folder
+`(chmod go-w '/home/me/.config/feedvlt')`). The listing makes the folder
 (and the config folder) `0700` when it is not there yet, whatever the
-umask; on start FeedVault runs `chmod go-w` on its scripts folder, and on
-its config folder when that is the default `~/.config/feedvault`, when
+umask; on start FeedVlt runs `chmod go-w` on its scripts folder, and on
+its config folder when that is the default `~/.config/feedvlt`, when
 they are yours and writable by group or others (a umask of `002`), and
 logs it. It never changes a folder above them.
 
@@ -4406,9 +4406,9 @@ logs it. It never changes a folder above them.
   (`-iS` and other clusters, `--split-string=…` too). Use
   the tool's own fields (`%(webpage_url)q`, `{_path}`), or a shell script
   and its `FV_*` variables;
-- a command with a placeholder that a program FeedVault does not read
+- a command with a placeholder that a program FeedVlt does not read
   could get (#103). Every program on the way to the one that reads the
-  arguments must be one FeedVault parses, and that one a downloader (its
+  arguments must be one FeedVlt parses, and that one a downloader (its
   options checked as above), a shell (its `-c` text checked as above) or
   `echo` / `printf`:
   - launchers are read with their options as coreutils 9.4 and
@@ -4446,7 +4446,7 @@ logs it. It never changes a folder above them.
   - any other program is refused with a placeholder anywhere in `argv`,
     and the reason names it: an interpreter (`python3 -c`, `python3
     script.py`, `perl`, `ruby`, `node`, `awk`, `php`, `lua`, `Rscript`,
-    `fish`), a program that runs another one FeedVault does not follow
+    `fish`), a program that runs another one FeedVlt does not follow
     (`xargs`, `sudo`, `doas`, `su`, `runuser`, `ssh`, `watch`, `script`,
     `parallel`, `find -exec`, `chrt`, `flock`, `setsid`: a job leads its
     own process group, so `setsid` forks and exits at once, its program out
@@ -4463,7 +4463,7 @@ logs it. It never changes a folder above them.
 - a shell script that is not executable, has no absolute `#!` or has no
   `needs`.
 
-A script saved before a check that refuses it now (a new FeedVault) is
+A script saved before a check that refuses it now (a new FeedVlt) is
 shown the same way: listed with its reason and its path, where it is
 edited or deleted (the app never writes it), its text still readable
 (`GET /api/scripts/<id>`); a run of it is refused with that reason, and a
@@ -4476,7 +4476,7 @@ by then, fails the job.
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/api/scripts` | `{ "dir": "/home/me/.config/feedvault/scripts", "dir_refused": null, "shell_template": "#!/bin/sh …", "scripts": [script, …] }`, built-ins first, then the files by name; 403 from another site |
+| GET | `/api/scripts` | `{ "dir": "/home/me/.config/feedvlt/scripts", "dir_refused": null, "shell_template": "#!/bin/sh …", "scripts": [script, …] }`, built-ins first, then the files by name; 403 from another site |
 | GET | `/api/scripts/<id>` | script with `content` (the file's text, or the built-in's JSON), or 404 (its `error` the scripts folder's refusal when it is refused); 403 from another site, as for the listing |
 | POST | `/api/scripts/<id>/run` | body `{ "target"?, "url"?, "folder"? }` → `{ "ok": true, "job": {…} }`; 400 bad input, refused script or refused scripts folder (its reason); 403 from another origin (see below); 404 unknown id |
 
@@ -4484,7 +4484,7 @@ A script:
 
 ```json
 { "id": "my-insta", "builtin": false, "kind": "command", "file": "my-insta.json",
-  "path": "/home/me/.config/feedvault/scripts/my-insta.json",
+  "path": "/home/me/.config/feedvlt/scripts/my-insta.json",
   "name": "instaloader, no videos", "description": "…", "needs": "target", "rescan": "{root}",
   "tool": "instaloader", "argv": ["instaloader", "…"], "refused": null, "sha256": "…",
   "size": 312, "mtime": 1727500000, "readable": true, "program": "instaloader", "group": "instaloader" }
@@ -4528,7 +4528,7 @@ group or others, too large).
   tool's syncs.
 - `argv` is the command as run, or the script's path. `argv` and `params`
   are scrubbed as output is (`health.scrub`).
-- The log starts with `[feedvault]` lines: the script's path and the
+- The log starts with `[feedvlt]` lines: the script's path and the
   first 16 hex digits of its SHA-256 (a built-in: its id) and, for a shell
   script, each `FV_*` value it was given (`FV_SCRIPT` too), scrubbed as
   every log line is.
@@ -4554,7 +4554,7 @@ command.
   queued, so it neither waits out the tool's pause nor waits for (or
   holds) the tool's lock group. One that is missing, refused or changed
   when the sync starts (read again then) fails it the same way.
-- A source's script may not run another tool FeedVault locks (`group`
+- A source's script may not run another tool FeedVlt locks (`group`
   other than `scripts` and the source's tool: a `builtin:yt-dlp-video` or
   a gallery-dl command on an instaloader source). Its sync runs in the
   source's tool's group with that tool's pause and output reading, so
@@ -4572,7 +4572,7 @@ or `[::1]`, any port, or a `Sec-Fetch-Site` that is anything but
 person's Sync or a source's settings (see [Security rules](#security-rules)).
 Of what it does reach, `POST /api/sources` refuses (403) an `options.script`
 and a source's Sync refuses (403) a source that has one, so the
-userscript's requests from instagram.com get nothing new here. FeedVault
+userscript's requests from instagram.com get nothing new here. FeedVlt
 binds to `127.0.0.1` only. Exposing the port
 (`0.0.0.0`, a reverse proxy) would hand every script on disk to whoever
 reaches it.

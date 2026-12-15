@@ -306,11 +306,11 @@ def _same(pid, want):
 # them), else raises BadLink. ``id``/``handle``: the patterns the params are
 # held to again before a run; ``link``: the link the tool gets, from them.
 # ``indexed``: the platform names its parser gives the post (the first is
-# the one FeedVault's post id has); ``same(post id, id)``: whether a post the
+# the one FeedVlt's post id has); ``same(post id, id)``: whether a post the
 # tool saved is the one asked for; ``any(params)``: when the link names no
-# post id FeedVault indexes (a Twitch clip's id is a number only the site
+# post id FeedVlt indexes (a Twitch clip's id is a number only the site
 # knows, an Imgur album's files are posts of their own), the saved post with
-# the lowest id stands for it and FeedVault is not asked beforehand.
+# the lowest id stands for it and FeedVlt is not asked beforehand.
 PLATFORMS = {
     "twitter": {"tool": "gallery-dl", "name": "X", "parse": _x, "id": ID_RE,
                 "hosts": {"x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com",
@@ -449,7 +449,7 @@ def parse_link(text):
         if short:
             raise BadLink(f"{host} is a short link, which only {short} can resolve: open it and save "
                           "from the post's own page")
-        raise BadLink(f"{host or 'that'} is not a site FeedVault can save a post from")
+        raise BadLink(f"{host or 'that'} is not a site FeedVlt can save a post from")
     params = PLATFORMS[platform]["parse"](host, u.path)
     if not PLATFORMS[platform]["id"].fullmatch(params["id"]):
         raise BadLink("not a post id")
@@ -462,7 +462,7 @@ def link_of(params):
     platform, pid, handle, kind = (params.get(k) for k in ("platform", "id", "handle", "kind"))
     spec = PLATFORMS.get(platform) if isinstance(platform, str) else None
     if spec is None or not isinstance(pid, str) or not spec["id"].fullmatch(pid):
-        raise jobs.BadRequest("not a post FeedVault can save")
+        raise jobs.BadRequest("not a post FeedVlt can save")
     if handle is not None or spec.get("handle_required"):
         if spec.get("handle") is None:
             raise jobs.BadRequest(f"a {spec['name']} save takes no name")
@@ -474,7 +474,7 @@ def link_of(params):
 
 
 def post_id(params):
-    """The FeedVault post id the save is for, or None when only the saved
+    """The FeedVlt post id the save is for, or None when only the saved
     post says it (the spec's ``any``)."""
     spec = PLATFORMS[params["platform"]]
     return None if spec["any"](params) else f"{spec['indexed'][0]}:{params['id']}"
@@ -595,8 +595,8 @@ def _read(params, stage):
     spec = PLATFORMS[platform]
     parser = gallery_dl_parser if spec["tool"] == "gallery-dl" else yt_dlp_parser
     # Only the post asked for: a retweet's link saves the original under its
-    # own id, which is not the one FeedVault would answer for. Where the link
-    # names no id FeedVault indexes (the spec's ``any``), the one saved.
+    # own id, which is not the one FeedVlt would answer for. Where the link
+    # names no id FeedVlt indexes (the spec's ``any``), the one saved.
     posts = [p for p in parser.parse_dir(stage, stage, names).posts if p.platform in spec["indexed"] and p.post_id]
     found = next((p for p in posts if spec["same"](p.post_id, params["id"])), None)
     if found is None and spec["any"](params) and posts:
@@ -607,7 +607,7 @@ def _read(params, stage):
 def _place(params, stage, roots, note):
     """Move the saved files to the owner's folder. Returns (the folder, the
     post's archive entries as its metadata gives them: archives.post_entries,
-    its FeedVault post id), or (None, None, None) when the tool saved no post."""
+    its FeedVlt post id), or (None, None, None) when the tool saved no post."""
     post = _read(params, stage)
     if post is None:
         return None, None, None

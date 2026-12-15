@@ -37,7 +37,7 @@ jobs:
       - name: Tests
         run: python -m pytest -q backend/tests
 
-  # The MCP server (mcp/): its tools against a fake FeedVault on 127.0.0.1.
+  # The MCP server (mcp/): its tools against a fake FeedVlt on 127.0.0.1.
   mcp:
     runs-on: ubuntu-22.04
     timeout-minutes: 5
@@ -70,7 +70,7 @@ jobs:
           BASE: ${{ github.base_ref }}
         run: |
           git fetch --depth=1 origin "$BASE"
-          f=userscript/feedvault.user.js
+          f=userscript/feedvlt.user.js
           if ! git diff --quiet FETCH_HEAD -- "$f"; then
             old=$(git show "FETCH_HEAD:$f" | grep -m1 '^// @version')
             new=$(grep -m1 '^// @version' "$f")
@@ -135,7 +135,7 @@ jobs:
         run: ./bundle.sh
 
       - name: Smoke test the binary
-        run: scripts/smoke_test.sh ./dist/feedvault
+        run: scripts/smoke_test.sh ./dist/feedvlt
 
   # Browser smoke tests (frontend/e2e) against a throwaway demo instance:
   # invented posts and fake gallery-dl, yt-dlp and instaloader in a tmp dir,
@@ -195,7 +195,7 @@ jobs:
       - name: Browser tests
         working-directory: frontend
         env:
-          FEEDVAULT_E2E_PYTHON: ${{ steps.python.outputs.python-path }}
+          FEEDVLT_E2E_PYTHON: ${{ steps.python.outputs.python-path }}
           SHARD: ${{ matrix.shard }}
         run: |
           # On a line of its own: an unknown shard fails here, never runs

@@ -1,12 +1,12 @@
-/* The "Save to FeedVault" bookmarklet (#165 C): a bookmark whose address is
-   a script. Clicked on any page, it opens FeedVault's /links/add in a small
+/* The "Save to FeedVlt" bookmarklet (#165 C): a bookmark whose address is
+   a script. Clicked on any page, it opens FeedVlt's /links/add in a small
    window with that page's address and title, and does nothing else: the
-   other site is sent nothing, and the save is made by FeedVault's own page,
+   other site is sent nothing, and the save is made by FeedVlt's own page,
    same-origin, once the user chooses who the link goes to.
 
    The address and title go in the fragment (#url=…&title=…), which the
    browser never sends: a page's address may carry a token, and it stays
-   out of FeedVault's request log. Each click opens a window of its own
+   out of FeedVlt's request log. Each click opens a window of its own
    (_blank): a second one never takes over the first, typing and all.
 
    Should the browser block the window, it opens the same page in the tab
@@ -18,7 +18,7 @@ import { MAX_TITLE } from "./links.js";
 
 export const POPUP_FEATURES = "width=480,height=640";
 
-// The script, readable: ``origin`` (FeedVault's, from location) goes in as
+// The script, readable: ``origin`` (FeedVlt's, from location) goes in as
 // a JSON string, so no character of it can end the literal. The title
 // loses any lone surrogate first (encodeURIComponent would throw on it,
 // and the bookmark do nothing) and is cut, whole characters only.

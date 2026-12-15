@@ -614,7 +614,7 @@ def test_browser_cookie3_is_looked_for_in_the_virtualenv(layout, client):
     t = instaloader_in(layout, client, os.path.join(tmp, "other"), module="browser_cookie")
     assert t["browser_cookie3"]["found"] is False
     assert instaloader_in(layout, client, os.path.join(tmp, "shared"), shared=True)["browser_cookie3"]["found"] is None
-    # A system install: unknown, and nothing FeedVault can add to: a copy that has it.
+    # A system install: unknown, and nothing FeedVlt can add to: a copy that has it.
     tool = fake_tool(os.path.join(tmp, "opt"), "instaloader")
     assert client.post("/api/config", json={"tools": {"instaloader": tool}}, headers=H).get_json()["ok"]
     t = by_tool(client.get("/api/downloaders", headers=H).get_json())["instaloader"]
@@ -630,7 +630,7 @@ def test_cookies_message_names_the_fix_for_the_install(layout):
         "Run: pipx inject instaloader browser_cookie3")
     assert said({"install": "venv", "venv": "/v"}).endswith("Run: /v/bin/python -m pip install browser_cookie3")
     assert said({"install": "system", "venv": None}).endswith(
-        "FeedVault cannot add it to this install. Run: pipx install 'instaloader[browser_cookie3]' "
+        "FeedVlt cannot add it to this install. Run: pipx install 'instaloader[browser_cookie3]' "
         "and set its path in Settings → Downloaders")
 
 

@@ -1,5 +1,5 @@
 // Desktop, 1440x900: saved links, on the Links page and on a person's
-// page. Addresses are invented (.example); FeedVault never opens them, and
+// page. Addresses are invented (.example); FeedVlt never opens them, and
 // neither does the test: it checks the anchors, it does not follow them.
 import {
   test, expect, openPage, idle, stressData, fakeBioImport, openBioImport, openAddLink, openFilters,
@@ -7,7 +7,7 @@ import {
 } from "./fixtures.js";
 import { STRESS_LINKS } from "./stress.js";
 
-const H = { "X-FeedVault": "1" };
+const H = { "X-FeedVlt": "1" };
 
 // The anchor of a saved link opens a new tab with no opener and no referrer.
 async function expectSafeAnchor(row, url) {
@@ -76,7 +76,7 @@ test("a person's Links: add, reorder, edit and delete", async ({ page }) => {
     await form.getByRole("button", { name: "Add link" }).click();
     // Socials first, then the others in the order added.
     const titles = section.locator(".link-row .link-row-title");
-    // No title: its site, as written (FeedVault does not sync ko-fi.com, linklabels.py; #295: no capital).
+    // No title: its site, as written (FeedVlt does not sync ko-fi.com, linklabels.py; #295: no capital).
     await expect(titles).toHaveText(["ko-fi.com", "First", "Second"]);
     await expect(section.locator(".link-group-title")).toHaveText(["Socials", "Other"]);
     // The first of its group: no way up; the last: none down.
@@ -171,7 +171,7 @@ test("Link labels: a rule names the untitled links of its site", async ({ page }
   const titles = rows.locator(".link-row-title");
   try {
     await page.goto(`/links?q=e2e-label-${stamp}`);
-    await expect(titles).toHaveText([`Titled ${stamp}`, "ko-fi.com"]);   // no rule, a site FeedVault does not sync
+    await expect(titles).toHaveText([`Titled ${stamp}`, "ko-fi.com"]);   // no rule, a site FeedVlt does not sync
 
     await page.goto("/settings#link-labels");
     const card = page.locator("#link-labels");
@@ -272,12 +272,12 @@ test("a person's page folds its link-in-bio import and Add a link", async ({ pag
   await expect(importButton).toBeVisible();
   await expect(addButton).toBeVisible();
   await expect(page.locator(".bio-import")).toHaveCount(0);
-  await expect(page.getByText("Off: FeedVault fetches no page unless you allow it.")).toHaveCount(0);
+  await expect(page.getByText("Off: FeedVlt fetches no page unless you allow it.")).toHaveCount(0);
   await expect(page.locator(".person-link-add .link-form")).toHaveCount(0);
 
   // The import: opened, its notice and its link to Settings, focused; Escape folds it.
   const box = await openBioImport(page);
-  await expect(box.getByText("Off: FeedVault fetches no page unless you allow it.")).toBeVisible();
+  await expect(box.getByText("Off: FeedVlt fetches no page unless you allow it.")).toBeVisible();
   await expect(box.getByRole("link", { name: "Turn it on in Settings" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(box).toHaveCount(0);
@@ -1179,7 +1179,7 @@ test("/links/add: prefilled from the fragment; Enter saves only once a person is
     await request.post("/api/links", { headers: H, data: { url: `https://${host}/older`, person: pid } });
     await openAdd(page, { url, title: "  A page\n\ttitle  " });
     expect(sent.some(u => u.includes(host)), "the address never reaches the server").toBe(false);
-    await expect(page).toHaveTitle("Add a link · FeedVault");
+    await expect(page).toHaveTitle("Add a link · FeedVlt");
     await expect(page.getByLabel("Address")).toHaveValue(url);
     await expect(page.getByLabel("Title")).toHaveValue("A page title");
     await expect(page.locator(".links-add-refused")).toHaveCount(0);
@@ -1318,7 +1318,7 @@ test("the bookmarklet opens /links/add in a popup that closes after the save; bl
   await strip.getByRole("button", { name: "Hide the bookmarklet" }).click();
   await expect(strip).toHaveCount(0);
   await (await menuItem(page, page.locator(".page-head"), "More", "Bookmarklet…")).click();
-  const mark = page.getByRole("link", { name: "Save to FeedVault" });
+  const mark = page.getByRole("link", { name: "Save to FeedVlt" });
   const origin = new URL(page.url()).origin;
   await expect(mark).toHaveAttribute("href", /^javascript:/);
   const href = await mark.getAttribute("href");

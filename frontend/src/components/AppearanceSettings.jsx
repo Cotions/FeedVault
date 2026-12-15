@@ -396,7 +396,7 @@ export default function AppearanceSettings() {
   const [error,    setError]    = useState(null);
 
   function pick(theme) {
-    setError(setActiveTheme(theme) ? null : "This browser did not let FeedVault save the theme; it lasts until the page reloads.");
+    setError(setActiveTheme(theme) ? null : "This browser did not let FeedVlt save the theme; it lasts until the page reloads.");
     setActiveId(theme.id);
   }
 
@@ -414,7 +414,7 @@ export default function AppearanceSettings() {
     const stored = getCustomThemes();
     const list = stored.some(c => c.id === t.id) ? stored.map(c => (c.id === t.id ? t : c)) : [...stored, t];
     if (!saveCustomThemes(list)) {
-      setError("This browser did not let FeedVault save the theme (storage full or blocked).");
+      setError("This browser did not let FeedVlt save the theme (storage full or blocked).");
       return;
     }
     setCustom(getCustomThemes());

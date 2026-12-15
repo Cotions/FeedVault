@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write native/src/bin/feedvault-front/pyuni.rs: what Python's str methods
+"""Write native/src/bin/feedvlt-front/pyuni.rs: what Python's str methods
 say of each character, for the search text the front reads itself
 (api_posts.rs): str.isalnum() (db.fts_query keeps those) and str.isspace()
 (str.split, str.strip and the regexes' \\s and \\S), with the version of the
@@ -17,7 +17,7 @@ import os
 import sys
 import unicodedata
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "native", "src", "bin", "feedvault-front",
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "native", "src", "bin", "feedvlt-front",
                    "pyuni.rs")
 
 

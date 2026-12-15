@@ -3,7 +3,7 @@ of its profiles, and a private window or not (Settings → Tools → Open
 links in, and a link row's "Open in…" menu).
 
 The dashboard is a page in one browser; a plain link opens in that one.
-Here FeedVault, which runs on the user's own machine, starts the browser
+Here FeedVlt, which runs on the user's own machine, starts the browser
 itself, as the user would from a terminal:
 
 - Firefox: ``firefox -P <name> --new-tab <url>``, or ``--private-window``
@@ -17,7 +17,7 @@ itself, as the user would from a terminal:
   (the last used one, for the Chromium family).
 
 A browser that runs already gets the URL from the new process, which then
-quits; one that does not starts. Either way FeedVault does not wait: the
+quits; one that does not starts. Either way FeedVlt does not wait: the
 process starts detached (its own session, no terminal, every stream on
 /dev/null), and a thread only reaps it when it ends.
 
@@ -34,12 +34,12 @@ What is checked before anything starts:
 - The profile is one the browser has now (browsers.names), else
   browsers.Unknown, which says so.
 
-FEEDVAULT_NO_LAUNCH=1 (the e2e test instance, frontend/e2e/harness.js)
+FEEDVLT_NO_LAUNCH=1 (the e2e test instance, frontend/e2e/harness.js)
 refuses every launch with a message: no test can start a browser through
 POST /api/open, whatever a page asks.
 
 The URL is never logged: a link opened in a private window leaves no trace
-in FeedVault's output either.
+in FeedVlt's output either.
 """
 import os
 import shutil
@@ -72,7 +72,7 @@ FLATPAKS = {
 # (a constant, so a test points it at its own folder) and the user's.
 SYSTEM_FLATPAK = "/var/lib/flatpak/app"
 PRIVATE_FLAG = {"firefox": "--private-window", "edge": "--inprivate"}   # the others: --incognito
-OFF_ENV = "FEEDVAULT_NO_LAUNCH"
+OFF_ENV = "FEEDVLT_NO_LAUNCH"
 SETTING = "open_links"                         # config.json's key, shared by every profile
 
 
@@ -148,7 +148,7 @@ def clean_setting(value):
 
 def setting(cfg):
     """The default in use: config.json's, else None (links open in the
-    browser showing FeedVault). One a hand edit broke is None too."""
+    browser showing FeedVlt). One a hand edit broke is None too."""
     saved = cfg.get(SETTING)
     if saved is None:
         return None

@@ -312,7 +312,7 @@ def log_of(client, job_id):
     return [ln["text"] for ln in client.get(f"/api/jobs/{job_id}/log", headers=H).get_json()["lines"]]
 
 
-# A program FeedVault does not read the arguments of may not take a
+# A program FeedVlt does not read the arguments of may not take a
 # placeholder (#103), so the recorder runs as one that only ever prints
 # them (scripts.DATA_ONLY): a fake echo, as the downloaders are fakes, in
 # a folder the runner fixture makes a system one.
@@ -675,7 +675,7 @@ def test_a_link_in_yt_dlp_s_print_to_file_is_escaped(env, args, want):
 ])
 def test_an_instaloader_target_s_dotdot_in_a_path_option_is_refused(env, args, option):
     """instaloader's target is a profile name, which may be ".." (check_target);
-    it sanitizes its own fields in a pattern, never FeedVault's text. No ~ or $
+    it sanitizes its own fields in a pattern, never FeedVlt's text. No ~ or $
     expansion there: those stay."""
     script = {"tool": "instaloader", "argv": ["instaloader", *args, "--", "{target}"]}
     with pytest.raises(jobs.BadRequest, match=re.escape(f"{{target}} puts a .. in {option}'s path")):
@@ -793,7 +793,7 @@ def test_a_placeholder_in_a_shells_code_is_refused(argv, reason):
 
 
 @pytest.mark.parametrize("tool, args", [
-    # The tool's own fields, not FeedVault's.
+    # The tool's own fields, not FeedVlt's.
     ("yt-dlp", ["--exec", "notify-send done %(webpage_url)q"]),
     ("yt-dlp", ["--exec=echo %(filepath)q"]),
     ("gallery-dl", ["--exec", "convert {} {}.png && rm {_path}"]),
@@ -921,7 +921,7 @@ def test_a_placeholder_in_a_format_another_formatter_reads_is_refused(args, opti
 
 @pytest.mark.parametrize("args", [
     ["-f", "{url}"],                            # a plain format string
-    ["-f", "\fE title"],                        # no FeedVault placeholder
+    ["-f", "\fE title"],                        # no FeedVlt placeholder
     ["-N", "post:{id} {url}"],
     ["--print-to-file", "{id}", "{root}/out.txt"],
     ["--print", "{url}", "-f", "\fF {title}"],
@@ -990,14 +990,14 @@ def test_a_shell_script_gets_its_inputs_as_env_values_only(client, folder, runne
     lines = out.read_text().splitlines()
     assert lines[:3] == [url, str(env["media"]), str(env["tmp"] / "data")]
     exported = "\n".join(lines[3:])
-    assert "FAKE_SECRET" not in exported and "FEEDVAULT_CONFIG" not in exported and "RECORDER_LOG" not in exported
+    assert "FAKE_SECRET" not in exported and "FEEDVLT_CONFIG" not in exported and "RECORDER_LOG" not in exported
     assert "FV_TARGET" in exported and "HOME" in exported
     assert not list(env["tmp"].rglob("pwned*"))
     shown = client.get(f"/api/jobs/{job['id']}", headers=H).get_json()
     assert shown["argv"] == [str(folder / "env.sh")] and shown["kind"] == "script"
     log = log_of(client, job["id"])
-    assert any(t.startswith(f"[feedvault] script {folder / 'env.sh'} (sha256 ") for t in log)
-    assert f"[feedvault] FV_URL={url}" in log and f"got: {url}" in log
+    assert any(t.startswith(f"[feedvlt] script {folder / 'env.sh'} (sha256 ") for t in log)
+    assert f"[feedvlt] FV_URL={url}" in log and f"got: {url}" in log
 
 
 def test_a_shell_target_is_one_env_value(client, folder, runner, env):
@@ -1212,7 +1212,7 @@ def test_a_downloader_by_absolute_path_runs_in_its_lock_group(client, folder, ru
 
 
 # ---------------------------------------------------------------------------
-# #103: a placeholder only where FeedVault can tell it stays data. Every
+# #103: a placeholder only where FeedVlt can tell it stays data. Every
 # program on the way to the one that reads the arguments is one it parses,
 # and that one a downloader, a shell or a data-only program. Parsing only:
 # nothing here is run.
@@ -1279,7 +1279,7 @@ def test_a_launcher_is_seen_through_to_the_downloader_it_runs(client, folder, pa
 
 @pytest.mark.parametrize("argv, why", [
     # Its options as given: one it does not have, a value missing.
-    (["/usr/bin/nice", "-x", "yt-dlp", "{url}"], "nice reads '-x' in a way FeedVault does not follow"),
+    (["/usr/bin/nice", "-x", "yt-dlp", "{url}"], "nice reads '-x' in a way FeedVlt does not follow"),
     (["/usr/bin/timeout", "--verbose=1", "60", "yt-dlp", "{url}"], "timeout reads '--verbose=1'"),
     (["/usr/bin/nice", "-{url}", "yt-dlp"], "nice reads '-{url}'"),
     (["/usr/bin/nohup", "--fork", "yt-dlp", "{url}"], "nohup reads '--fork'"),
@@ -1356,9 +1356,9 @@ def test_env_s_chdir_is_still_checked_as_a_path_when_filled_in(env):
     ["/usr/bin/nice", "xargs", "yt-dlp", "{url}"],
     ["/usr/bin/env", "-i", "sudo", "-u", "me", "yt-dlp", "{url}"],
 ])
-def test_a_runner_feedvault_does_not_follow_is_refused_with_a_placeholder(argv):
+def test_a_runner_feedvlt_does_not_follow_is_refused_with_a_placeholder(argv):
     name = next(os.path.basename(a) for a in argv if os.path.basename(a) in scripts.RUNNERS)
-    assert why_refused(argv).startswith(f"{name} runs a command FeedVault does not follow")
+    assert why_refused(argv).startswith(f"{name} runs a command FeedVlt does not follow")
     # Without a placeholder it is the user's own command, as before.
     plain = [re.sub(r"\{(url|root)\}", "x", a) for a in argv]
     assert why_refused(plain) is None
@@ -1462,7 +1462,7 @@ def test_a_data_only_program_takes_a_placeholder_as_data(argv, why):
 # #105: a shell or Python counts only by its bare name or by a path in
 # SYSTEM_DIRS (as a launcher), its symlinks ending at one of the same kind.
 # A file of the user's named sh or python3 elsewhere may be anything.
-NOT_SYSTEM = "is not a program FeedVault reads the arguments of: a shell or Python counts only by its bare name"
+NOT_SYSTEM = "is not a program FeedVlt reads the arguments of: a shell or Python counts only by its bare name"
 
 
 @pytest.mark.parametrize("argv, item", [
@@ -1486,7 +1486,7 @@ def test_a_shell_or_python_outside_the_system_folders_is_refused_with_a_placehol
 def test_a_dotdot_path_is_no_launcher_nor_echo(client, folder):
     for argv in (["/home/x/link/../../../usr/bin/env", "yt-dlp", "{url}"], ["/home/x/l/../../../bin/echo", "{url}"],
                  ["/usr/bin/../bin/nice", "yt-dlp", "{url}"]):
-        assert " is not a program FeedVault reads the arguments of" in why_refused(argv)
+        assert " is not a program FeedVlt reads the arguments of" in why_refused(argv)
     # With no placeholder it is accepted, and its lock group still the downloader's.
     write(folder, "dl.json", {"needs": "none", "argv": ["/usr/bin/../bin/env", "yt-dlp", "--version"]})
     assert scripts.group(scripts.get("dl")) == "yt-dlp"
@@ -1569,7 +1569,7 @@ def test_a_downloader_symlink_is_not_checked_as_a_shell(system, folder):
     (["/home/x/bin/yt-dlp", "--", "{url}"], "yt-dlp"),
     (["/home/x/bin/gallery-dl", "{url}"], "gallery-dl"),
 ])
-def test_a_shell_python_or_downloader_feedvault_reads_stays_accepted(client, folder, argv, group):
+def test_a_shell_python_or_downloader_feedvlt_reads_stays_accepted(client, folder, argv, group):
     write(folder, "ok.json", {"needs": "url", "argv": argv})
     script = scripts.get("ok")
     assert script["refused"] is None
@@ -2069,7 +2069,7 @@ def test_a_saved_script_the_rule_refuses_is_listed_never_run_and_fails_its_sched
     other = client.post("/api/sources", json={"tool": "gallery-dl", "target": "https://x.com/carol",
                                               "options": {"schedule": "hourly"}}, headers=H).get_json()["source"]
     write(folder, "mine.json", REFUSED_NOW)
-    why = "perl is not a program FeedVault reads the arguments of"
+    why = "perl is not a program FeedVlt reads the arguments of"
 
     item = listed(client)["mine"]
     assert item["refused"].startswith(why) and item["path"] == str(folder / "mine.json")
@@ -2108,7 +2108,7 @@ def test_the_userscripts_origin_cannot_run_a_script(client, folder, runner, sour
     assert add_source(client, "dana.draws", headers=headers, script="mine").status_code == 403
     attach(client, source["id"], "mine", status=403, headers=headers)
     attach(client, source["id"], "mine")
-    assert "only FeedVault's own dashboard" in sync_now(client, source["id"], status=403, headers=headers)["error"]
+    assert "only FeedVlt's own dashboard" in sync_now(client, source["id"], status=403, headers=headers)["error"]
     # Sync all is the dashboard's alone (#112): refused before it runs.
     r = client.post("/api/sources/sync-all", headers={**H, **headers})
     assert r.status_code == 403 and "own dashboard" in r.get_json()["error"]
@@ -2171,7 +2171,7 @@ def test_a_script_changed_between_sync_all_and_its_start_does_not_run(client, fo
 
 
 def test_the_userscript_gains_nothing(client):
-    text = open(os.path.join(os.path.dirname(TESTS), "..", "userscript", "feedvault.user.js")).read()
+    text = open(os.path.join(os.path.dirname(TESTS), "..", "userscript", "feedvlt.user.js")).read()
     assert "/api/scripts" not in text and "script-sync" not in text and '"script"' not in text
 
 
@@ -2340,20 +2340,20 @@ PINNED = [
      None),
     (['yt-dlp', '{url}'], None, 'plain'),
     (['/opt/bin/recorder', '--flag', '--', '{target}'],
-     'recorder is not a program FeedVault reads the arguments of (a downloader, a shell, Python running a '
-     'downloader, echo, printf), so it may read a FeedVault placeholder as code: use a shell script '
+     'recorder is not a program FeedVlt reads the arguments of (a downloader, a shell, Python running a '
+     'downloader, echo, printf), so it may read a FeedVlt placeholder as code: use a shell script '
      'instead (its inputs are FV_* variables, never pasted into code)',
      None),
     (['/usr/bin/echo', '--flag', '--', '{target}'], None, 'plain'),
     (['/opt/bin/recorder', '--url={url}', '{url}'],
-     'recorder is not a program FeedVault reads the arguments of (a downloader, a shell, Python running a '
-     'downloader, echo, printf), so it may read a FeedVault placeholder as code: use a shell script '
+     'recorder is not a program FeedVlt reads the arguments of (a downloader, a shell, Python running a '
+     'downloader, echo, printf), so it may read a FeedVlt placeholder as code: use a shell script '
      'instead (its inputs are FV_* variables, never pasted into code)',
      None),
     (['/usr/bin/echo', '--url={url}', '{url}'], None, 'plain'),
     (['/opt/bin/recorder', '{root}/x', '{data_dir}', '{archive}', '{profile}', '{target}', '--', '{target}{target}'],
-     'recorder is not a program FeedVault reads the arguments of (a downloader, a shell, Python running a '
-     'downloader, echo, printf), so it may read a FeedVault placeholder as code: use a shell script '
+     'recorder is not a program FeedVlt reads the arguments of (a downloader, a shell, Python running a '
+     'downloader, echo, printf), so it may read a FeedVlt placeholder as code: use a shell script '
      'instead (its inputs are FV_* variables, never pasted into code)',
      None),
     (['/usr/bin/echo', '{root}/x', '{data_dir}', '{archive}', '{profile}', '{target}', '--', '{target}{target}'],
@@ -2400,12 +2400,12 @@ PINNED = [
       'formfeed': 'plain',
       'template': 'plain'}),
     (['yt-dlp', '--exec', 'echo {root}/%(id)s'],
-     "--exec's value can reach a shell, so it may not hold a FeedVault placeholder: use yt-dlp's own fields "
+     "--exec's value can reach a shell, so it may not hold a FeedVlt placeholder: use yt-dlp's own fields "
      "(%(webpage_url)q, %(filepath)q), or a shell script (its inputs are FV_* variables); found {root} in 'echo "
      "{root}/%(id)s'",
      None),
     (['yt-dlp', '--exec=echo {root}'],
-     "--exec's value can reach a shell, so it may not hold a FeedVault placeholder: use yt-dlp's own fields "
+     "--exec's value can reach a shell, so it may not hold a FeedVlt placeholder: use yt-dlp's own fields "
      "(%(webpage_url)q, %(filepath)q), or a shell script (its inputs are FV_* variables); found {root} in 'echo "
      "{root}'",
      None),
@@ -2417,7 +2417,7 @@ PINNED = [
       'formfeed': 'plain',
       'template': 'plain'}),
     (['yt-dlp', '--outp={root}', '--exe', '{root}'],
-     "--exec's value can reach a shell, so it may not hold a FeedVault placeholder: use yt-dlp's own fields "
+     "--exec's value can reach a shell, so it may not hold a FeedVlt placeholder: use yt-dlp's own fields "
      "(%(webpage_url)q, %(filepath)q), or a shell script (its inputs are FV_* variables); found {root} in '{root}'",
      None),
     (['instaloader', '--dirname-patterns={root}', '-d{root}', '--={root}'], None, 'plain'),
@@ -3340,161 +3340,161 @@ PINNED = [
       'formfeed': 'plain',
       'template': 'plain'}),
     (['yt-dlp', '--exec', 'notify-send done {url}', '--', '{url}'],
-     "--exec's value can reach a shell, so it may not hold a FeedVault placeholder: use yt-dlp's own fields "
+     "--exec's value can reach a shell, so it may not hold a FeedVlt placeholder: use yt-dlp's own fields "
      '(%(webpage_url)q, %(filepath)q), or a shell script (its inputs are FV_* variables); found {url} in '
      "'notify-send done {url}'",
      None),
     (['yt-dlp', '--exec', 'echo {root}', '--', '{url}'],
-     "--exec's value can reach a shell, so it may not hold a FeedVault placeholder: use yt-dlp's own fields "
+     "--exec's value can reach a shell, so it may not hold a FeedVlt placeholder: use yt-dlp's own fields "
      "(%(webpage_url)q, %(filepath)q), or a shell script (its inputs are FV_* variables); found {root} in 'echo "
      "{root}'",
      None),
     (['yt-dlp', '--exec=echo {url}', '--', '{url}'],
-     "--exec's value can reach a shell, so it may not hold a FeedVault placeholder: use yt-dlp's own fields "
+     "--exec's value can reach a shell, so it may not hold a FeedVlt placeholder: use yt-dlp's own fields "
      "(%(webpage_url)q, %(filepath)q), or a shell script (its inputs are FV_* variables); found {url} in 'echo "
      "{url}'",
      None),
     (['yt-dlp', '--exec', 'before_dl:echo {url}', '--', '{url}'],
-     "--exec's value can reach a shell, so it may not hold a FeedVault placeholder: use yt-dlp's own fields "
+     "--exec's value can reach a shell, so it may not hold a FeedVlt placeholder: use yt-dlp's own fields "
      '(%(webpage_url)q, %(filepath)q), or a shell script (its inputs are FV_* variables); found {url} in '
      "'before_dl:echo {url}'",
      None),
     (['yt-dlp', '--exec-before-download={archive}', '--', '{url}'],
-     "--exec-before-download's value can reach a shell, so it may not hold a FeedVault placeholder: use yt-dlp's "
+     "--exec-before-download's value can reach a shell, so it may not hold a FeedVlt placeholder: use yt-dlp's "
      'own fields (%(webpage_url)q, %(filepath)q), or a shell script (its inputs are FV_* variables); found '
      "{archive} in '{archive}'",
      None),
     (['yt-dlp', '--exec-b', 'echo {data_dir}', '--', '{url}'],
-     "--exec-before-download's value can reach a shell, so it may not hold a FeedVault placeholder: use yt-dlp's "
+     "--exec-before-download's value can reach a shell, so it may not hold a FeedVlt placeholder: use yt-dlp's "
      'own fields (%(webpage_url)q, %(filepath)q), or a shell script (its inputs are FV_* variables); found '
      "{data_dir} in 'echo {data_dir}'",
      None),
     (['yt-dlp', '--netrc-cmd', 'pass {url}', '--', '{url}'],
-     "--netrc-cmd's value can reach a shell, so it may not hold a FeedVault placeholder: use yt-dlp's own fields "
+     "--netrc-cmd's value can reach a shell, so it may not hold a FeedVlt placeholder: use yt-dlp's own fields "
      "(%(webpage_url)q, %(filepath)q), or a shell script (its inputs are FV_* variables); found {url} in 'pass "
      "{url}'",
      None),
     (['yt-dlp', '--use-postprocessor=Exec:exec_cmd=echo {url}', '--', '{url}'],
-     "--use-postprocessor's value can reach a shell, so it may not hold a FeedVault placeholder: use yt-dlp's own "
+     "--use-postprocessor's value can reach a shell, so it may not hold a FeedVlt placeholder: use yt-dlp's own "
      'fields (%(webpage_url)q, %(filepath)q), or a shell script (its inputs are FV_* variables); found {url} in '
      "'Exec:exec_cmd=echo {url}'",
      None),
     (['yt-dlp', '--use-p', 'Exec:exec_cmd=echo {url}', '--', '{url}'],
-     "--use-postprocessor's value can reach a shell, so it may not hold a FeedVault placeholder: use yt-dlp's own "
+     "--use-postprocessor's value can reach a shell, so it may not hold a FeedVlt placeholder: use yt-dlp's own "
      'fields (%(webpage_url)q, %(filepath)q), or a shell script (its inputs are FV_* variables); found {url} in '
      "'Exec:exec_cmd=echo {url}'",
      None),
     (['gallery-dl', '--exec', 'convert {} {root}/x.png', '--', '{url}'],
-     "--exec's value can reach a shell, so it may not hold a FeedVault placeholder: use gallery-dl's own fields "
+     "--exec's value can reach a shell, so it may not hold a FeedVlt placeholder: use gallery-dl's own fields "
      '({_path}, {_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* '
      "variables); found {root} in 'convert {} {root}/x.png'",
      None),
     (['gallery-dl', '--exec-after={root}', '--', '{url}'],
-     "--exec-after's value can reach a shell, so it may not hold a FeedVault placeholder: use gallery-dl's own "
+     "--exec-after's value can reach a shell, so it may not hold a FeedVlt placeholder: use gallery-dl's own "
      'fields ({_path}, {_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are '
      "FV_* variables); found {root} in '{root}'",
      None),
     (['gallery-dl', '--exec-a', 'cd {root}', '--', '{url}'],
-     "--exec-after's value can reach a shell, so it may not hold a FeedVault placeholder: use gallery-dl's own "
+     "--exec-after's value can reach a shell, so it may not hold a FeedVlt placeholder: use gallery-dl's own "
      'fields ({_path}, {_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are '
      "FV_* variables); found {root} in 'cd {root}'",
      None),
     (['gallery-dl', '-o', 'postprocessors=[{"name": "exec", "command": "echo {url}"}]', '--', '{url}'],
-     "-o's value can reach a shell, so it may not hold a FeedVault placeholder: use gallery-dl's own fields "
+     "-o's value can reach a shell, so it may not hold a FeedVlt placeholder: use gallery-dl's own fields "
      '({_path}, {_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* '
      'variables); found {url} in \'postprocessors=[{"name": "exec", "command": "echo {url}"}]\'',
      None),
     (['gallery-dl', '-obase-directory={root}', '--', '{url}'],
-     "-o's value can reach a shell, so it may not hold a FeedVault placeholder: use gallery-dl's own fields "
+     "-o's value can reach a shell, so it may not hold a FeedVlt placeholder: use gallery-dl's own fields "
      '({_path}, {_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* '
      "variables); found {root} in 'base-directory={root}'",
      None),
     (['gallery-dl', '-qo', 'x={root}', '--', '{url}'],
-     "-o's value can reach a shell, so it may not hold a FeedVault placeholder: use gallery-dl's own fields "
+     "-o's value can reach a shell, so it may not hold a FeedVlt placeholder: use gallery-dl's own fields "
      '({_path}, {_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* '
      "variables); found {root} in 'x={root}'",
      None),
     (['gallery-dl', '--opt=x={root}', '--', '{url}'],
-     "--option's value can reach a shell, so it may not hold a FeedVault placeholder: use gallery-dl's own fields "
+     "--option's value can reach a shell, so it may not hold a FeedVlt placeholder: use gallery-dl's own fields "
      '({_path}, {_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* '
      "variables); found {root} in 'x={root}'",
      None),
     (['gallery-dl', '-P', 'exec', '-O', 'command=echo {url}', '--', '{url}'],
-     "-O's value can reach a shell, so it may not hold a FeedVault placeholder: use gallery-dl's own fields "
+     "-O's value can reach a shell, so it may not hold a FeedVlt placeholder: use gallery-dl's own fields "
      '({_path}, {_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* '
      "variables); found {url} in 'command=echo {url}'",
      None),
     (['gallery-dl', '--postprocessor-option', 'command=echo {url}', '--', '{url}'],
-     "--postprocessor-option's value can reach a shell, so it may not hold a FeedVault placeholder: use "
+     "--postprocessor-option's value can reach a shell, so it may not hold a FeedVlt placeholder: use "
      "gallery-dl's own fields ({_path}, {_directory}), -D {root}, --download-archive {archive}, or a shell script "
      "(its inputs are FV_* variables); found {url} in 'command=echo {url}'",
      None),
     (['gallery-dl', '-So', 'x={url}', '--', '{url}'],
-     "-o's value can reach a shell, so it may not hold a FeedVault placeholder: use gallery-dl's own fields "
+     "-o's value can reach a shell, so it may not hold a FeedVlt placeholder: use gallery-dl's own fields "
      '({_path}, {_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* '
      "variables); found {url} in 'x={url}'",
      None),
     (['gallery-dl', '--filter', "'{url}' != ''", '--', '{url}'],
-     "--filter's value can reach Python (gallery-dl evaluates it), so it may not hold a FeedVault placeholder: use "
+     "--filter's value can reach Python (gallery-dl evaluates it), so it may not hold a FeedVlt placeholder: use "
      "gallery-dl's own fields ({_path}, {_directory}), -D {root}, --download-archive {archive}, or a shell script "
      '(its inputs are FV_* variables); found {url} in "\'{url}\' != \'\'"',
      None),
     (['gallery-dl', '--chapter-filter={url}', '--', '{url}'],
-     "--chapter-filter's value can reach Python (gallery-dl evaluates it), so it may not hold a FeedVault "
+     "--chapter-filter's value can reach Python (gallery-dl evaluates it), so it may not hold a FeedVlt "
      "placeholder: use gallery-dl's own fields ({_path}, {_directory}), -D {root}, --download-archive {archive}, "
      "or a shell script (its inputs are FV_* variables); found {url} in '{url}'",
      None),
     (['yt-dlp', '--downloader-args', 'aria2c:-d {root}', '--', '{url}'],
      "--downloader-args's value can reach another program's arguments, split at spaces, so it may not hold a "
-     "FeedVault placeholder: use yt-dlp's own fields (%(webpage_url)q, %(filepath)q), or a shell script (its "
+     "FeedVlt placeholder: use yt-dlp's own fields (%(webpage_url)q, %(filepath)q), or a shell script (its "
      "inputs are FV_* variables); found {root} in 'aria2c:-d {root}'",
      None),
     (['yt-dlp', '--external-downloader-args={root}', '--', '{url}'],
      "--external-downloader-args's value can reach another program's arguments, split at spaces, so it may not "
-     "hold a FeedVault placeholder: use yt-dlp's own fields (%(webpage_url)q, %(filepath)q), or a shell script "
+     "hold a FeedVlt placeholder: use yt-dlp's own fields (%(webpage_url)q, %(filepath)q), or a shell script "
      "(its inputs are FV_* variables); found {root} in '{root}'",
      None),
     (['yt-dlp', '--ppa', 'ffmpeg:-metadata url={url}', '--', '{url}'],
-     "--ppa's value can reach another program's arguments, split at spaces, so it may not hold a FeedVault "
+     "--ppa's value can reach another program's arguments, split at spaces, so it may not hold a FeedVlt "
      "placeholder: use yt-dlp's own fields (%(webpage_url)q, %(filepath)q), or a shell script (its inputs are FV_* "
      "variables); found {url} in 'ffmpeg:-metadata url={url}'",
      None),
     (['yt-dlp', '--postprocessor-args', '{root}', '--', '{url}'],
      "--postprocessor-args's value can reach another program's arguments, split at spaces, so it may not hold a "
-     "FeedVault placeholder: use yt-dlp's own fields (%(webpage_url)q, %(filepath)q), or a shell script (its "
+     "FeedVlt placeholder: use yt-dlp's own fields (%(webpage_url)q, %(filepath)q), or a shell script (its "
      "inputs are FV_* variables); found {root} in '{root}'",
      None),
     (['/usr/local/bin/yt-dlp', '--exec', 'echo {url}', '--', '{url}'],
-     "--exec's value can reach a shell, so it may not hold a FeedVault placeholder: use yt-dlp's own fields "
+     "--exec's value can reach a shell, so it may not hold a FeedVlt placeholder: use yt-dlp's own fields "
      "(%(webpage_url)q, %(filepath)q), or a shell script (its inputs are FV_* variables); found {url} in 'echo "
      "{url}'",
      None),
     (['/usr/bin/env', 'A=1', '-u', 'B', 'gallery-dl', '--exec', 'echo {url}', '--', '{url}'],
-     '-u is not a program FeedVault reads the arguments of (a downloader, a shell, Python running a '
-     'downloader, echo, printf), so it may read a FeedVault placeholder as code: use a shell script '
+     '-u is not a program FeedVlt reads the arguments of (a downloader, a shell, Python running a '
+     'downloader, echo, printf), so it may read a FeedVlt placeholder as code: use a shell script '
      'instead (its inputs are FV_* variables, never pasted into code)',
      None),
     (['/bin/sh', '-c', 'notify-send {url}'],
-     "a shell's -c text is read as code, so it may not hold a FeedVault placeholder: pass it after the text (sh -c "
+     "a shell's -c text is read as code, so it may not hold a FeedVlt placeholder: pass it after the text (sh -c "
      '\'… "$1"\' sh {url}), or use a shell script (its inputs are FV_* variables)',
      None),
     (['/bin/bash', '-ec', 'echo {url}', 'bash'],
-     "a shell's -c text is read as code, so it may not hold a FeedVault placeholder: pass it after the text (sh -c "
+     "a shell's -c text is read as code, so it may not hold a FeedVlt placeholder: pass it after the text (sh -c "
      '\'… "$1"\' sh {url}), or use a shell script (its inputs are FV_* variables)',
      None),
     (['/bin/sh', '-o', 'errexit', '-c', 'echo {url}'],
-     "a shell's -c text is read as code, so it may not hold a FeedVault placeholder: pass it after the text (sh -c "
+     "a shell's -c text is read as code, so it may not hold a FeedVlt placeholder: pass it after the text (sh -c "
      '\'… "$1"\' sh {url}), or use a shell script (its inputs are FV_* variables)',
      None),
     (['/bin/bash', '--rcfile', 'x', '-c', 'echo {url}'],
-     "a shell's -c text is read as code, so it may not hold a FeedVault placeholder: pass it after the text (sh -c "
+     "a shell's -c text is read as code, so it may not hold a FeedVlt placeholder: pass it after the text (sh -c "
      '\'… "$1"\' sh {url}), or use a shell script (its inputs are FV_* variables)',
      None),
     (['/bin/sh', '-o', '{url}', '-c', 'x'], "'{url}': a placeholder may not be among a shell's options", None),
     (['/usr/bin/env', '-S', 'yt-dlp --exec x', '{url}'],
-     'env -S splits its text into a command: not in a command with a FeedVault placeholder', None),
+     'env -S splits its text into a command: not in a command with a FeedVlt placeholder', None),
     (['/usr/bin/env', '--split-string=yt-dlp {url}'],
-     'env -S splits its text into a command: not in a command with a FeedVault placeholder', None),
+     'env -S splits its text into a command: not in a command with a FeedVlt placeholder', None),
     (['yt-dlp', '--exec', 'notify-send done %(webpage_url)q'], None, 'plain'),
     (['yt-dlp', '--exec=echo %(filepath)q'], None, 'plain'),
     (['gallery-dl', '--exec', 'convert {} {}.png && rm {_path}'], None, 'plain'),
@@ -3513,186 +3513,186 @@ PINNED = [
       'template': 'plain'}),
     (['yt-dlp', '--alias', 'n', '--exec {0}', 'https://example.com/a'], None, 'plain'),
     (['/usr/local/bin/other', '--exec', '{url}'],
-     'other is not a program FeedVault reads the arguments of (a downloader, a shell, Python running a '
-     'downloader, echo, printf), so it may read a FeedVault placeholder as code: use a shell script '
+     'other is not a program FeedVlt reads the arguments of (a downloader, a shell, Python running a '
+     'downloader, echo, printf), so it may read a FeedVlt placeholder as code: use a shell script '
      'instead (its inputs are FV_* variables, never pasted into code)',
      None),
     (['/bin/sh', '-ec', 'notify-send done "$1"', 'sh', '{url}'], None, 'plain'),
     (['/bin/bash', '/home/me/fetch.sh', '{url}'], None, 'plain'),
     (['yt-dlp', '--alias', 'n', '--exec "echo {0}"', '--n', '{url}'],
      "--alias carries what follows it into the options it expands to, a shell's too: not in a command with a "
-     'FeedVault placeholder (use a shell script)',
+     'FeedVlt placeholder (use a shell script)',
      None),
     (['yt-dlp', '--exec', 'notify-send done %(webpage_url)q', '--', '{url}'], None, 'plain'),
     (['/usr/bin/env', '-iS', 'yt-dlp --exec "echo {url}" {url}'],
-     'env -S splits its text into a command: not in a command with a FeedVault placeholder', None),
+     'env -S splits its text into a command: not in a command with a FeedVlt placeholder', None),
     (['/usr/bin/env', '-vS', 'yt-dlp {url}'],
-     'env -S splits its text into a command: not in a command with a FeedVault placeholder', None),
+     'env -S splits its text into a command: not in a command with a FeedVlt placeholder', None),
     (['/usr/bin/env', '-0S', 'yt-dlp {url}'],
-     'env -S splits its text into a command: not in a command with a FeedVault placeholder', None),
+     'env -S splits its text into a command: not in a command with a FeedVlt placeholder', None),
     (['/usr/bin/env', '-i0S', 'yt-dlp {url}'],
-     'env -S splits its text into a command: not in a command with a FeedVault placeholder', None),
+     'env -S splits its text into a command: not in a command with a FeedVlt placeholder', None),
     (['/usr/bin/env', '-iSyt-dlp {url}'],
-     'env -S splits its text into a command: not in a command with a FeedVault placeholder', None),
+     'env -S splits its text into a command: not in a command with a FeedVlt placeholder', None),
     (['/usr/bin/env', '-u', 'NAME', '-S', 'yt-dlp {url}'],
-     'env -S splits its text into a command: not in a command with a FeedVault placeholder', None),
+     'env -S splits its text into a command: not in a command with a FeedVlt placeholder', None),
     (['/usr/bin/env', '-uNAME', '-iS', 'yt-dlp {url}'],
-     'env -S splits its text into a command: not in a command with a FeedVault placeholder', None),
+     'env -S splits its text into a command: not in a command with a FeedVlt placeholder', None),
     (['/usr/bin/env', '--split', 'yt-dlp {url}'],
-     'env -S splits its text into a command: not in a command with a FeedVault placeholder', None),
+     'env -S splits its text into a command: not in a command with a FeedVlt placeholder', None),
     (['/usr/bin/env', '-i', 'yt-dlp', '{url}'], None, 'plain'),
     (['/usr/bin/env', '-i', 'yt-dlp', '--exec', 'echo {url}', '{url}'],
-     "--exec's value can reach a shell, so it may not hold a FeedVault placeholder: use yt-dlp's own fields "
+     "--exec's value can reach a shell, so it may not hold a FeedVlt placeholder: use yt-dlp's own fields "
      "(%(webpage_url)q, %(filepath)q), or a shell script (its inputs are FV_* variables); found {url} in 'echo "
      "{url}'",
      None),
     (['/usr/bin/env', '-u', 'NAME', 'yt-dlp', '{url}'], None, 'plain'),
     (['/usr/bin/env', '-u', 'NAME', 'yt-dlp', '--exec', 'echo {url}', '{url}'],
-     "--exec's value can reach a shell, so it may not hold a FeedVault placeholder: use yt-dlp's own fields "
+     "--exec's value can reach a shell, so it may not hold a FeedVlt placeholder: use yt-dlp's own fields "
      "(%(webpage_url)q, %(filepath)q), or a shell script (its inputs are FV_* variables); found {url} in 'echo "
      "{url}'",
      None),
     (['/usr/bin/env', '-C', '/tmp', 'yt-dlp', '{url}'], None, 'plain'),
     (['/usr/bin/env', '-C', '/tmp', 'yt-dlp', '--exec', 'echo {url}', '{url}'],
-     "--exec's value can reach a shell, so it may not hold a FeedVault placeholder: use yt-dlp's own fields "
+     "--exec's value can reach a shell, so it may not hold a FeedVlt placeholder: use yt-dlp's own fields "
      "(%(webpage_url)q, %(filepath)q), or a shell script (its inputs are FV_* variables); found {url} in 'echo "
      "{url}'",
      None),
     (['/usr/bin/env', '-uS', 'yt-dlp', '{url}'], None, 'plain'),
     (['/usr/bin/env', '-uS', 'yt-dlp', '--exec', 'echo {url}', '{url}'],
-     "--exec's value can reach a shell, so it may not hold a FeedVault placeholder: use yt-dlp's own fields "
+     "--exec's value can reach a shell, so it may not hold a FeedVlt placeholder: use yt-dlp's own fields "
      "(%(webpage_url)q, %(filepath)q), or a shell script (its inputs are FV_* variables); found {url} in 'echo "
      "{url}'",
      None),
     (['/usr/bin/env', '-iu', 'S', '--chdir', '/tmp', 'yt-dlp', '{url}'], None, 'plain'),
     (['/usr/bin/env', '-iu', 'S', '--chdir', '/tmp', 'yt-dlp', '--exec', 'echo {url}', '{url}'],
-     "--exec's value can reach a shell, so it may not hold a FeedVault placeholder: use yt-dlp's own fields "
+     "--exec's value can reach a shell, so it may not hold a FeedVlt placeholder: use yt-dlp's own fields "
      "(%(webpage_url)q, %(filepath)q), or a shell script (its inputs are FV_* variables); found {url} in 'echo "
      "{url}'",
      None),
     (['gallery-dl', '-f', "\x0cE '{url}'", '--', '{url}'],
      "-f's value is a format string that gallery-dl evaluates as Python or reads as a template file when it starts "
-     "with \\f, so there it may not hold a FeedVault placeholder: use gallery-dl's own fields ({_path}, "
+     "with \\f, so there it may not hold a FeedVlt placeholder: use gallery-dl's own fields ({_path}, "
      '{_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* variables); '
      'found {url} in "\\x0cE \'{url}\'"',
      None),
     (['gallery-dl', "-f\x0cE '{url}'", '--', '{url}'],
      "-f's value is a format string that gallery-dl evaluates as Python or reads as a template file when it starts "
-     "with \\f, so there it may not hold a FeedVault placeholder: use gallery-dl's own fields ({_path}, "
+     "with \\f, so there it may not hold a FeedVlt placeholder: use gallery-dl's own fields ({_path}, "
      '{_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* variables); '
      'found {url} in "\\x0cE \'{url}\'"',
      None),
     (['gallery-dl', "--filename=\x0cE '{url}'", '--', '{url}'],
      "--filename's value is a format string that gallery-dl evaluates as Python or reads as a template file when "
-     "it starts with \\f, so there it may not hold a FeedVault placeholder: use gallery-dl's own fields ({_path}, "
+     "it starts with \\f, so there it may not hold a FeedVlt placeholder: use gallery-dl's own fields ({_path}, "
      '{_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* variables); '
      'found {url} in "\\x0cE \'{url}\'"',
      None),
     (['gallery-dl', '--filen', "\x0cE '{url}'", '--', '{url}'],
      "--filename's value is a format string that gallery-dl evaluates as Python or reads as a template file when "
-     "it starts with \\f, so there it may not hold a FeedVault placeholder: use gallery-dl's own fields ({_path}, "
+     "it starts with \\f, so there it may not hold a FeedVlt placeholder: use gallery-dl's own fields ({_path}, "
      '{_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* variables); '
      'found {url} in "\\x0cE \'{url}\'"',
      None),
     (['gallery-dl', "-qf\x0cE '{url}'", '--', '{url}'],
      "-f's value is a format string that gallery-dl evaluates as Python or reads as a template file when it starts "
-     "with \\f, so there it may not hold a FeedVault placeholder: use gallery-dl's own fields ({_path}, "
+     "with \\f, so there it may not hold a FeedVlt placeholder: use gallery-dl's own fields ({_path}, "
      '{_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* variables); '
      'found {url} in "\\x0cE \'{url}\'"',
      None),
     (['gallery-dl', '-qf', "\x0cE '{url}'", '--', '{url}'],
      "-f's value is a format string that gallery-dl evaluates as Python or reads as a template file when it starts "
-     "with \\f, so there it may not hold a FeedVault placeholder: use gallery-dl's own fields ({_path}, "
+     "with \\f, so there it may not hold a FeedVlt placeholder: use gallery-dl's own fields ({_path}, "
      '{_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* variables); '
      'found {url} in "\\x0cE \'{url}\'"',
      None),
     (['gallery-dl', '-f', "\\fE '{url}'", '--', '{url}'],
      "-f's value is a format string that gallery-dl evaluates as Python or reads as a template file when it starts "
-     "with \\f, so there it may not hold a FeedVault placeholder: use gallery-dl's own fields ({_path}, "
+     "with \\f, so there it may not hold a FeedVlt placeholder: use gallery-dl's own fields ({_path}, "
      '{_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* variables); '
      'found {url} in "\\\\fE \'{url}\'"',
      None),
     (['gallery-dl', "-f=\\fE '{url}'", '--', '{url}'],
      "-f's value is a format string that gallery-dl evaluates as Python or reads as a template file when it starts "
-     "with \\f, so there it may not hold a FeedVault placeholder: use gallery-dl's own fields ({_path}, "
+     "with \\f, so there it may not hold a FeedVlt placeholder: use gallery-dl's own fields ({_path}, "
      '{_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* variables); '
      'found {url} in "\\\\fE \'{url}\'"',
      None),
     (['gallery-dl', "-qf=\x0cE '{url}'", '--', '{url}'],
      "-f's value is a format string that gallery-dl evaluates as Python or reads as a template file when it starts "
-     "with \\f, so there it may not hold a FeedVault placeholder: use gallery-dl's own fields ({_path}, "
+     "with \\f, so there it may not hold a FeedVlt placeholder: use gallery-dl's own fields ({_path}, "
      '{_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* variables); '
      'found {url} in "\\x0cE \'{url}\'"',
      None),
     (['gallery-dl', "-N=\\fE '{url}'", '--', '{url}'],
      "-N's value is a format string that gallery-dl evaluates as Python or reads as a template file when it starts "
-     "with \\f, so there it may not hold a FeedVault placeholder: use gallery-dl's own fields ({_path}, "
+     "with \\f, so there it may not hold a FeedVlt placeholder: use gallery-dl's own fields ({_path}, "
      '{_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* variables); '
      'found {url} in "\\\\fE \'{url}\'"',
      None),
     (['gallery-dl', "-qN=\x0cE '{url}'", '--', '{url}'],
      "-N's value is a format string that gallery-dl evaluates as Python or reads as a template file when it starts "
-     "with \\f, so there it may not hold a FeedVault placeholder: use gallery-dl's own fields ({_path}, "
+     "with \\f, so there it may not hold a FeedVlt placeholder: use gallery-dl's own fields ({_path}, "
      '{_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* variables); '
      'found {url} in "\\x0cE \'{url}\'"',
      None),
     (['gallery-dl', '-f', '\x0cT {root}/name.txt', '--', '{url}'],
      "-f's value is a format string that gallery-dl evaluates as Python or reads as a template file when it starts "
-     "with \\f, so there it may not hold a FeedVault placeholder: use gallery-dl's own fields ({_path}, "
+     "with \\f, so there it may not hold a FeedVlt placeholder: use gallery-dl's own fields ({_path}, "
      '{_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* variables); '
      "found {root} in '\\x0cT {root}/name.txt'",
      None),
     (['gallery-dl', '-N', 'post:\x0cF {url}', '--', '{url}'],
      "-N's value is a format string that gallery-dl evaluates as Python or reads as a template file when it starts "
-     "with \\f, so there it may not hold a FeedVault placeholder: use gallery-dl's own fields ({_path}, "
+     "with \\f, so there it may not hold a FeedVlt placeholder: use gallery-dl's own fields ({_path}, "
      '{_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* variables); '
      "found {url} in 'post:\\x0cF {url}'",
      None),
     (['gallery-dl', '-qNpost:\x0cF {url}', '--', '{url}'],
      "-N's value is a format string that gallery-dl evaluates as Python or reads as a template file when it starts "
-     "with \\f, so there it may not hold a FeedVault placeholder: use gallery-dl's own fields ({_path}, "
+     "with \\f, so there it may not hold a FeedVlt placeholder: use gallery-dl's own fields ({_path}, "
      '{_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* variables); '
      "found {url} in 'post:\\x0cF {url}'",
      None),
     (['gallery-dl', '--print', '\x0cM {root}/mod.py:f', '--', '{url}'],
      "--print's value is a format string that gallery-dl evaluates as Python or reads as a template file when it "
-     "starts with \\f, so there it may not hold a FeedVault placeholder: use gallery-dl's own fields ({_path}, "
+     "starts with \\f, so there it may not hold a FeedVlt placeholder: use gallery-dl's own fields ({_path}, "
      '{_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* variables); '
      "found {root} in '\\x0cM {root}/mod.py:f'",
      None),
     (['gallery-dl', '--Print', "\x0cE '{url}'", '--', '{url}'],
      "--Print's value is a format string that gallery-dl evaluates as Python or reads as a template file when it "
-     "starts with \\f, so there it may not hold a FeedVault placeholder: use gallery-dl's own fields ({_path}, "
+     "starts with \\f, so there it may not hold a FeedVlt placeholder: use gallery-dl's own fields ({_path}, "
      '{_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* variables); '
      'found {url} in "\\x0cE \'{url}\'"',
      None),
     (['gallery-dl', '--Print', "file:\\fE '{url}'", '--', '{url}'],
      "--Print's value is a format string that gallery-dl evaluates as Python or reads as a template file when it "
-     "starts with \\f, so there it may not hold a FeedVault placeholder: use gallery-dl's own fields ({_path}, "
+     "starts with \\f, so there it may not hold a FeedVlt placeholder: use gallery-dl's own fields ({_path}, "
      '{_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* variables); '
      'found {url} in "file:\\\\fE \'{url}\'"',
      None),
     (['gallery-dl', '--print-to-file', "\x0cE '{url}'", 'out.txt', '--', '{url}'],
      "--print-to-file's value is a format string that gallery-dl evaluates as Python or reads as a template file "
-     "when it starts with \\f, so there it may not hold a FeedVault placeholder: use gallery-dl's own fields "
+     "when it starts with \\f, so there it may not hold a FeedVlt placeholder: use gallery-dl's own fields "
      '({_path}, {_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* '
      'variables); found {url} in "\\x0cE \'{url}\'"',
      None),
     (['gallery-dl', '--Print-to-file', 'after:\x0cJ {url}', 'out.txt', '--', '{url}'],
      "--Print-to-file's value is a format string that gallery-dl evaluates as Python or reads as a template file "
-     "when it starts with \\f, so there it may not hold a FeedVault placeholder: use gallery-dl's own fields "
+     "when it starts with \\f, so there it may not hold a FeedVlt placeholder: use gallery-dl's own fields "
      '({_path}, {_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* '
      "variables); found {url} in 'after:\\x0cJ {url}'",
      None),
     (['gallery-dl', '--print-to-file', '{id}', '/tmp/\x0cE {url}', '--', '{url}'],
      "--print-to-file's FILE is a format string that gallery-dl evaluates as Python or reads as a template file "
-     "when it starts with \\f, so there it may not hold a FeedVault placeholder: use gallery-dl's own fields "
+     "when it starts with \\f, so there it may not hold a FeedVlt placeholder: use gallery-dl's own fields "
      '({_path}, {_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* '
      "variables); found {url} in '/tmp/\\x0cE {url}'",
      None),
     (['gallery-dl', '--rename-to', "\x0cE '{url}'", '--', '{url}'],
      "--rename-to's value is a format string that gallery-dl evaluates as Python or reads as a template file when "
-     "it starts with \\f, so there it may not hold a FeedVault placeholder: use gallery-dl's own fields ({_path}, "
+     "it starts with \\f, so there it may not hold a FeedVlt placeholder: use gallery-dl's own fields ({_path}, "
      '{_directory}), -D {root}, --download-archive {archive}, or a shell script (its inputs are FV_* variables); '
      'found {url} in "\\x0cE \'{url}\'"',
      None),
@@ -3755,27 +3755,27 @@ PINNED = [
     (['gallery-dl', '-D', '{root}', '--', '{url}'], None, 'plain'),
     (['instaloader', '--', '{target}'], None, 'plain'),
     (['/opt/bin/recorder', '{target}'],
-     'recorder is not a program FeedVault reads the arguments of (a downloader, a shell, Python running a '
-     'downloader, echo, printf), so it may read a FeedVault placeholder as code: use a shell script '
+     'recorder is not a program FeedVlt reads the arguments of (a downloader, a shell, Python running a '
+     'downloader, echo, printf), so it may read a FeedVlt placeholder as code: use a shell script '
      'instead (its inputs are FV_* variables, never pasted into code)',
      None),
     (['/usr/bin/echo', '{target}'], None, 'plain'),
     (['/opt/bin/recorder', '{url}'],
-     'recorder is not a program FeedVault reads the arguments of (a downloader, a shell, Python running a '
-     'downloader, echo, printf), so it may read a FeedVault placeholder as code: use a shell script '
+     'recorder is not a program FeedVlt reads the arguments of (a downloader, a shell, Python running a '
+     'downloader, echo, printf), so it may read a FeedVlt placeholder as code: use a shell script '
      'instead (its inputs are FV_* variables, never pasted into code)',
      None),
     (['/usr/bin/echo', '{url}'], None, 'plain'),
     (['yt-dlp', '--', '{target}'], None, 'plain'),
     (['/opt/bin/recorder', '--evil', '{target}'],
-     'recorder is not a program FeedVault reads the arguments of (a downloader, a shell, Python running a '
-     'downloader, echo, printf), so it may read a FeedVault placeholder as code: use a shell script '
+     'recorder is not a program FeedVlt reads the arguments of (a downloader, a shell, Python running a '
+     'downloader, echo, printf), so it may read a FeedVlt placeholder as code: use a shell script '
      'instead (its inputs are FV_* variables, never pasted into code)',
      None),
     (['/usr/bin/echo', '--evil', '{target}'], None, 'plain'),
     (['/opt/bin/recorder', '--post', '{root}/carol.cooks'],
-     'recorder is not a program FeedVault reads the arguments of (a downloader, a shell, Python running a '
-     'downloader, echo, printf), so it may read a FeedVault placeholder as code: use a shell script '
+     'recorder is not a program FeedVlt reads the arguments of (a downloader, a shell, Python running a '
+     'downloader, echo, printf), so it may read a FeedVlt placeholder as code: use a shell script '
      'instead (its inputs are FV_* variables, never pasted into code)',
      None),
     (['/usr/bin/echo', '--post', '{root}/carol.cooks'], None, 'plain'),
@@ -3833,7 +3833,7 @@ def walked(argv):
 
 def probe(argv, item, at, text):
     """``argv`` with item ``item``'s text from ``at`` on replaced by ``text``,
-    and FeedVault's placeholders anywhere else made plain text: the walker
+    and FeedVlt's placeholders anywhere else made plain text: the walker
     must read it as it reads ``argv``."""
     out = [a if n == item else re.sub(r"\{(target|url|root|data_dir|archive)\}", "x", a) for n, a in enumerate(argv)]
     out[item] = argv[item][:at] + text
@@ -3995,7 +3995,7 @@ def test_a_shell_scripts_dollar_zero_and_fv_script(client, folder, runner, env):
     assert ended(job["id"])["state"] == "done"
     zero, fv_script = out.read_text().splitlines()
     assert re.fullmatch(r"/dev/fd/\d+", zero) and fv_script == str(path)
-    assert f"[feedvault] FV_SCRIPT={path}" in log_of(client, job["id"])
+    assert f"[feedvlt] FV_SCRIPT={path}" in log_of(client, job["id"])
 
 
 def test_the_kernels_reading_of_a_shebang():
@@ -4014,7 +4014,7 @@ def deep(tmp_path, monkeypatch):
     (top / "mid" / "cfg" / "scripts").mkdir(parents=True)
     for d in (top, top / "mid", top / "mid" / "cfg", top / "mid" / "cfg" / "scripts"):
         d.chmod(0o755)
-    monkeypatch.setenv("FEEDVAULT_CONFIG", str(top / "mid" / "cfg" / "config.json"))
+    monkeypatch.setenv("FEEDVLT_CONFIG", str(top / "mid" / "cfg" / "config.json"))
     write(top / "mid" / "cfg" / "scripts", "mine.json", COMMAND)
     yield top
     top.chmod(0o755)
@@ -4050,7 +4050,7 @@ def test_a_folder_above_the_scripts_folder_through_a_symlink_is_checked_where_it
     # cfg is reached through a link in a safe folder; where it leads is open to others.
     (tmp_path / "safe").mkdir(mode=0o755)
     (tmp_path / "safe" / "cfg").symlink_to(deep / "mid" / "cfg")
-    monkeypatch.setenv("FEEDVAULT_CONFIG", str(tmp_path / "safe" / "cfg" / "config.json"))
+    monkeypatch.setenv("FEEDVLT_CONFIG", str(tmp_path / "safe" / "cfg" / "config.json"))
     assert scripts.get("mine")["refused"] is None
     (deep / "mid").chmod(0o777)
     try:

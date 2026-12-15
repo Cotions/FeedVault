@@ -90,7 +90,7 @@ def person_with(client, name, handle):
 
 
 def test_a_database_of_version_24_migrates(tmp_path, monkeypatch):
-    path = str(tmp_path / "feedvault.db")
+    path = str(tmp_path / "feedvlt.db")
     with monkeypatch.context() as mp:
         mp.setattr(db, "MIGRATIONS", db.MIGRATIONS[:24])
         db.migrate(path)
@@ -310,7 +310,7 @@ def test_served_cached_for_good_and_only_to_this_dashboard(env, client):
         assert "immutable" in r.headers["Cache-Control"] and "max-age=31536000" in r.headers["Cache-Control"]
         assert Image.open(io.BytesIO(r.data)).size == size
         assert client.get(f"/media/avatars/{file}", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
-    for bad in (f"{name}.jpg", f"{name}-48.webp", f"{name}-300-96.webp", "..%2Ffeedvault.db", f"{name[:-1]}.webp", f"{'0' * 20}.webp"):
+    for bad in (f"{name}.jpg", f"{name}-48.webp", f"{name}-300-96.webp", "..%2Ffeedvlt.db", f"{name[:-1]}.webp", f"{'0' * 20}.webp"):
         assert client.get(f"/media/avatars/{bad}").status_code == 404
 
 

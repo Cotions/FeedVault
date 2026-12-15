@@ -78,18 +78,18 @@ def test_a_downloaded_picture_never_reaches_ghostscript(tmp_path, monkeypatch):
     assert hashing.dimensions(str(src)) == (None, None)
 
 
-def test_no_page_of_feedvault_can_be_framed(env, client):
+def test_no_page_of_feedvlt_can_be_framed(env, client):
     # Framed under another site's page, the dashboard's own clicks (Empty
     # trash, Run) would pass every origin check.
     gallery_dl_case("twitter/photo", env["media"])
     scanner.scan(env["roots"])
     for r in (client.get("/"), client.get("/settings"), client.get("/api/stats", headers=H),
-              client.get("/userscript/feedvault.user.js"), client.get("/media/1")):
+              client.get("/userscript/feedvlt.user.js"), client.get("/media/1")):
         assert r.headers["X-Frame-Options"] == "DENY"
         assert "frame-ancestors 'none'" in r.headers["Content-Security-Policy"]
 
 
-def test_the_dashboard_loads_its_fonts_from_feedvault_only(env, client, monkeypatch):
+def test_the_dashboard_loads_its_fonts_from_feedvlt_only(env, client, monkeypatch):
     # #148: the fonts came from Google Fonts. Now the build's woff2 files,
     # served from dist/assets as fonts, and the pages' policy allows no other
     # origin's font. A file's own stricter policy (default-src 'none') is kept.
@@ -128,13 +128,13 @@ def test_media_refused_to_other_sites(env, client):
         assert r.status_code == 200
         assert r.headers["Cross-Origin-Resource-Policy"] == "same-origin"
     # The userscript is installed from a link anywhere.
-    assert client.get("/userscript/feedvault.user.js", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 200
+    assert client.get("/userscript/feedvlt.user.js", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 200
     # The dashboard's own pages still open from a link anywhere.
     assert client.get("/trash", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 200
     assert client.get("/trash/x", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 200
 
 
-def test_the_bookmarklet_page_opens_from_anywhere_but_saves_only_from_feedvault(env, client, monkeypatch):
+def test_the_bookmarklet_page_opens_from_anywhere_but_saves_only_from_feedvlt(env, client, monkeypatch):
     # #165 C: the bookmarklet opens /links/add from any site, in a window of
     # its own. The page is the dashboard (never framed); the save is its own
     # same-origin call, which another site still cannot make.
@@ -292,7 +292,7 @@ def test_a_poster_swapped_for_a_symlink_out_of_the_roots_is_never_served(env, cl
 def test_a_symlink_into_the_trash_is_never_served(env, client):
     base = _one_post(env)
     [m] = _media_of(client, "instagram/P1")
-    trashed = env["media"] / ".feedvault-trash" / "alice" / "x.jpg"
+    trashed = env["media"] / ".feedvlt-trash" / "alice" / "x.jpg"
     trashed.parent.mkdir(parents=True)
     shutil.copyfile(base + ".jpg", trashed)
     _swap_for_link(base + ".jpg", trashed)

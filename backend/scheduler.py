@@ -9,7 +9,7 @@ is never queued twice. Settings → Sync can pause them all
 
 When a source is due (all times are UTC seconds, as last_sync_at):
 
-- never synced, or its last sync was interrupted (FeedVault stopped while
+- never synced, or its last sync was interrupted (FeedVlt stopped while
   it ran): now;
 - else when its last sync ended (last_sync_at, whatever the outcome) plus
   its delay. The delay is the schedule's interval (1 h, 24 h, 7 days);
@@ -19,7 +19,7 @@ When a source is due (all times are UTC seconds, as last_sync_at):
   8 h… before trying again, never a tight loop; a sync that works brings
   it back to its interval.
 
-A due time long past (FeedVault was off) is only due: the source runs once
+A due time long past (FeedVlt was off) is only due: the source runs once
 at startup, not once per missed slot, since its next time counts from the
 end of that sync.
 
@@ -215,7 +215,7 @@ def tick(now=None):
             _note(sid, why, now)
             continue
         if _stop is not None and _stop.is_set():
-            break                              # FeedVault is stopping: its jobs too
+            break                              # FeedVlt is stopping: its jobs too
         try:
             job = sync.sync(sid, scheduled=True)
         except (sync.Busy, sync.NotSynced, sync.ProfileOnly):     # changed since the list was read

@@ -238,7 +238,7 @@ def test_worker_steps_aside_during_the_dhash_phase(env, monkeypatch):
 
 
 def test_migration_5_keeps_content_hashes(tmp_path, monkeypatch):
-    path = str(tmp_path / "feedvault.db")
+    path = str(tmp_path / "feedvlt.db")
     with monkeypatch.context() as mp:
         mp.setattr(db, "MIGRATIONS", db.MIGRATIONS[:4])
         db.init(path)

@@ -11,11 +11,11 @@ import zlib from "node:zlib";
 import config, { compressed, precompressed } from "../vite.config.js";
 
 test("the build has the precompressed plugin", () => {
-  assert.ok(config.plugins.flat().some(p => p?.name === "feedvault-precompressed"));
+  assert.ok(config.plugins.flat().some(p => p?.name === "feedvlt-precompressed"));
 });
 
 test("each copy decodes to the file", () => {
-  const data = Buffer.from("const feed = () => 'FeedVault';\n".repeat(500));
+  const data = Buffer.from("const feed = () => 'FeedVlt';\n".repeat(500));
   const out = compressed(data);
   assert.deepEqual(zlib.brotliDecompressSync(out[".br"]), data);
   assert.deepEqual(zlib.gunzipSync(out[".gz"]), data);

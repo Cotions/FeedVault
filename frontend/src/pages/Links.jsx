@@ -49,7 +49,7 @@ import { Gap } from "../components/WinGap";
      the button is that person, given it in one click, and the picker
      (the card's menu) shows them first.
    - Downloads (?download=todo, done or all; the tab counts what is to
-     do): the links to download with another app, whoever's. FeedVault
+     do): the links to download with another app, whoever's. FeedVlt
      never downloads from Links: "to download" and "downloaded" are the
      user's notes. Filters holds two more selects there: Status (To
      download, the default | Downloaded | All) and Has a person (Anyone | With
@@ -529,7 +529,7 @@ export default function Links() {
         {unsortedLinks > 0 && <span className="links-tab-count">{fmtInt(unsortedLinks)}</span>}
       </button>
       <button type="button" {...tab(downloadsView, { download: "todo", person: typeof person === "number" ? person : null, kind: null })}
-              title="The links to download with another app: FeedVault only keeps the note">
+              title="The links to download with another app: FeedVlt only keeps the note">
         Downloads
         {downloadLinks > 0 && <span className="links-tab-count">{fmtInt(downloadLinks)}</span>}
       </button>
@@ -789,7 +789,7 @@ const marksOf = l => ({ download: l.download_at != null, downloaded: l.downloade
    count; ``none`` when it changed nothing). */
 const BULK_MARKS = {
   move: { marks: { download: true }, label: "Move to Downloads", icon: "download", done: "moved to Downloads", none: "Already in Downloads",
-          title: "Links to download with another app: FeedVault only keeps the note" },
+          title: "Links to download with another app: FeedVlt only keeps the note" },
   done: { marks: { downloaded: true }, label: "Mark downloaded", icon: "check", done: "marked downloaded", none: "Already downloaded",
           title: "Downloaded, with another app; one that is not a download becomes one" },
   todo: { marks: { downloaded: false }, label: "Mark to download", icon: "undo", done: "marked to download", none: "None of them was downloaded",

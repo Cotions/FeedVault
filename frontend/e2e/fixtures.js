@@ -64,7 +64,7 @@ export const test = base.extend({
     // the folds clears these keys first.
     await context.addInitScript(() => {
       try {
-        for (const k of ["feedvault.sidebarMore", "feedvault.creatorsSources"]) {
+        for (const k of ["feedvlt.sidebarMore", "feedvlt.creatorsSources"]) {
           if (localStorage.getItem(k) === null) localStorage.setItem(k, "1");
         }
       } catch { /* a page without storage */ }
@@ -339,7 +339,7 @@ export async function keepTrashUndo(page, { keep, trash, undo }) {
 // What make_demo.py --stress and stress.js made: { post, author,
 // collection, person } (global-setup.js).
 export function stressData() {
-  return JSON.parse(process.env.FEEDVAULT_E2E_STRESS || "null");
+  return JSON.parse(process.env.FEEDVLT_E2E_STRESS || "null");
 }
 
 // Findings the layout checks let through, each with its reason. A rule
@@ -1220,7 +1220,7 @@ export async function fakeBioImport(page, { found = null } = {}) {
     const person = Number(new URL(route.request().url()).pathname.split("/")[3]);
     const out = { saved: 0, already: 0, shared: 0, dropped: 0, over: 0 };
     for (const link of found) {
-      const r = await page.request.post("/api/links", { headers: { "X-FeedVault": "1" }, data: { ...link, person } });
+      const r = await page.request.post("/api/links", { headers: { "X-FeedVlt": "1" }, data: { ...link, person } });
       out[r.ok() ? "saved" : r.status() === 409 ? "already" : "dropped"] += 1;
     }
     return out;
@@ -1259,7 +1259,7 @@ export async function openFold(page, title) {
 // The browsers GET /api/open/browsers lists, as if installed (the test
 // instance's PATH is empty: it finds none; the default stays the
 // backend's), and POST /api/open answered here with ``answer``, never by
-// the backend (which refuses every launch anyway: FEEDVAULT_NO_LAUNCH=1,
+// the backend (which refuses every launch anyway: FEEDVLT_NO_LAUNCH=1,
 // harness.js). Returns the bodies POST /api/open was sent.
 export const OPEN_BROWSERS = [
   { id: "firefox", name: "Firefox", flatpak: false, profiles: ["default", "work"] },

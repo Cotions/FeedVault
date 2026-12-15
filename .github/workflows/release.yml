@@ -67,24 +67,24 @@ jobs:
       - name: Smoke test the binary
         env:
           SMOKE_VERSION: ${{ steps.v.outputs.version }}
-        run: scripts/smoke_test.sh ./dist/feedvault
+        run: scripts/smoke_test.sh ./dist/feedvlt
 
       - name: Package
         env:
           V: ${{ steps.v.outputs.version }}
         run: |
           set -euo pipefail
-          NAME="feedvault-${V}-linux-x86_64"
+          NAME="feedvlt-${V}-linux-x86_64"
           mkdir -p "release/$NAME"
-          cp dist/feedvault "release/$NAME/feedvault"
+          cp dist/feedvlt "release/$NAME/feedvlt"
           cp README.md "release/$NAME/README.md"
-          cp packaging/feedvault.svg "release/$NAME/feedvault.svg"
-          cp packaging/FeedVault.desktop "release/$NAME/FeedVault.desktop.template"
+          cp packaging/feedvlt.svg "release/$NAME/feedvlt.svg"
+          cp packaging/FeedVlt.desktop "release/$NAME/FeedVlt.desktop.template"
           tar -czf "release/${NAME}.tar.gz" -C release "$NAME"
           rm -r "release/$NAME"
-          cp dist/feedvault release/feedvault-linux-x86_64
+          cp dist/feedvlt release/feedvlt-linux-x86_64
           cd release
-          sha256sum feedvault-linux-x86_64 "${NAME}.tar.gz" > SHA256SUMS.txt
+          sha256sum feedvlt-linux-x86_64 "${NAME}.tar.gz" > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -121,11 +121,11 @@ jobs:
           ## Install (Linux x86_64)
 
           \`\`\`bash
-          curl -L -o feedvault \\
-            https://github.com/${GITHUB_REPOSITORY}/releases/download/${V}/feedvault-linux-x86_64
-          chmod +x feedvault
-          mkdir -p ~/.local/bin && mv feedvault ~/.local/bin/feedvault
-          feedvault
+          curl -L -o feedvlt \\
+            https://github.com/${GITHUB_REPOSITORY}/releases/download/${V}/feedvlt-linux-x86_64
+          chmod +x feedvlt
+          mkdir -p ~/.local/bin && mv feedvlt ~/.local/bin/feedvlt
+          feedvlt
           \`\`\`
 
           The dashboard opens at http://localhost:3380. The one file carries its own
@@ -133,8 +133,8 @@ jobs:
           gallery-dl, yt-dlp) and ffmpeg are not in it: install the ones you use, and
           Settings finds them on your PATH.
 
-          Config is \`~/.config/feedvault/config.json\`, the same file a source checkout
-          reads: do not run both at once. \`feedvault-${V}-linux-x86_64.tar.gz\` holds the
+          Config is \`~/.config/feedvlt/config.json\`, the same file a source checkout
+          reads: do not run both at once. \`feedvlt-${V}-linux-x86_64.tar.gz\` holds the
           same binary with the README, the icon and a desktop entry template.
 
           Check your download against \`SHA256SUMS.txt\`:
@@ -144,5 +144,5 @@ jobs:
           \`\`\`
           EOF
           gh release create "$V" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "FeedVault $V" --notes-file ../notes.md --generate-notes \
-            feedvault-linux-x86_64 "feedvault-${V}-linux-x86_64.tar.gz" SHA256SUMS.txt
+            --title "FeedVlt $V" --notes-file ../notes.md --generate-notes \
+            feedvlt-linux-x86_64 "feedvlt-${V}-linux-x86_64.tar.gz" SHA256SUMS.txt

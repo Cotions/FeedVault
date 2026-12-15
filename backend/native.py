@@ -1,16 +1,16 @@
-"""FeedVault's Rust part (native/, built by cargo): two files, found in the
-bundle when frozen (packaging/feedvault.spec), else in native/target/release.
+"""FeedVlt's Rust part (native/, built by cargo): two files, found in the
+bundle when frozen (packaging/feedvlt.spec), else in native/target/release.
 
-- ``feedvault-front``: the server on the public port (start_front). It
+- ``feedvlt-front``: the server on the public port (start_front). It
   serves the media files itself and hands every other request to the Flask
   app, which listens on a loopback port of its own. It reads the library
   the backend has open from its stdin (publish), and what the trash holds
   (trash.on_usage), and exits when the backend does (its stdin closes).
-- ``libfeedvault_native.so``: the dHash near-match lookup of duplicates.py
+- ``libfeedvlt_native.so``: the dHash near-match lookup of duplicates.py
   (near_pairs, stars), loaded with ctypes. ctypes lets go of Python's lock
   for the call: the request threads run while it compares.
 
-There is no fallback to a Python version: a FeedVault without its native
+There is no fallback to a Python version: a FeedVlt without its native
 part does not start (NotBuilt says how to build it).
 """
 import ctypes
@@ -21,8 +21,8 @@ import threading
 
 import config
 
-FRONT = "feedvault-front"
-LIBRARY = "libfeedvault_native.so"
+FRONT = "feedvlt-front"
+LIBRARY = "libfeedvlt_native.so"
 
 
 class NotBuilt(RuntimeError):
@@ -36,9 +36,9 @@ def folder():
 def path(name):
     found = os.path.join(folder(), name)
     if not os.path.isfile(found):
-        how = ("this FeedVault build is incomplete; build it again with ./bundle.sh" if config.FROZEN else
+        how = ("this FeedVlt build is incomplete; build it again with ./bundle.sh" if config.FROZEN else
                "build it with `cargo build --release` in native/ (./run.sh and ./bundle.sh do it)")
-        raise NotBuilt(f"FeedVault's native part is missing ({found}): {how}")
+        raise NotBuilt(f"FeedVlt's native part is missing ({found}): {how}")
     return found
 
 
@@ -124,13 +124,13 @@ def stars(links):
 # ---------------------------------------------------------------------------
 
 # How often the front's idea of ffmpeg is checked against thumbs.have_ffmpeg()
-# (seconds): an ffmpeg installed (or removed) while FeedVault runs changes a
+# (seconds): an ffmpeg installed (or removed) while FeedVlt runs changes a
 # video's cover URL, here as in the backend, without a restart.
 FFMPEG_POLL = 5
 
 
 class Front:
-    """The running feedvault-front: its process and the pipe to its stdin."""
+    """The running feedvlt-front: its process and the pipe to its stdin."""
 
     def __init__(self, proc):
         self.proc = proc
@@ -206,7 +206,7 @@ def library_state():
 
 
 def start_front(listener, upstream_port, on_exit):
-    """Start feedvault-front on ``listener`` (a bound, listening socket,
+    """Start feedvlt-front on ``listener`` (a bound, listening socket,
     which it takes over) in front of the Flask app on ``upstream_port``.
     ``on_exit(code)`` is called if it stops on its own. The library it
     serves follows config writes and db.init (config.library_changed)."""

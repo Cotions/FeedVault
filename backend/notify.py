@@ -143,7 +143,7 @@ def desktop(text):
     body = health.scrub(text, TEXT_MAX)
     if not exe or not body:
         return None
-    argv = [exe, "--app-name=FeedVault", "--", "FeedVault", _escape(body)]
+    argv = [exe, "--app-name=FeedVlt", "--", "FeedVlt", _escape(body)]
     t = threading.Thread(target=_send, args=(argv,), name="notify-send", daemon=True)
     t.start()
     return t

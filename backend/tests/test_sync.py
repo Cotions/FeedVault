@@ -264,7 +264,7 @@ def test_first_sync_starts_after_the_newest_indexed_post(env, client, fake):
     assert (job["state"], job["message"], job["result"]["added"]) == ("done", "2 new posts", 2)
     log = [ln["text"] for ln in jobs.log(job["id"])["lines"]]
     assert any("starting after its newest indexed post, 2024-06-03 12:00 UTC" in t for t in log)
-    # Seeded with the newest posted_at FeedVault had, then moved on by instaloader.
+    # Seeded with the newest posted_at FeedVlt had, then moved on by instaloader.
     runs = fake.runs()
     assert len(runs) == 1
     st = stamps(env)
@@ -514,10 +514,10 @@ def test_trashed_posts_newer_than_the_stamp_go_back_to_the_trash(env, client, fa
     assert db.saved_ids(db.connect(), ["instagram:CPOSTA00001", "instagram:CPOSTB00001"]) == ["instagram:CPOSTA00001"]
     assert not any("CPOSTB00001" in n for n in os.listdir(folder))
     log = [ln["text"] for ln in get(client, f"/api/jobs/{job['id']}/log")["lines"]]
-    assert "[feedvault] 1 trashed post came back with this sync (instaloader keeps no list of deleted posts): " \
+    assert "[feedvlt] 1 trashed post came back with this sync (instaloader keeps no list of deleted posts): " \
            "back in the trash" in log
     # #41.3: one trash entry, the one it was deleted with.
-    assert "[feedvault] 1 of them kept its first trash entry, with the files it was deleted with; " \
+    assert "[feedvlt] 1 of them kept its first trash entry, with the files it was deleted with; " \
            "the copy this sync downloaded was deleted" in log
     [entry] = [e for e in get(client, "/api/trash/items")["entries"] if e["post"] == "instagram:CPOSTB00001"]
     assert entry["at"] == first["at"] and entry["key"] == first["key"] and not entry["missing"]
@@ -540,7 +540,7 @@ def test_trashed_post_brought_back_can_be_purged_as_one_entry(env, client, fake)
     s, folder = _trashed_between(env, client, fake)
     sync_now(client, s["id"])
     [entry] = _entries(client)
-    trash_dir = env["media"] / ".feedvault-trash"
+    trash_dir = env["media"] / ".feedvlt-trash"
     assert any("CPOSTB00001" in n for _, _, names in os.walk(trash_dir) for n in names)
     r = post(client, "/api/trash/purge", {"keys": [entry["key"]]})
     assert r["entries"] == 1 and r["errors"] == []
@@ -553,7 +553,7 @@ def test_trashed_post_whose_first_entry_lost_a_file_keeps_both(env, client, fake
     """The first entry is not whole (a file taken out of the trash by hand):
     the sync's copy is all there is of that file, so it stays."""
     s, folder = _trashed_between(env, client, fake)
-    trash_dir = env["media"] / ".feedvault-trash"
+    trash_dir = env["media"] / ".feedvlt-trash"
     [jpg] = [os.path.join(d, n) for d, _, names in os.walk(trash_dir) for n in names
              if "CPOSTB00001" in n and n.endswith(".jpg")]
     os.remove(jpg)
@@ -641,7 +641,7 @@ def test_trashed_post_quit_while_instaloader_writes_it_goes_back_at_the_next_sta
 
 def test_metadata_that_cannot_be_read_now_is_not_taken_for_cut(env, client, fake, monkeypatch):
     """#77: only a .json.xz whose content is wrong is taken for one instaloader
-    was stopped writing; one FeedVault cannot open (permissions, I/O) stays."""
+    was stopped writing; one FeedVlt cannot open (permissions, I/O) stays."""
     s, folder = _trashed_between(env, client, fake)
     mark = env["tmp"] / "stalled"
     data = json.loads(fake.data.read_text())
@@ -661,7 +661,7 @@ def test_metadata_that_cannot_be_read_now_is_not_taken_for_cut(env, client, fake
         meta.chmod(0o644)
 
 
-# A FeedVault that starts a sync, then dies once instaloader has brought B back.
+# A FeedVlt that starts a sync, then dies once instaloader has brought B back.
 CRASHER = """
 import os, signal, sys
 sys.path[:0] = [{backend!r}, {tests!r}]
@@ -781,7 +781,7 @@ def test_classify():
     assert sync.classify(lines("x: Please wait a few minutes before you try again."))[0] == "rate_limited"
     assert sync.classify(lines("Profile x does not exist.", "The most similar profile is: x_."))[0] == "not_found"
     assert sync.classify(lines("x: Private but not followed."))[0] == "private"
-    assert sync.classify(lines("x: Login required.", "[feedvault] indexing /m/x")) == ("login_required", "x: Login required.")
+    assert sync.classify(lines("x: Login required.", "[feedvlt] indexing /m/x")) == ("login_required", "x: Login required.")
     assert sync.classify(lines("Redirected to login page. Use --login or --load-cookies."))[0] == "login_required"
     assert sync.classify(lines("Session file does not exist yet - Logging in."))[0] == "login_required"
     # As a real anonymous run answered: blocked, then "does not exist".
@@ -789,7 +789,7 @@ def test_classify():
         "JSON Query to graphql/query: 403 Forbidden when accessing https://www.instagram.com/graphql/query "
         "[retrying; skip with ^C]", "nasa: Profile nasa does not exist.", "", "Errors or warnings occurred:",
         "nasa: Profile nasa does not exist."))[0] == "login_required"
-    assert sync.classify(lines("something odd", "Traceback: boom", "[feedvault] indexing /m/x")) == \
+    assert sync.classify(lines("something odd", "Traceback: boom", "[feedvlt] indexing /m/x")) == \
         ("generic", "Traceback: boom")
     assert sync.classify([]) == ("generic", None)
 
@@ -899,7 +899,7 @@ def test_a_generic_failures_line_is_never_the_saved_session(env, client, fake, m
     fake.set(carol_profile(new=0))
     s = add_source(client)
     _failing_with(monkeypatch, ["Retrieving posts from profile someprofile.", "", "someprofile: something new",
-                                "Saved session to <private path>", "[feedvault] indexing /some/folder"])
+                                "Saved session to <private path>", "[feedvlt] indexing /some/folder"])
     job = sync_now(client, s["id"])
     assert (job["result"]["error"], job["result"]["line"]) == ("generic", "someprofile: something new")
     assert job["message"] == "instaloader failed: someprofile: something new"

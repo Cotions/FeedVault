@@ -3,7 +3,7 @@ import { accountText, matches } from "./people.js";
 import { linkLabel } from "./links.js";
 
 /* The header's search box searches the page it is on, when that page has
-   something to search (as ChannelVault's does): Creators (people, accounts
+   something to search (as VidVlt's does): Creators (people, accounts
    and links) and Links. Each keeps the search in its own `?q=`, so reload and Back restore
    it. Anywhere else the box searches the Feed, as it always did: typing
    there opens the Feed with `?q=`.

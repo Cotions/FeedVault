@@ -1,7 +1,7 @@
 """instaloader's metadata files, slimmed and compressed.
 
 instaloader writes Instagram's whole answer beside each post: tens of
-kilobytes, most of it nothing FeedVault reads (parsers.instaloader.slim says
+kilobytes, most of it nothing FeedVlt reads (parsers.instaloader.slim says
 what it keeps). A slim file holds what the parser reads and is
 xz-compressed, a few hundred bytes.
 
@@ -32,7 +32,7 @@ removed), is counted and listed, and the run goes on. Stopped between 4 and
 5, a post has both files: the parser reads the ``.json.xz`` and takes the
 ``.json`` as its side file, and the next run removes the ``.json`` once it
 has read the ``.json.xz`` as the same post. A temporary file a killed
-FeedVault left (``.<name>.<random>.feedvault-slim.tmp``, which no scan
+FeedVlt left (``.<name>.<random>.feedvlt-slim.tmp``, which no scan
 reads) is removed by the next run that reads its folder.
 
 Only regular files in the folders a scan walks under the media roots (no
@@ -65,7 +65,7 @@ GROUP = "instaloader"                          # sync.GROUP: never while instalo
 MAX_BYTES = 64 * 2**20                         # bigger, compressed or not, is not a file instaloader wrote
 FAILED_KEPT = 20                               # failures listed in a result
 CHUNK = 50                                     # files rewritten per hold of db.write_lock
-TMP = ".feedvault-slim.tmp"
+TMP = ".feedvlt-slim.tmp"
 INFO = ".info.json"                            # yt-dlp's: never instaloader's
 # A slim file is a few kilobytes: a small dictionary compresses it as well as
 # the default 8 MiB one, without that much memory set up for every file.
@@ -160,7 +160,7 @@ def examine(path):
     """What there is to do with a ``.json`` or ``.json.xz``: (True, a
     _Todo) for an instaloader file to rewrite, (True, None) for one that is
     slim and compressed already, (False, None) for a file that is not
-    instaloader's, or not one FeedVault reads a post or a profile from.
+    instaloader's, or not one FeedVlt reads a post or a profile from.
     Changes nothing. Raises Failed, or one of FILE_ERRORS for a file that
     cannot be read."""
     try:
@@ -218,7 +218,7 @@ def _write(todo):
             f.flush()
             try:
                 os.fchown(f.fileno(), st.st_uid, st.st_gid)
-            except PermissionError:            # another user's file: it becomes FeedVault's
+            except PermissionError:            # another user's file: it becomes FeedVlt's
                 pass
             try:
                 os.fchmod(f.fileno(), stat.S_IMODE(st.st_mode))
@@ -552,7 +552,7 @@ def fmt_bytes(n):
 def _build(params):
     if not config.load()["media_roots"]:
         raise jobs.BadRequest("add a media root in Settings first")
-    return {"tool": "feedvault", "args": [KIND, params["mode"]]}
+    return {"tool": "feedvlt", "args": [KIND, params["mode"]]}
 
 
 def _run(params, note, stopped):

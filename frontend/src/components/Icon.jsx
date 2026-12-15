@@ -1,4 +1,4 @@
-/* Inline stroke icons, same set and stroke weight as ChannelVault. Sized by
+/* Inline stroke icons, same set and stroke weight as VidVlt. Sized by
    `size`, coloured by currentColor so they inherit the surrounding text. */
 
 const PATHS = {

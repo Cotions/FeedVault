@@ -1,4 +1,4 @@
-"""FeedVault backend: a catalog of downloaded social posts.
+"""FeedVlt backend: a catalog of downloaded social posts.
 
 Run from source with ./run.sh, or directly: python backend/app.py
 """
@@ -88,13 +88,13 @@ app.config["MAX_CONTENT_LENGTH"] = MAX_BODY
 app.url_map.converters["int"] = IdConverter
 
 # ---------------------------------------------------------------------------
-# Origin lockdown (same design as ChannelVault)
+# Origin lockdown (same design as VidVlt)
 #
 # The server binds to 127.0.0.1, but any website open in the same browser can
 # still script requests to localhost. Two rules close that off without a login:
 #
 #   1. The Host header must name this machine, which blocks DNS rebinding.
-#   2. Every /api request must carry X-FeedVault, whatever the method. A
+#   2. Every /api request must carry X-FeedVlt, whatever the method. A
 #      cross-origin page cannot add a custom header without a CORS preflight,
 #      and no CORS is ever granted. The dashboard is same-origin and the
 #      userscript uses GM_xmlhttpRequest, so both can send it.
@@ -109,10 +109,10 @@ app.url_map.converters["int"] = IdConverter
 # ---------------------------------------------------------------------------
 
 ALLOWED_HOSTS = {"localhost", "127.0.0.1", "[::1]"}
-CSRF_HEADER = "X-FeedVault"
+CSRF_HEADER = "X-FeedVlt"
 
 # (endpoint, method) another site may reach: exactly the userscript's calls
-# (userscript/feedvault.user.js; test_foreign_origin checks the two agree).
+# (userscript/feedvlt.user.js; test_foreign_origin checks the two agree).
 FOREIGN_ALLOWED = frozenset({
     ("saved", "POST"),                 # POST /api/saved
     ("save_post", "POST"),             # POST /api/save
@@ -127,8 +127,8 @@ FOREIGN_ALLOWED = frozenset({
     ("import_links", "POST"),          # POST /api/links/import (a link-in-bio page's links, insert-only)
     ("create_link", "POST"),           # POST /api/links (the "Add this page" menu command)
 })
-FOREIGN_REFUSED = "this can only be called from FeedVault's own dashboard"
-FOREIGN_LOGIN = "this source syncs with a login, which only FeedVault's own dashboard can start"
+FOREIGN_REFUSED = "this can only be called from FeedVlt's own dashboard"
+FOREIGN_LOGIN = "this source syncs with a login, which only FeedVlt's own dashboard can start"
 FOREIGN_LINK = "from another site, a link is saved with a url and a title only, to no one"
 
 # The profile a page was loaded in (its id). A tab left open across a profile
@@ -136,7 +136,7 @@ FOREIGN_LINK = "from another site, a link is saved with a url and a title only, 
 # a request that changes something and names another profile than the active
 # one is answered 409 with profile_switched, and the dashboard reloads. The
 # userscript sends none: what it saves goes to the active profile.
-PROFILE_HEADER = "X-FeedVault-Profile"
+PROFILE_HEADER = "X-FeedVlt-Profile"
 PROFILE_SWITCHED = "another profile is active now; reload the page"
 # Fine from any tab: the switch itself, and quitting.
 PROFILE_FREE = frozenset({"activate_profile", "quit_app"})
@@ -150,7 +150,7 @@ def _host_only(host_header):
 
 
 def _foreign_origin():
-    """Whether the request comes from a page that is not FeedVault's: an
+    """Whether the request comes from a page that is not FeedVlt's: an
     Origin not on this machine, or a browser saying it is cross-site. The
     userscript's requests from instagram.com are; the dashboard's are not
     (nor the Vite dev server's, on another port of this machine)."""
@@ -183,10 +183,10 @@ def _origin_guard():
     return None
 
 
-# No page of FeedVault's may be framed: under another site's page, a click
+# No page of FeedVlt's may be framed: under another site's page, a click
 # on the dashboard (Empty trash, Run) would pass every check above.
 NO_FRAMES = "frame-ancestors 'none'"
-# And the dashboard's fonts come from FeedVault only (#148: they came from
+# And the dashboard's fonts come from FeedVlt only (#148: they came from
 # Google Fonts, which saw every page load). A response with a policy of its
 # own (a file's: default-src 'none') keeps it, stricter already.
 OWN_FONTS = "font-src 'self'"
@@ -604,7 +604,7 @@ def _instagram_post(body):
 def save_post():
     """The userscript's Save button: one Instagram post by shortcode only
     (save.py), or one post of another site save_tools.PLATFORMS lists by its
-    link only, parsed strictly (save_tools.py). A post FeedVault already has
+    link only, parsed strictly (save_tools.py). A post FeedVlt already has
     is answered without running anything (where the link says its id)."""
     answer, status = _save_one(request.get_json(silent=True))
     return jsonify(answer), status
@@ -637,7 +637,7 @@ def save_capture_post():
 def save_posts():
     """The userscript's Save for the posts picked on a page: each as POST
     /api/save takes one, answered in the same order as it answers one. The
-    Instagram posts FeedVault lacks run as one job (save.submit_batch); a
+    Instagram posts FeedVlt lacks run as one job (save.submit_batch); a
     link's post as its own, as there."""
     body = request.get_json(silent=True)
     posts = body.get("posts") if isinstance(body, dict) and set(body) == {"posts"} else None
@@ -2760,7 +2760,7 @@ def _public_config(cfg):
             "platforms": sources.known_platforms(db.connect(), cfg),
             # Creators' card borders by rating (config.rating_colors).
             "rating_colors": config.rating_colors(cfg),
-            # Where a link opens (openlink.py): null is the browser showing FeedVault.
+            # Where a link opens (openlink.py): null is the browser showing FeedVlt.
             "open_links": openlink.setting(cfg),
             # yt-dlp's metadata mode none embeds with it (sync.yt_dlp_mode).
             "ffmpeg": thumbs.have_ffmpeg(),
@@ -2973,7 +2973,7 @@ def _profile_counts(data_dir, live=None):
     none yet, None for what cannot be read (a database from before the
     table, an unmounted disk). ``live``: the open connection, for the
     active profile."""
-    path = os.path.join(data_dir, "feedvault.db")
+    path = os.path.join(data_dir, "feedvlt.db")
     if live is None and not os.path.isfile(path):
         return 0, 0
     conn, out = None, []
@@ -3090,7 +3090,7 @@ def delete_profile(pid):
 def _open_library(cfg):
     """Point the process at ``cfg``'s library (the active profile's), as a
     start does: its database (made or migrated), the user data read back
-    into its empty tables, the jobs and syncs a stopped FeedVault left."""
+    into its empty tables, the jobs and syncs a stopped FeedVlt left."""
     db.init(config.db_path(cfg))
     userdata.restore_all(db.connect(), cfg["data_directory"])
     news.ensure(db.connect())
@@ -3322,7 +3322,7 @@ def cancel_job(job_id):
 # Scripts (scripts.py: files on disk, listed and run; nothing here writes one)
 # ---------------------------------------------------------------------------
 
-FOREIGN = "scripts can only be run from FeedVault's own dashboard"
+FOREIGN = "scripts can only be run from FeedVlt's own dashboard"
 
 
 # Another site never reaches these (_origin_guard's FOREIGN_ALLOWED).
@@ -3379,7 +3379,7 @@ def browse():
 
 def _effect_page(html):
     """A preview page runs an effect's own JS and HTML (the dashboard's Studio,
-    or an MCP agent, wrote them): never at FeedVault's origin, where it could
+    or an MCP agent, wrote them): never at FeedVlt's origin, where it could
     call the API as the dashboard does. A sandbox without allow-same-origin
     gives it an opaque origin, as the dashboard's iframe for effects does."""
     resp = Response(html, mimetype="text/html; charset=utf-8")
@@ -3538,7 +3538,7 @@ def _send(path, sniff=False, media=True, roots=None):
     scanner recorded, which must be inside a media root and outside its
     trash once opened (/proc/self/fd/N: a symlink there that leads
     elsewhere, or a file swapped for one, is never served; scanner.in_roots
-    of ``roots``, else config's); False for FeedVault's own files (a cached
+    of ``roots``, else config's); False for FeedVlt's own files (a cached
     thumbnail, a trash thumbnail checked by trash.thumb)."""
     if not path:
         abort(404)
@@ -3620,7 +3620,7 @@ def serve_copy_thumb(copy_id):
 
 @app.get("/media/avatars/<file>")
 def serve_avatar(file):
-    """A person's picture (avatars.py), from FeedVault's own files. Its name
+    """A person's picture (avatars.py), from FeedVlt's own files. Its name
     is a hash of it: a new picture is a new URL, so it is cached for good."""
     found = avatars.file_name(file)
     if found is None:
@@ -3658,8 +3658,8 @@ def serve_trash_thumb(key):
 
 # The script as written talks to the default port. Served, it names this
 # instance's port instead, in exactly these three places, so a copy
-# installed from another port (the demo, a changed FEEDVAULT_PORT) talks to
-# the server it came from. The port is the one FeedVault listens on, never
+# installed from another port (the demo, a changed FEEDVLT_PORT) talks to
+# the server it came from. The port is the one FeedVlt listens on, never
 # anything from the request: a Host header cannot choose where an installed
 # script sends its requests. The host stays localhost, and @connect and
 # @match are left as written.
@@ -3670,7 +3670,7 @@ USERSCRIPT_LINES = ("// @updateURL    ", "// @downloadURL  ", 'const API_BASE = 
 def _userscript_text(port):
     folder = config.bundled("userscript")
     try:
-        with open(os.path.join(folder, "feedvault.user.js"), encoding="utf-8") as f:
+        with open(os.path.join(folder, "feedvlt.user.js"), encoding="utf-8") as f:
             text = f.read()
     except OSError:
         abort(404)
@@ -3680,7 +3680,7 @@ def _userscript_text(port):
     return text
 
 
-@app.get("/userscript/feedvault.user.js")
+@app.get("/userscript/feedvlt.user.js")
 def serve_userscript():
     resp = Response(_userscript_text(config.PORT), mimetype="text/javascript",
                     headers={"Cache-Control": "no-cache"})
@@ -3700,7 +3700,7 @@ def spa(path):
         abort(404)
     static = config.static_dir()
     if static is None:
-        return ("FeedVault backend is running, but the dashboard is not built. "
+        return ("FeedVlt backend is running, but the dashboard is not built. "
                 "Run ./run.sh --build.", 200, {"Content-Type": "text/plain"})
     # Joined safely before anything is looked up: a path out of the folder
     # (%2f is not resolved by the browser) is the dashboard, whatever is there.
@@ -3772,7 +3772,7 @@ def _front_stopped(code):
     so it stops too (as on SIGTERM: jobs stopped, user data written)."""
     if _stopping.is_set():
         return
-    print(f"[front] The front server stopped (exit code {code}); FeedVault stops too.")
+    print(f"[front] The front server stopped (exit code {code}); FeedVlt stops too.")
     os.kill(os.getpid(), signal.SIGTERM)
 
 
@@ -3783,14 +3783,14 @@ def _sigterm(*_):
 
 def main():
     if "--version" in sys.argv:
-        print(f"FeedVault {config.__version__}")
+        print(f"FeedVlt {config.__version__}")
         return
     cfg = config.load()
     url = f"http://localhost:{config.PORT}"
     # Before touching the database: a running instance must not see it migrated.
     public = None if _port_busy(config.PORT) else _listen(config.PORT)
     if public is None:
-        print(f"[api] Port {config.PORT} already in use — FeedVault may already be running.")
+        print(f"[api] Port {config.PORT} already in use — FeedVlt may already be running.")
         sys.exit(1)
     try:
         native.path(native.FRONT)
@@ -3798,7 +3798,7 @@ def main():
     except native.NotBuilt as e:
         print(f"[api] {e}")
         sys.exit(1)
-    # A umask of 002 (or an older FeedVault) left them group-writable: scripts would be refused.
+    # A umask of 002 (or an older FeedVlt) left them group-writable: scripts would be refused.
     scripts.tighten()
     try:
         _open_library(cfg)
@@ -3821,9 +3821,9 @@ def main():
     server = make_server("127.0.0.1", 0, app, threaded=True)
     native.start_front(public, server.server_port, _front_stopped)
     public.close()                             # the front's now
-    if "--no-browser" not in sys.argv and os.environ.get("FEEDVAULT_NO_BROWSER") != "1":
+    if "--no-browser" not in sys.argv and os.environ.get("FEEDVLT_NO_BROWSER") != "1":
         threading.Timer(1.2, lambda: webbrowser.open(url)).start()
-    print(f"[api] FeedVault {config.__version__}")
+    print(f"[api] FeedVlt {config.__version__}")
     print(f"[api] Dashboard → {url}")
     print(f"[api] Config      {config.config_path()}")
     if len(config.read()["profiles"]) > 1:

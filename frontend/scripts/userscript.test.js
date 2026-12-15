@@ -1,6 +1,6 @@
-// Checks for userscript/feedvault.user.js: which pages and links it reads on
+// Checks for userscript/feedvlt.user.js: which pages and links it reads on
 // each site, what it sends, and its bubble. The script runs in a bare
-// context (no page): location as given, every FeedVault call recorded and
+// context (no page): location as given, every FeedVlt call recorded and
 // left unanswered, no timer firing by itself. The links come from the
 // hand-written page shapes in userscript/fixtures. Run with `npm test`.
 import { test } from "node:test";
@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const ROOT = new URL("../../userscript/", import.meta.url);
-const SOURCE = readFileSync(new URL("feedvault.user.js", ROOT), "utf8");
+const SOURCE = readFileSync(new URL("feedvlt.user.js", ROOT), "utf8");
 
 // The window, the bubble's box, and every other element's.
 const VW = 1280, VH = 800, BUBBLE = 36, BOX_W = 200, BOX_H = 60;
@@ -166,7 +166,7 @@ function load(href, fixture = null, store = new Map()) {
   };
 }
 
-// Answers a recorded call as FeedVault would, then lets the script go on.
+// Answers a recorded call as FeedVlt would, then lets the script go on.
 async function answer(call, status, body) {
   call.onload({ status, responseText: JSON.stringify(body) });
   await settle();
@@ -202,7 +202,7 @@ const noteText = (page) => notes(page).map((n) => n.textContent).join("\n");
 // The status on the closed bubble: its dot's level, and its tooltip's first line.
 const status = (page) => [btnOf(page).dataset.status || "", btnOf(page).getAttribute("title").split("\n")[0]];
 const spot = (page) => [bubbleOf(page).style.right, bubbleOf(page).style.bottom];
-const COMMON = ["Add this page to Links", "Open FeedVault", "Reset bubble position"];
+const COMMON = ["Add this page to Links", "Open FeedVlt", "Reset bubble position"];
 
 function open(page) {
   if (!opened(page)) btnOf(page).dispatch("click", true);
@@ -332,7 +332,7 @@ const NOT_POSTS = [
   "https://unsplash.com/photos/short", "https://www.nicovideo.jp/watch/lv40000001", "https://www.nicovideo.jp/user/12340001",
 ];
 
-test("the other sites: a post page's Save sends a link FeedVault accepts, built from the path", () => {
+test("the other sites: a post page's Save sends a link FeedVlt accepts, built from the path", () => {
   for (const [href, id, url] of MORE_POSTS) {
     const page = load(href);
     assert.ok(page.run("SITE"), href);
@@ -378,7 +378,7 @@ test("the other sites: profiles Add profile is offered on, and their links", () 
   }
 });
 
-test("the other sites: post links on their pages carry the id FeedVault indexes", () => {
+test("the other sites: post links on their pages carry the id FeedVlt indexes", () => {
   for (const [host, href, id] of [
     ["https://www.reddit.com/", "/r/pics/comments/1abc2d/a_title/", "reddit:1abc2d"],
     ["https://bsky.app/", "/profile/someone.bsky.social/post/3kq2ab4cdefgh", "bluesky:3kq2ab4cdefgh"],
@@ -398,11 +398,11 @@ test("the other sites: post links on their pages carry the id FeedVault indexes"
     assert.equal(page.run(`postOf(${JSON.stringify(href)})`), id, href);
     assert.equal(page.run(`tilePost(${JSON.stringify(href)})?.id ?? null`), id, href);
   }
-  // Imgur and Twitch links get nothing: their pages' ids are not all the ones FeedVault indexes.
+  // Imgur and Twitch links get nothing: their pages' ids are not all the ones FeedVlt indexes.
   for (const href of ["https://imgur.com/", "https://www.twitch.tv/"]) assert.equal(load(href).run("SITE.tiles"), null);
 });
 
-test("a Twitch clip is never asked about: Save, then View goes to the post FeedVault saved", async () => {
+test("a Twitch clip is never asked about: Save, then View goes to the post FeedVlt saved", async () => {
   const page = load("https://clips.twitch.tv/FunnyClip");
   await settle();
   assert.equal(calls(page, "POST", "/api/saved").length, 0);
@@ -412,17 +412,17 @@ test("a Twitch clip is never asked about: Save, then View goes to the post FeedV
   assert.deepEqual(JSON.parse(save.data), { url: "https://clips.twitch.tv/FunnyClip" });
   await answer(save, 200, { ok: true, have: false, existing: false,
                             job: { id: 7, state: "done", result: { post: "twitch:1234567890" } } });
-  const view = itemOf(page, "View in FeedVault");
+  const view = itemOf(page, "View in FeedVlt");
   assert.ok(view, JSON.stringify(labels(page)));
   assert.equal(view.getAttribute("href"), "http://localhost:3380/p/twitch/1234567890");
   assert.equal(calls(page, "POST", "/api/saved").length, 0);
 });
 
-test("a profile page asks FeedVault about the profile, nothing else", () => {
+test("a profile page asks FeedVlt about the profile, nothing else", () => {
   const page = load("https://x.com/someone");
   assert.deepEqual(page.calls.map((c) => [c.method, c.url]),
                    [["GET", "http://localhost:3380/api/sources/resolve?url=https%3A%2F%2Fx.com%2Fsomeone"]]);
-  assert.equal(page.calls[0].headers["X-FeedVault"], "1");
+  assert.equal(page.calls[0].headers["X-FeedVlt"], "1");
 });
 
 test("never a script route, nor the old panel and its combined Add & sync", () => {
@@ -441,20 +441,20 @@ test("one bubble on every page, also with no post or profile; navigating changes
   assert.equal(btnOf(page).text, "FV");
   assert.equal(opened(page), false);
   assert.deepEqual(labels(page), COMMON);
-  assert.deepEqual(status(page), ["", "FeedVault"]);
+  assert.deepEqual(status(page), ["", "FeedVlt"]);
   assert.equal(page.calls.length, 0);
 
   go(page, "https://x.com/someone");
   assert.equal(bubbles(page).length, 1);
   assert.deepEqual(heads(page), ["@someone"]);
-  assert.deepEqual(labels(page), ["Asking FeedVault…", ...COMMON]);
+  assert.deepEqual(labels(page), ["Asking FeedVlt…", ...COMMON]);
 
   go(page, "https://x.com/someone/status/1800000000000000001");
   assert.equal(bubbles(page).length, 1);
   assert.deepEqual(heads(page), ["This post"]);
   assert.deepEqual(labels(page), ["Save post", ...COMMON]);
   assert.ok(off(itemOf(page, "Save post")));
-  assert.equal(why(itemOf(page, "Save post")), "Asking FeedVault…");
+  assert.equal(why(itemOf(page, "Save post")), "Asking FeedVlt…");
 
   go(page, "https://x.com/explore");
   assert.deepEqual(labels(page), COMMON);
@@ -494,8 +494,8 @@ test("the menu opens on a real click, closes on another, on Escape or a click ou
 
   open(page);
   // A click in the menu (seen by the document first, as the browser does) keeps it open.
-  page.document.dispatch("pointerdown", true, { target: itemOf(page, "Open FeedVault") });
-  itemOf(page, "Open FeedVault").dispatch("pointerdown", true);
+  page.document.dispatch("pointerdown", true, { target: itemOf(page, "Open FeedVlt") });
+  itemOf(page, "Open FeedVlt").dispatch("pointerdown", true);
   assert.equal(opened(page), true);
   page.document.body.dispatch("pointerdown", false);
   assert.equal(opened(page), true);
@@ -633,7 +633,7 @@ test("a page script's pointer events and double-clicks on the bubble do nothing"
 });
 
 // ---------------------------------------------------------------------------
-// A profile: Add profile, Sync now, View in FeedVault
+// A profile: Add profile, Sync now, View in FeedVlt
 // ---------------------------------------------------------------------------
 
 const RESOLVED = { ok: true, tool: "gallery-dl", platform: "twitter", target: "https://x.com/someone",
@@ -641,7 +641,7 @@ const RESOLVED = { ok: true, tool: "gallery-dl", platform: "twitter", target: "h
 const SOURCE_4 = { id: 4, person: { id: 3, name: "Some Body" }, account: { platform: "twitter", id: "123" },
                    job: null, dashboard_only: false, no_sync: false };
 
-// x.com/someone once FeedVault said what it knows of the profile, the menu open.
+// x.com/someone once FeedVlt said what it knows of the profile, the menu open.
 async function profile(resolved = RESOLVED, source = null) {
   const page = load("https://x.com/someone");
   await answer(page.calls[0], 200, resolved);
@@ -650,17 +650,17 @@ async function profile(resolved = RESOLVED, source = null) {
   return page;
 }
 
-test("a profile FeedVault has no source for: Add profile, not Sync now, nothing to view", async () => {
+test("a profile FeedVlt has no source for: Add profile, not Sync now, nothing to view", async () => {
   const page = await profile();
   assert.deepEqual(heads(page), ["@someone"]);
-  assert.deepEqual(labels(page), ["Add profile", "Sync now", "View in FeedVault", ...COMMON]);
+  assert.deepEqual(labels(page), ["Add profile", "Sync now", "View in FeedVlt", ...COMMON]);
   assert.equal(off(itemOf(page, "Add profile")), false);
   assert.ok(off(itemOf(page, "Sync now")));
   assert.equal(why(itemOf(page, "Sync now")), "Add the profile first");
-  assert.ok(off(itemOf(page, "View in FeedVault")));
-  assert.equal(itemOf(page, "View in FeedVault").tagName, "BUTTON");
-  assert.equal(why(itemOf(page, "View in FeedVault")), "Not in FeedVault yet");
-  assert.deepEqual(status(page), ["", "FeedVault"]);
+  assert.ok(off(itemOf(page, "View in FeedVlt")));
+  assert.equal(itemOf(page, "View in FeedVlt").tagName, "BUTTON");
+  assert.equal(why(itemOf(page, "View in FeedVlt")), "Not in FeedVlt yet");
+  assert.deepEqual(status(page), ["", "FeedVlt"]);
   click(page, "Sync now");
   assert.equal(page.calls.length, 1);
 });
@@ -668,23 +668,23 @@ test("a profile FeedVault has no source for: Add profile, not Sync now, nothing 
 test("Add profile asks, then adds the source and only that: no sync is sent", async () => {
   const page = await profile();
   click(page, "Add profile", false);
-  assert.deepEqual(labels(page), ["Add profile", "Sync now", "View in FeedVault", ...COMMON]);
+  assert.deepEqual(labels(page), ["Add profile", "Sync now", "View in FeedVlt", ...COMMON]);
   click(page, "Add profile");
   // The confirm, in the menu: what it adds.
-  assert.deepEqual(labels(page), ["Add @someone", "Cancel", "Sync now", "View in FeedVault", ...COMMON]);
+  assert.deepEqual(labels(page), ["Add @someone", "Cancel", "Sync now", "View in FeedVlt", ...COMMON]);
   assert.match(noteText(page), /New gallery-dl source for @someone, downloading into its folder someone\. Nothing is downloaded until you sync it\./);
   assert.equal(page.calls.length, 1);
   click(page, "Cancel");
-  assert.deepEqual(labels(page), ["Add profile", "Sync now", "View in FeedVault", ...COMMON]);
+  assert.deepEqual(labels(page), ["Add profile", "Sync now", "View in FeedVlt", ...COMMON]);
   click(page, "Add profile");
   click(page, "Add @someone", false);
   assert.equal(page.calls.length, 1);
   click(page, "Add @someone");
   assert.deepEqual(page.calls.slice(1).map((c) => [c.method, c.url]), [["POST", "http://localhost:3380/api/sources"]]);
   assert.deepEqual(JSON.parse(page.calls[1].data), { target: "https://x.com/someone" });
-  assert.equal(page.calls[1].headers["X-FeedVault"], "1");
-  assert.deepEqual(labels(page), ["Adding…", "Sync now", "View in FeedVault", ...COMMON]);
-  assert.deepEqual(status(page), ["busy", "FeedVault: adding @someone"]);
+  assert.equal(page.calls[1].headers["X-FeedVlt"], "1");
+  assert.deepEqual(labels(page), ["Adding…", "Sync now", "View in FeedVlt", ...COMMON]);
+  assert.deepEqual(status(page), ["busy", "FeedVlt: adding @someone"]);
   await answer(page.calls[1], 200, { ok: true, source: { id: 4, person: null, account: null, job: null, dashboard_only: false } });
   // Added, not synced: Sync now is the user's next click.
   assert.equal(page.calls.length, 2);
@@ -692,8 +692,8 @@ test("Add profile asks, then adds the source and only that: no sync is sent", as
   assert.ok(off(itemOf(page, "Add profile")));
   assert.equal(why(itemOf(page, "Add profile")), "Added. Sync now downloads it.");
   assert.equal(off(itemOf(page, "Sync now")), false);
-  assert.equal(itemOf(page, "View in FeedVault").getAttribute("href"), "http://localhost:3380/creators");
-  assert.deepEqual(status(page), ["ok", "FeedVault: @someone is in FeedVault"]);
+  assert.equal(itemOf(page, "View in FeedVlt").getAttribute("href"), "http://localhost:3380/creators");
+  assert.deepEqual(status(page), ["ok", "FeedVlt: @someone is in FeedVlt"]);
   assert.equal(opened(page), true);
 });
 
@@ -706,32 +706,32 @@ test("an Instagram profile is added with instaloader, by its name", async () => 
   assert.deepEqual(JSON.parse(call(page, "POST", "/api/sources").data), { tool: "instaloader", target: "carol.cooks" });
 });
 
-test("an add that fails says why and retries; FeedVault not answering says so", async () => {
+test("an add that fails says why and retries; FeedVlt not answering says so", async () => {
   const page = await profile();
   click(page, "Add profile");
   click(page, "Add @someone");
   await answer(page.calls[1], 400, { ok: false, error: "this link syncs with yt-dlp (Settings → Link routing)" });
   assert.match(noteText(page), /syncs with yt-dlp/);
-  assert.deepEqual(status(page), ["failed", "FeedVault: adding @someone failed: this link syncs with yt-dlp (Settings → Link routing)"]);
+  assert.deepEqual(status(page), ["failed", "FeedVlt: adding @someone failed: this link syncs with yt-dlp (Settings → Link routing)"]);
   click(page, "Add profile — retry");
   page.calls.at(-1).onerror();
   await settle();
-  assert.equal(why(itemOf(page, "Add profile — retry")), "FeedVault is not running");
-  assert.deepEqual(status(page), ["failed", "FeedVault: FeedVault is not running"]);
+  assert.equal(why(itemOf(page, "Add profile — retry")), "FeedVlt is not running");
+  assert.deepEqual(status(page), ["failed", "FeedVlt: FeedVlt is not running"]);
   assert.equal(calls(page, "POST", "/api/sources").length, 2);
 });
 
 test("a profile with a source: Add profile disabled, Sync now syncs it and shows how it goes, View links to its person", async () => {
   const page = await profile({ ...RESOLVED, source: 4 }, SOURCE_4);
-  assert.deepEqual(labels(page), ["Add profile", "Sync now", "View in FeedVault", ...COMMON]);
+  assert.deepEqual(labels(page), ["Add profile", "Sync now", "View in FeedVlt", ...COMMON]);
   assert.ok(off(itemOf(page, "Add profile")));
-  assert.equal(why(itemOf(page, "Add profile")), "Already in FeedVault");
-  const view = itemOf(page, "View in FeedVault");
+  assert.equal(why(itemOf(page, "Add profile")), "Already in FeedVlt");
+  const view = itemOf(page, "View in FeedVlt");
   assert.equal(view.tagName, "A");
   assert.equal(view.getAttribute("href"), "http://localhost:3380/people/3");
-  assert.equal(view.getAttribute("title"), "Some Body in FeedVault");
+  assert.equal(view.getAttribute("title"), "Some Body in FeedVlt");
   assert.equal(view.getAttribute("target"), "_blank");
-  assert.deepEqual(status(page), ["ok", "FeedVault: @someone is in FeedVault"]);
+  assert.deepEqual(status(page), ["ok", "FeedVlt: @someone is in FeedVlt"]);
   page.run("addProfile('someone')");
   click(page, "Add profile");
   click(page, "Sync now", false);
@@ -740,16 +740,16 @@ test("a profile with a source: Add profile disabled, Sync now syncs it and shows
   click(page, "Sync now");
   assert.deepEqual(page.calls.slice(2).map((c) => [c.method, c.url]), [["POST", "http://localhost:3380/api/sources/4/sync"]]);
   assert.ok(!page.calls.some((c) => c.method === "POST" && c.url.endsWith("/api/sources")));
-  assert.deepEqual(labels(page), ["Add profile", "Starting sync…", "View in FeedVault", ...COMMON]);
+  assert.deepEqual(labels(page), ["Add profile", "Starting sync…", "View in FeedVlt", ...COMMON]);
   click(page, "Starting sync…");
   assert.equal(calls(page, "POST", "/api/sources/4/sync").length, 1);
   assert.equal(status(page)[0], "busy");
   await answer(call(page, "POST", "/api/sources/4/sync"), 200, { ok: true, job: { id: 9, state: "queued" } });
   assert.equal(itemOf(page, "Sync queued").getAttribute("title"), "Job #9");
-  assert.deepEqual(status(page), ["busy", "FeedVault: syncing @someone (queued)"]);
+  assert.deepEqual(status(page), ["busy", "FeedVlt: syncing @someone (queued)"]);
   await answer(call(page, "GET", "/api/jobs/9"), 200, { id: 9, state: "running" });
   assert.ok(itemOf(page, "Syncing…"));
-  assert.deepEqual(status(page), ["busy", "FeedVault: syncing @someone (running)"]);
+  assert.deepEqual(status(page), ["busy", "FeedVlt: syncing @someone (running)"]);
   // The menu stays open while it runs.
   assert.equal(opened(page), true);
   await page.tick();
@@ -757,7 +757,7 @@ test("a profile with a source: Add profile disabled, Sync now syncs it and shows
   await answer(calls(page, "GET", "/api/sources/4").at(-1), 200, SOURCE_4);
   assert.equal(why(itemOf(page, "Sync now")), "Synced: 3 new posts");
   assert.equal(off(itemOf(page, "Sync now")), false);
-  assert.deepEqual(status(page), ["ok", "FeedVault: @someone is in FeedVault; Synced: 3 new posts"]);
+  assert.deepEqual(status(page), ["ok", "FeedVlt: @someone is in FeedVlt; Synced: 3 new posts"]);
 });
 
 test("a sync that fails says why, links to Settings for a missing tool, and retries", async () => {
@@ -769,7 +769,7 @@ test("a sync that fails says why, links to Settings for a missing tool, and retr
   await answer(calls(page, "GET", "/api/sources/4").at(-1), 200, SOURCE_4);
   assert.match(noteText(page), /gallery-dl is not installed/);
   assert.ok(notes(page).some((n) => n.querySelector("a")?.textContent === "Open Settings → Downloaders"));
-  assert.deepEqual(status(page), ["failed", "FeedVault: syncing @someone failed: gallery-dl is not installed"]);
+  assert.deepEqual(status(page), ["failed", "FeedVlt: syncing @someone failed: gallery-dl is not installed"]);
   click(page, "Sync failed — retry");
   assert.equal(calls(page, "POST", "/api/sources/4/sync").length, 2);
 });
@@ -779,47 +779,47 @@ test("a profile already syncing shows it; the account's posts when it has no per
                              { ...SOURCE_4, id: 5, person: null, job: { id: 11, state: "running" } });
   assert.ok(itemOf(page, "Sync queued"));
   assert.ok(call(page, "GET", "/api/jobs/11"));
-  assert.equal(itemOf(page, "View in FeedVault").getAttribute("href"), "http://localhost:3380/?platform=twitter&author=123");
+  assert.equal(itemOf(page, "View in FeedVlt").getAttribute("href"), "http://localhost:3380/?platform=twitter&author=123");
 });
 
 test("a source only the dashboard syncs: Sync now disabled, with why and a link there", async () => {
   const page = await profile({ ...RESOLVED, source: 4 }, { ...SOURCE_4, dashboard_only: true });
   assert.ok(off(itemOf(page, "Sync now")));
-  assert.equal(why(itemOf(page, "Sync now")), "Only from FeedVault's dashboard");
+  assert.equal(why(itemOf(page, "Sync now")), "Only from FeedVlt's dashboard");
   assert.match(noteText(page), /runs a script or logs in/);
   const to = notes(page).map((n) => n.querySelector("a")).find(Boolean);
-  assert.deepEqual([to.textContent, to.getAttribute("href")], ["Open it in FeedVault", "http://localhost:3380/people/3"]);
+  assert.deepEqual([to.textContent, to.getAttribute("href")], ["Open it in FeedVlt", "http://localhost:3380/people/3"]);
   click(page, "Sync now");
   assert.equal(page.calls.length, 2);
-  // And when FeedVault refuses it to this page (403).
+  // And when FeedVlt refuses it to this page (403).
   const refused = await profile({ ...RESOLVED, source: 4 }, SOURCE_4);
   click(refused, "Sync now");
   await answer(call(refused, "POST", "/api/sources/4/sync"), 403,
-               { ok: false, error: "this source syncs with a login, which only FeedVault's own dashboard can start" });
+               { ok: false, error: "this source syncs with a login, which only FeedVlt's own dashboard can start" });
   assert.ok(off(itemOf(refused, "Sync now")));
   assert.match(noteText(refused), /syncs with a login/);
 });
 
-test("a profile set to Don't sync in FeedVault: nothing to click, no further call", async () => {
+test("a profile set to Don't sync in FeedVlt: nothing to click, no further call", async () => {
   const page = await profile({ ...RESOLVED, no_sync: true });
   assert.equal(page.run("profiles.get('someone').nosync"), true);
   for (const text of ["Add profile", "Sync now"]) {
     assert.ok(off(itemOf(page, text)), text);
-    assert.equal(why(itemOf(page, text)), "Set to Don't sync in FeedVault");
+    assert.equal(why(itemOf(page, text)), "Set to Don't sync in FeedVlt");
     click(page, text);
   }
-  assert.match(noteText(page), /Set to Don't sync in FeedVault: it downloads nothing from this profile/);
+  assert.match(noteText(page), /Set to Don't sync in FeedVlt: it downloads nothing from this profile/);
   page.run("addProfile('someone'); syncSource('someone')");
   assert.equal(page.calls.length, 1);
 });
 
-test("an add or a sync FeedVault refuses for Don't sync shows that, not a failure", async () => {
+test("an add or a sync FeedVlt refuses for Don't sync shows that, not a failure", async () => {
   const page = await profile();
   click(page, "Add profile");
   click(page, "Add @someone");
   await answer(page.calls[1], 409, { ok: false, error: "set to Don't sync", no_sync: true });
   assert.equal(page.run("profiles.get('someone').nosync"), true);
-  assert.equal(why(itemOf(page, "Add profile")), "Set to Don't sync in FeedVault");
+  assert.equal(why(itemOf(page, "Add profile")), "Set to Don't sync in FeedVlt");
   const synced = await profile({ ...RESOLVED, source: 4 }, SOURCE_4);
   click(synced, "Sync now");
   await answer(call(synced, "POST", "/api/sources/4/sync"), 409, { ok: false, error: "set to Don't sync", no_sync: true });
@@ -828,22 +828,22 @@ test("an add or a sync FeedVault refuses for Don't sync shows that, not a failur
   assert.equal(synced.calls.length, 3);
 });
 
-test("FeedVault not answering the profile's lookup: the menu says so, and asks again on a click", async () => {
+test("FeedVlt not answering the profile's lookup: the menu says so, and asks again on a click", async () => {
   const page = load("https://x.com/someone");
   page.calls[0].onerror();
   await settle();
   open(page);
-  assert.deepEqual(labels(page), ["FeedVault is not running — retry", ...COMMON]);
-  assert.deepEqual(status(page), ["failed", "FeedVault: FeedVault is not running"]);
-  click(page, "FeedVault is not running — retry");
+  assert.deepEqual(labels(page), ["FeedVlt is not running — retry", ...COMMON]);
+  assert.deepEqual(status(page), ["failed", "FeedVlt: FeedVlt is not running"]);
+  click(page, "FeedVlt is not running — retry");
   assert.equal(calls(page, "GET", "/api/sources/resolve?url=https%3A%2F%2Fx.com%2Fsomeone").length, 2);
 });
 
 // ---------------------------------------------------------------------------
-// A post: Save post, View in FeedVault
+// A post: Save post, View in FeedVlt
 // ---------------------------------------------------------------------------
 
-// The page with its fixture's tiles, once FeedVault said which it has.
+// The page with its fixture's tiles, once FeedVlt said which it has.
 async function tiles(href, fixture, saved) {
   const page = load(href, fixture);
   page.run("flush()");
@@ -855,44 +855,44 @@ async function tiles(href, fixture, saved) {
   return { page, tile, look, save, sent };
 }
 
-test("a post FeedVault does not have: Save post, its states, then View in FeedVault", async () => {
+test("a post FeedVlt does not have: Save post, its states, then View in FeedVlt", async () => {
   const t = await tiles("https://x.com/someone/status/1800000000000000001", "x-post.html", []);
   const page = t.page;
   open(page);
   assert.deepEqual(heads(page), ["This post"]);
   assert.deepEqual(labels(page), ["Save post", ...COMMON]);
-  assert.deepEqual(status(page), ["", "FeedVault"]);
+  assert.deepEqual(status(page), ["", "FeedVlt"]);
   click(page, "Save post", false);
   assert.deepEqual(t.sent(), []);
   click(page, "Save post");
   assert.deepEqual(t.sent(), [{ url: "https://x.com/someone/status/1800000000000000001" }]);
   assert.deepEqual(labels(page), ["Sending…", ...COMMON]);
-  assert.deepEqual(status(page), ["busy", "FeedVault: saving this post (sending)"]);
+  assert.deepEqual(status(page), ["busy", "FeedVlt: saving this post (sending)"]);
   await answer(call(page, "POST", "/api/save"), 200, { ok: true, have: false, job: { id: 5, state: "queued" } });
   assert.equal(itemOf(page, "Queued").getAttribute("title"), "Job #5");
   await answer(call(page, "GET", "/api/jobs/5"), 200, { id: 5, state: "running" });
   assert.deepEqual(labels(page), ["Saving…", ...COMMON]);
   assert.equal(opened(page), true);
   page.run("applyJob('twitter:1800000000000000001', { id: 5, state: 'done', result: { post: {} } })");
-  assert.deepEqual(labels(page), ["View in FeedVault", ...COMMON]);
-  const view = itemOf(page, "View in FeedVault");
+  assert.deepEqual(labels(page), ["View in FeedVlt", ...COMMON]);
+  const view = itemOf(page, "View in FeedVlt");
   assert.equal(view.getAttribute("href"), "http://localhost:3380/p/twitter/1800000000000000001");
-  assert.deepEqual(status(page), ["ok", "FeedVault: this post is in FeedVault"]);
+  assert.deepEqual(status(page), ["ok", "FeedVlt: this post is in FeedVlt"]);
   assert.equal(t.look("/someone/status/1800000000000000001/photo/1"), "saved");
 });
 
-test("a post FeedVault has: View in FeedVault only, also on another page of the post", async () => {
+test("a post FeedVlt has: View in FeedVlt only, also on another page of the post", async () => {
   const t = await tiles("https://x.com/someone/status/1800000000000000001", "x-post.html", ["twitter:1800000000000000001"]);
-  assert.deepEqual(labels(t.page), ["View in FeedVault", ...COMMON]);
-  assert.deepEqual(status(t.page), ["ok", "FeedVault: this post is in FeedVault"]);
+  assert.deepEqual(labels(t.page), ["View in FeedVlt", ...COMMON]);
+  assert.deepEqual(status(t.page), ["ok", "FeedVlt: this post is in FeedVlt"]);
   go(t.page, "https://x.com/someone/status/1800000000000000001/analytics");
-  assert.deepEqual(labels(t.page), ["View in FeedVault", ...COMMON]);
-  // A page of a post FeedVault does not have, that is not the post itself: nothing.
+  assert.deepEqual(labels(t.page), ["View in FeedVlt", ...COMMON]);
+  // A page of a post FeedVlt does not have, that is not the post itself: nothing.
   const other = await tiles("https://x.com/someone/status/1800000000000000001/analytics", null, []);
   assert.deepEqual(labels(other.page), COMMON);
 });
 
-test("a failed post save links to Settings for a missing tool; FeedVault not running turns the dot red", async () => {
+test("a failed post save links to Settings for a missing tool; FeedVlt not running turns the dot red", async () => {
   const t = await tiles("https://x.com/someone/status/1800000000000000001", "x-post.html", []);
   open(t.page);
   click(t.page, "Save post");
@@ -901,7 +901,7 @@ test("a failed post save links to Settings for a missing tool; FeedVault not run
                { id: 3, state: "failed", message: "gallery-dl is not installed", result: { error: "missing" } });
   assert.deepEqual(labels(t.page), ["Failed — retry", ...COMMON]);
   assert.ok(notes(t.page).some((n) => n.querySelector("a")?.textContent === "Open Settings → Downloaders"));
-  assert.deepEqual(status(t.page), ["failed", "FeedVault: this post's save failed: gallery-dl is not installed"]);
+  assert.deepEqual(status(t.page), ["failed", "FeedVlt: this post's save failed: gallery-dl is not installed"]);
   click(t.page, "Failed — retry");
   assert.equal(t.sent().length, 2);
 
@@ -909,24 +909,24 @@ test("a failed post save links to Settings for a missing tool; FeedVault not run
   page.run("flush()");
   call(page, "POST", "/api/saved").onerror();
   await settle();
-  assert.deepEqual(status(page), ["failed", "FeedVault: FeedVault is not running"]);
+  assert.deepEqual(status(page), ["failed", "FeedVlt: FeedVlt is not running"]);
   open(page);
-  assert.deepEqual(labels(page), ["FeedVault is not running — retry", ...COMMON]);
-  click(page, "FeedVault is not running — retry");
+  assert.deepEqual(labels(page), ["FeedVlt is not running — retry", ...COMMON]);
+  click(page, "FeedVlt is not running — retry");
   assert.ok(call(page, "POST", "/api/save"));
-  // Not a post page, FeedVault not running: the dot says it there too.
+  // Not a post page, FeedVlt not running: the dot says it there too.
   const home = load("https://x.com/home", "x-profile.html");
   home.run("flush()");
   call(home, "POST", "/api/saved").onerror();
   await settle();
-  assert.deepEqual(status(home), ["failed", "FeedVault: FeedVault is not running"]);
+  assert.deepEqual(status(home), ["failed", "FeedVlt: FeedVlt is not running"]);
 });
 
 // ---------------------------------------------------------------------------
 // A tile's Save
 // ---------------------------------------------------------------------------
 
-test("a Save on every image tile FeedVault does not have, the badge on those it has", async () => {
+test("a Save on every image tile FeedVlt does not have, the badge on those it has", async () => {
   const ig = await tiles("https://www.instagram.com/carol.cooks/", "instagram-profile.html", ["instagram:CSAVEME0002"]);
   assert.equal(ig.look("/carol.cooks/p/CSAVEME0001/"), "idle");
   assert.equal(ig.look("/carol.cooks/reel/CSAVEME0002/"), "saved");
@@ -956,10 +956,10 @@ const icon = (b) => [b.dataset.state, b.textContent, b.getAttribute("aria-label"
 test("a tile's Save is a small icon, its words in its label and tooltip", async () => {
   const t = await tiles("https://www.tiktok.com/@someone", "tiktok-profile.html", []);
   const one = "https://www.tiktok.com/@someone/video/7300000000000000001";
-  assert.deepEqual(icon(t.save(one)), ["idle", "↓", "Save to FeedVault", "Save to FeedVault — Shift+click to pick several"]);
+  assert.deepEqual(icon(t.save(one)), ["idle", "↓", "Save to FeedVlt", "Save to FeedVlt — Shift+click to pick several"]);
   assert.equal(t.save(one).getAttribute("aria-disabled"), null);
   t.save(one).dispatch("click", true);
-  assert.deepEqual(icon(t.save(one)), ["busy", "", "Sending…", "Saving to FeedVault"]);
+  assert.deepEqual(icon(t.save(one)), ["busy", "", "Sending…", "Saving to FeedVlt"]);
   assert.equal(t.save(one).getAttribute("aria-disabled"), "true");
   await answer(call(t.page, "POST", "/api/save"), 200, { ok: true, have: false, job: { id: 7, state: "queued" } });
   assert.deepEqual(icon(t.save(one)), ["busy", "", "Queued", "Queued: Job #7"]);
@@ -1000,7 +1000,7 @@ test("a tile's Save sends that tile's post, built from its href, and does not op
     const e = t.save(tile).dispatch("click", true);
     assert.ok(e.defaultPrevented && e.stopped && !opened, tile);
     assert.deepEqual(t.sent(), [body], tile);
-    assert.equal(call(t.page, "POST", "/api/save").headers["X-FeedVault"], "1");
+    assert.equal(call(t.page, "POST", "/api/save").headers["X-FeedVlt"], "1");
     assert.equal(t.look(tile), "busy");
     assert.equal(t.save(tile).getAttribute("aria-label"), "Sending…");
   }
@@ -1160,11 +1160,11 @@ test("one picked post is a single save; a post being saved cannot be picked", as
                               { platform: "instagram", shortcode: "CSAVEME0001" }]);
 });
 
-test("a batch FeedVault refuses, or does not answer, shows on every post picked", async () => {
+test("a batch FeedVlt refuses, or does not answer, shows on every post picked", async () => {
   for (const [reply, look, title] of [
     [(c) => answer(c, 400, { ok: false, error: "add a media root in Settings first" }), "failed", "add a media root in Settings first"],
     [(c) => answer(c, 200, { ok: true, results: [] }), "failed", "unexpected answer"],
-    [async (c) => { c.onerror(); await settle(); }, "offline", "FeedVault is not running — click to retry"],
+    [async (c) => { c.onerror(); await settle(); }, "offline", "FeedVlt is not running — click to retry"],
   ]) {
     const t = await tiles(IG, "instagram-profile.html", []);
     const [one, , three] = IG_TILES;
@@ -1184,7 +1184,7 @@ test("at most 50 posts are picked", () => {
   assert.equal(page.run("PICK_MAX"), 50);
 });
 
-test("a post FeedVault had already: the tile turns saved", async () => {
+test("a post FeedVlt had already: the tile turns saved", async () => {
   const t = await tiles("https://www.instagram.com/carol.cooks/", "instagram-profile.html", []);
   const tile = "/carol.cooks/p/CSAVEME0001/";
   t.save(tile).dispatch("click", true);
@@ -1200,12 +1200,12 @@ test("a failed or unanswered tile save says so, and retries on a click", async (
   await answer(call(t.page, "GET", "/api/jobs/3"), 200,
                { id: 3, state: "failed", message: "gallery-dl is not installed", result: { error: "missing" } });
   assert.equal(t.look(tile), "failed");
-  assert.equal(t.save(tile).getAttribute("title"), "gallery-dl is not installed (FeedVault: Settings → Downloaders)");
+  assert.equal(t.save(tile).getAttribute("title"), "gallery-dl is not installed (FeedVlt: Settings → Downloaders)");
   t.save(tile).dispatch("click", true);
   assert.equal(t.sent().length, 2);
   t.page.calls.filter((c) => c.url.endsWith("/api/save")).at(-1).onerror();
   await settle();
-  assert.deepEqual(icon(t.save(tile)), ["offline", "!", "Offline — retry", "FeedVault is not running — click to retry"]);
+  assert.deepEqual(icon(t.save(tile)), ["offline", "!", "Offline — retry", "FeedVlt is not running — click to retry"]);
 });
 
 test("a tile reused for another post: its Save sends nothing until painted again", async () => {
@@ -1243,11 +1243,11 @@ test("X: a tile's Save sits top right, clear of X's own button; elsewhere bottom
 });
 
 test("the bubble's own links are not tiles", async () => {
-  // On Instagram, a link to FeedVault's /p/<platform>/<id> looks like a post's path.
+  // On Instagram, a link to FeedVlt's /p/<platform>/<id> looks like a post's path.
   const t = await tiles("https://www.instagram.com/p/CSAVEME0001/", null, ["instagram:CSAVEME0001"]);
-  assert.equal(itemOf(t.page, "View in FeedVault").getAttribute("href"), "http://localhost:3380/p/instagram/CSAVEME0001");
+  assert.equal(itemOf(t.page, "View in FeedVlt").getAttribute("href"), "http://localhost:3380/p/instagram/CSAVEME0001");
   t.page.run("paint()");
-  assert.equal(itemOf(t.page, "View in FeedVault").querySelector(":scope > .fv-badge"), null);
+  assert.equal(itemOf(t.page, "View in FeedVlt").querySelector(":scope > .fv-badge"), null);
   assert.equal(t.page.run("pending.size"), 0);
 });
 
@@ -1455,7 +1455,7 @@ async function picker() {
 
 test("Save links: a person picked, the page's links sent, what was saved said", async () => {
   const t = await picker();
-  assert.equal(t.page.calls[0].headers["X-FeedVault"], "1");
+  assert.equal(t.page.calls[0].headers["X-FeedVlt"], "1");
   assert.match(noteText(t.page), /the 5 links it shows/);
   assert.deepEqual(labels(t.page), ["Save links", "Cancel", ...COMMON]);
   // No one by default; the recent person first, then everyone else.
@@ -1490,7 +1490,7 @@ test("Save links: a person picked, the page's links sent, what was saved said", 
                                       links: { saved: 4, already: 1, shared: 1, over: 0, dropped: 0 } });
   assert.match(noteText(t.page), /4 saved, 1 already there, 1 now theirs too/);
   assert.equal(noteLink(t.page).getAttribute("href"), "http://localhost:3380/people/3");
-  assert.deepEqual(status(t.page), ["ok", "FeedVault: this page's links are in FeedVault"]);
+  assert.deepEqual(status(t.page), ["ok", "FeedVlt: this page's links are in FeedVlt"]);
   assert.equal(opened(t.page), true);
 });
 
@@ -1521,7 +1521,7 @@ test("a page script's clicks and changes in the menu do nothing", async () => {
   assert.deepEqual(labels(t.page), ["Save links", ...COMMON]);
 });
 
-test("Save links when the import is off, or FeedVault does not answer", async () => {
+test("Save links when the import is off, or FeedVlt does not answer", async () => {
   const t = await picker();
   click(t.page, "Save links");
   await answer(t.imports()[0], 403, { ok: false, error: "link-in-bio import is off: turn it on in Settings → Tools" });
@@ -1534,28 +1534,28 @@ test("Save links when the import is off, or FeedVault does not answer", async ()
   gone.calls[0].onerror();
   await settle();
   assert.deepEqual(labels(gone), ["Save links — retry", ...COMMON]);
-  assert.equal(why(itemOf(gone, "Save links — retry")), "FeedVault is not running");
+  assert.equal(why(itemOf(gone, "Save links — retry")), "FeedVlt is not running");
 });
 
 // ---------------------------------------------------------------------------
-// Every page: Add this page to Links, Open FeedVault
+// Every page: Add this page to Links, Open FeedVlt
 // ---------------------------------------------------------------------------
 
 test("the menu command adds the page's address and title, to no one; the toast stays clear of the bubble", async () => {
   for (const [href, fixture] of [["https://x.com/someone/status/1800000000000000001", "x-post.html"],
                                  ["https://linktr.ee/somebody", "linktree-page.html"]]) {
     const page = load(href, fixture);
-    assert.deepEqual(page.menu.map((m) => m.name), ["Add this page to FeedVault Links"]);
+    assert.deepEqual(page.menu.map((m) => m.name), ["Add this page to FeedVlt Links"]);
     const before = page.calls.length;
     page.menu[0].fn();
     const sent = page.calls.slice(before);
     assert.deepEqual(sent.map((c) => [c.method, c.url]), [["POST", "http://localhost:3380/api/links"]]);
     assert.deepEqual(JSON.parse(sent[0].data), { url: href, title: page.document.title });
     assert.ok(page.document.title);
-    assert.equal(sent[0].headers["X-FeedVault"], "1");
+    assert.equal(sent[0].headers["X-FeedVlt"], "1");
     await answer(sent[0], 409, { ok: false, error: "that link is saved already", link: { people: [{ id: 3, name: "Some Body" }, { id: 4, name: "Their Band" }] } });
     const toast = page.document.querySelector(".fv-toast");
-    assert.match(toast.textContent, /Already in FeedVault Links, with Some Body, Their Band/);
+    assert.match(toast.textContent, /Already in FeedVlt Links, with Some Body, Their Band/);
     // The bubble bottom right: the toast top right.
     assert.deepEqual([toast.style.top, toast.style.right, toast.style.bottom, toast.style.left],
                      ["18px", "18px", undefined, undefined]);
@@ -1563,7 +1563,7 @@ test("the menu command adds the page's address and title, to no one; the toast s
   const page = load("https://www.tiktok.com/@someone");
   page.menu[0].fn();
   await answer(page.calls.at(-1), 200, { ok: true, link: { id: 9 } });
-  assert.match(page.document.querySelector(".fv-toast").textContent, /Added to FeedVault Links \(Unsorted\)/);
+  assert.match(page.document.querySelector(".fv-toast").textContent, /Added to FeedVlt Links \(Unsorted\)/);
   // The bubble moved top left: the toast goes bottom left.
   drag(btnOf(page), true, [1240, 760], [0, 0]);
   page.menu[0].fn();
@@ -1585,7 +1585,7 @@ test("Add this page to Links in the bubble's menu: its progress there, no toast 
   assert.equal(page.calls.length, 1);
   await answer(page.calls[0], 200, { ok: true, link: { id: 9 } });
   assert.equal(page.document.querySelector(".fv-toast"), null);
-  assert.match(noteText(page), /Added to FeedVault Links \(Unsorted\)/);
+  assert.match(noteText(page), /Added to FeedVlt Links \(Unsorted\)/);
   assert.equal(noteLink(page).getAttribute("href"), "http://localhost:3380/links");
   assert.equal(opened(page), true);
   // Another page: its own Add.
@@ -1594,14 +1594,14 @@ test("Add this page to Links in the bubble's menu: its progress there, no toast 
   assert.equal(noteText(page), "");
 });
 
-test("Open FeedVault and the other links open FeedVault on a real click only", () => {
+test("Open FeedVlt and the other links open FeedVlt on a real click only", () => {
   const page = load("https://x.com/home");
   open(page);
-  const a = itemOf(page, "Open FeedVault");
+  const a = itemOf(page, "Open FeedVlt");
   assert.deepEqual([a.tagName, a.getAttribute("href"), a.getAttribute("target")], ["A", "http://localhost:3380/", "_blank"]);
-  assert.equal(click(page, "Open FeedVault", false).defaultPrevented, true);
+  assert.equal(click(page, "Open FeedVlt", false).defaultPrevented, true);
   assert.equal(opened(page), true);
-  assert.equal(click(page, "Open FeedVault").defaultPrevented, false);
+  assert.equal(click(page, "Open FeedVlt").defaultPrevented, false);
   assert.equal(opened(page), false);                                   // it opened in a new tab
 });
 
@@ -1749,7 +1749,7 @@ test("Save uploads a captured post with its media names, and falls back to /api/
     const parts = JSON.parse(JSON.stringify(capture.data.parts));   // from the script's realm
     assert.deepEqual(parts.map((p) => p[0]), ["meta", "file", "file", "poster_2"]);
     assert.deepEqual(JSON.parse(parts[0][1]).media_names, ["AAA", null]);
-    // FeedVault refuses it: the tool saves it instead.
+    // FeedVlt refuses it: the tool saves it instead.
     await answer(capture, 400, { ok: false, error: "unsupported media file" });
     assert.ok(call(page, "POST", "/api/save"));
   }

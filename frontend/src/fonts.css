@@ -1,4 +1,4 @@
-/* The two type faces, served by FeedVault itself (#148): Vite copies the
+/* The two type faces, served by FeedVlt itself (#148): Vite copies the
    woff2 files from the npm packages into dist/assets, so no page asks
    another origin for its fonts (they once came from Google Fonts, which
    saw every page load). Both are SIL OFL 1.1, the licences in

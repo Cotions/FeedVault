@@ -1,12 +1,12 @@
 // Desktop, 1440x900: Open links in (Settings), and a link row opening its
 // link in another browser (POST /api/open) or here. No browser is ever
 // started: fakeOpenLinks answers POST /api/open in the page, and the test
-// instance refuses every launch besides (FEEDVAULT_NO_LAUNCH=1). No link
+// instance refuses every launch besides (FEEDVLT_NO_LAUNCH=1). No link
 // is followed either: a tab opened here would be one to another origin,
 // which fixtures.js aborts and fails the test on.
 import { test, expect, idle, fakeOpenLinks, openLinkMenu } from "./fixtures.js";
 
-const H = { "X-FeedVault": "1" };
+const H = { "X-FeedVlt": "1" };
 
 async function setDefault(request, value) {
   const r = await request.post("/api/config", { headers: H, data: { open_links: value } });
@@ -69,7 +69,7 @@ test("Settings: Open links in saves a browser, a profile and a private window; T
   }
 });
 
-test("a default set: a click on a link asks FeedVault to open it, and no tab opens here", async ({ page, request }) => {
+test("a default set: a click on a link asks FeedVlt to open it, and no tab opens here", async ({ page, request }) => {
   const sent = await fakeOpenLinks(page);
   const link = await addLink(request, "Opens elsewhere");
   await setDefault(request, { browser: "firefox", profile: "work", private: false });

@@ -18,7 +18,7 @@ import PageFrame from "../components/PageFrame";
 
 // Where deleted files go, in the title's tooltip (#268: Settings no longer
 // has a Trash card saying so).
-const TRASH_HELP = "Trashed posts wait here until you delete them for good, in a .feedvault-trash folder inside the media root they came from. Restoring puts the files back where they were.";
+const TRASH_HELP = "Trashed posts wait here until you delete them for good, in a .feedvlt-trash folder inside the media root they came from. Restoring puts the files back where they were.";
 
 const PAGE = 60;
 const MAX_PAGE = 500;      // the backend's limit; a reload refetches what was loaded

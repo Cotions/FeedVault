@@ -11,7 +11,7 @@
 // nothing is synced.
 import { test, expect, idle, menuItem, openMenu, openMoreWays, checkLayout, dismissToasts, formatFindings, settle } from "./fixtures.js";
 
-const H = { "X-FeedVault": "1" };
+const H = { "X-FeedVlt": "1" };
 const ONE = { platform: "instagram", id: "9004", handle: "quiet_kiln" };       // one source; its tool reported a new name
 const FAILED = { platform: "instagram", id: "9001", handle: "mossy.trails" };  // one source; rate limited
 const TWO = { platform: "twitter", id: "4100001", handle: "tram_spotter" };    // none in the demo: two are added
@@ -251,7 +251,7 @@ test("Accounts: one Add account box, the suggested accounts open with Add, the o
     const fold = await openMoreWays(page);
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     for (const shown of [picker, bio]) await expect(shown).toBeVisible();
-    await expect(fold).toContainText("An account FeedVault has indexed, or a source linked to nobody");
+    await expect(fold).toContainText("An account FeedVlt has indexed, or a source linked to nobody");
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
 

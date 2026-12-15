@@ -283,7 +283,7 @@ input[type="text"].header-search:focus {
 .search-clear:hover { color: var(--text); background: rgba(255, 255, 255, 0.07); }
 
 .header-right { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-/* The header's status area (as in ChannelVault): the running jobs, Rescan,
+/* The header's status area (as in VidVlt): the running jobs, Rescan,
    the backend's dot and the app's ⋯ menu (Quit), after "+ Link". */
 .icon-btn.header-scan { width: 30px; height: 28px; border-radius: 8px; }
 .icon-btn.header-scan.is-running { color: var(--accent-hover); }
@@ -1169,7 +1169,7 @@ button:disabled, button[aria-disabled="true"] { opacity: 0.4; cursor: default; }
 }
 
 /* ══════════════════════════════════════════════════════════
-   FeedVault
+   FeedVlt
    ══════════════════════════════════════════════════════════ */
 
 /* ── Focus ──────────────────────────────────────────────── */
@@ -3802,7 +3802,7 @@ details.dl-row[open] .settings-more-chev { transform: none; }
 .portrait-badges .side-badge { box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); }
 .person-card.is-portrait .creator-id { flex: none; gap: 4px; padding: 10px 12px 0; }
 .person-card.is-portrait .creator-name { font-size: var(--fs-md); }
-/* Its numbers (PersonStats), as ChannelVault's artist cards: the count
+/* Its numbers (PersonStats), as VidVlt's artist cards: the count
    big on the ⋯ menu's line, then the mono line of rating and size, under
    a hairline the card's width, at the card's foot. Under the link the block's box is dropped
    (display: contents) so its two lines take the card's grid rows; in
@@ -4533,7 +4533,7 @@ a.link-row-title:hover { color: var(--accent-hover); text-decoration: underline;
 .link-menu .action-menu-btn.is-open { color: var(--text); background: rgba(255, 255, 255, 0.07); border: none; }
 .link-menu .action-menu { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; }
 .link-row-actions .del-btn { width: 28px; height: 28px; padding: 0; }
-/* A download (another app downloads it; FeedVault keeps the two notes):
+/* A download (another app downloads it; FeedVlt keeps the two notes):
    "To download" where downloads are mixed with other links, "Downloaded"
    once done, the row dimmed and its check lit. */
 .link-dl-mark { flex-shrink: 0; gap: 4px; color: var(--text); border-color: rgba(91, 157, 255, 0.4); background: rgba(91, 157, 255, 0.1); }

@@ -4,7 +4,7 @@
 // opens the Feed.
 import { test, expect, openPage, idle } from "./fixtures.js";
 
-const H = { "X-FeedVault": "1" };
+const H = { "X-FeedVlt": "1" };
 
 // An account of the demo linked to no one, and a person and a link of the
 // test's own around its handle: one search finds all three.

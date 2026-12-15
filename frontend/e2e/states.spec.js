@@ -455,7 +455,7 @@ test.describe("closing a selection bar dialog leaves the Feed where it was", () 
 // off (a busy flag) or goes away, it stays on it or moves somewhere that
 // makes sense, so the next key still does something. Each test makes what
 // it changes (collections, a job) and removes it after.
-const H = { "X-FeedVault": "1" };
+const H = { "X-FeedVlt": "1" };
 const onBody = page => page.evaluate(() => !document.activeElement || document.activeElement === document.body);
 
 async function api(request, method, url, data) {

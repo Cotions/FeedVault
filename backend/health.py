@@ -103,7 +103,7 @@ yt-dlp relays as given, are marked (YouTube)::
 
 Login state (login()): whether the session the source's sync used was
 there and whether the site took it, from the same output, never from a
-request of FeedVault's::
+request of FeedVlt's::
 
     instaloader --login         "Loaded session from <path>." (found), "Session file does not exist
                                  yet - Logging in." (missing), "Logged in as <user>." (accepted: it
@@ -255,7 +255,7 @@ WARN_FAILURES = 3                              # failed syncs in a row before th
 
 
 def _texts(lines):
-    return [t.strip() for _, t in lines if t.strip() and not t.startswith("[feedvault]") and t.strip() != CLOSING]
+    return [t.strip() for _, t in lines if t.strip() and not t.startswith("[feedvlt]") and t.strip() != CLOSING]
 
 
 def classify(lines, table):
@@ -299,7 +299,7 @@ def only_renamed(tool, lines):
     rename lookup: it exits 1 for it, although the profile was downloaded."""
     if tool != "instaloader":
         return False
-    texts = [t.strip() for _, t in lines if t.strip() and not t.startswith("[feedvault]")]
+    texts = [t.strip() for _, t in lines if t.strip() and not t.startswith("[feedvlt]")]
     if CLOSING not in texts:
         return False
     after = texts[len(texts) - texts[::-1].index(CLOSING):]

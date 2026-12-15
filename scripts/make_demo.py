@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a demo vault of invented instaloader and gallery-dl output, for trying the dashboard.
 
-    backend/venv/bin/python scripts/make_demo.py [--stress] [--large N] /tmp/feedvault-demo
+    backend/venv/bin/python scripts/make_demo.py [--stress] [--large N] /tmp/feedvlt-demo
 
 Writes <dir>/media (fake posts), <dir>/data (database goes here) and
 <dir>/config.json. It also installs stand-ins for gallery-dl and yt-dlp in
@@ -12,9 +12,9 @@ posts (<dir>/fake_downloads.json). Likewise an instaloader stand-in: the
 profile demo.reels has posts, reels, stories, highlights and tagged posts
 (<dir>/fake_instaloader.json). The demo_skies source is there already, with
 options (media tab, images, since 2023-11-01). One TikTok profile, old.sync, is as a yt-dlp
-sync with cookies left it before FeedVault removed them. Start the backend against it with:
+sync with cookies left it before FeedVlt removed them. Start the backend against it with:
 
-    FEEDVAULT_CONFIG=<dir>/config.json backend/venv/bin/python backend/app.py
+    FEEDVLT_CONFIG=<dir>/config.json backend/venv/bin/python backend/app.py
 
 With the backend's virtualenv (as above) it also builds the index, so the
 demo starts with a few new posts and one notification entry (seed_news);
@@ -32,9 +32,9 @@ trash: an archive the size of a real one, for performance work
 (scripts/large_vault.py, docs/TESTING.md). Videos stay placeholders.
 
 <dir> must be new, empty, or a demo vault this script made (it writes a
-.feedvault-demo marker there): a rebuild replaces <dir>/media. A vault made
+.feedvlt-demo marker there): a rebuild replaces <dir>/media. A vault made
 before the marker existed is refused; check it is one, then
-`touch <dir>/.feedvault-demo` or delete it. Folders that exist already are
+`touch <dir>/.feedvlt-demo` or delete it. Folders that exist already are
 not chmodded.
 
 Every handle, name and caption is made up. If ffmpeg is installed, videos are
@@ -86,7 +86,7 @@ def real_video(path, colour):
         ["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi",
          "-i", f"color=c={hexcol}:s=360x640:d=3",
          "-f", "lavfi", "-i", "sine=frequency=440:duration=3",
-         "-vf", "drawtext=text='FeedVault demo':fontcolor=white:fontsize=28:x=(w-tw)/2:y=(h-th)/2",
+         "-vf", "drawtext=text='FeedVlt demo':fontcolor=white:fontsize=28:x=(w-tw)/2:y=(h-th)/2",
          "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", path],
         check=True,
     )
@@ -320,7 +320,7 @@ def seed_tags(data, tagged):
 
 def seed_links(data):
     """A few saved links (the Links page), tied to no one: the demo links no
-    person yet. Invented addresses; FeedVault never opens them."""
+    person yet. Invented addresses; FeedVlt never opens them."""
     out = os.path.join(data, "userdata", "links.json")
     if os.path.exists(out):
         return
@@ -513,7 +513,7 @@ def seed_news(config_path):
     mark, and lo.fi.garden's arrived with a sync that left a notification
     entry. Needs the backend's dependencies (its virtualenv); without them
     the demo starts with nothing new."""
-    os.environ["FEEDVAULT_CONFIG"] = config_path
+    os.environ["FEEDVLT_CONFIG"] = config_path
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend"))
     try:
         import config
@@ -551,7 +551,7 @@ def seed_news(config_path):
 
 def add_old_yt_dlp_sync(media, root, ts):
     """A TikTok profile yt-dlp downloaded with a browser's cookies before
-    FeedVault removed them: its info JSONs still hold the (made-up) cookies,
+    FeedVlt removed them: its info JSONs still hold the (made-up) cookies,
     for Settings → "Remove cookies from existing yt-dlp info JSONs"."""
     import fake_downloaders
     data = os.path.join(root, "old_sync.json")
@@ -612,8 +612,8 @@ def add_stress(media, ts):
               (60, 60, 200))
 
 
-MARKER = ".feedvault-demo"
-MARKER_TEXT = "A demo vault made by FeedVault's scripts/make_demo.py, which may rebuild or replace it.\n"
+MARKER = ".feedvlt-demo"
+MARKER_TEXT = "A demo vault made by FeedVlt's scripts/make_demo.py, which may rebuild or replace it.\n"
 
 
 def make_dirs(folder):
@@ -639,11 +639,11 @@ def is_marked(root):
 def prepare_root(root):
     """Make root ready for a (new) demo vault, or say why not (#111).
 
-    A new or empty folder becomes one: the .feedvault-demo marker is written
+    A new or empty folder becomes one: the .feedvlt-demo marker is written
     in it. A folder with anything else in it must carry that marker (a vault
     this script made), since the build replaces its media/ and data. A demo
     vault made before the marker existed is refused too: check it is one,
-    then add the marker (touch <root>/.feedvault-demo) or delete it."""
+    then add the marker (touch <root>/.feedvlt-demo) or delete it."""
     if os.path.lexists(root) and not os.path.isdir(root):
         return f"refusing {root}: it is not a folder"
     if os.path.isdir(root):
@@ -651,10 +651,10 @@ def prepare_root(root):
         if names and not is_marked(root):
             return (f"refusing {root}: it is not empty and has no {MARKER} marker, so this script did not "
                     f"make it, and building there would replace its media/ folder. Use a new or empty "
-                    f"folder. If it is a demo vault from an older FeedVault, check that, then "
+                    f"folder. If it is a demo vault from an older FeedVlt, check that, then "
                     f"`touch {os.path.join(root, MARKER)}` (or delete it) and run again.")
         if os.stat(root).st_mode & 0o022:
-            print(f"make_demo: warning: {root} is writable by group or others, so FeedVault will refuse "
+            print(f"make_demo: warning: {root} is writable by group or others, so FeedVlt will refuse "
                   f"the demo's tools; chmod 700 it.", file=sys.stderr)
     else:
         make_dirs(root)
@@ -740,7 +740,7 @@ def main():
     if big and cfg:
         print(f"Trashed {large_vault.trash_some(cfg, big)} posts")
     print(f"Demo vault at {root} ({'real' if have_ffmpeg else 'placeholder'} videos)")
-    print(f"Start: FEEDVAULT_CONFIG={root}/config.json backend/venv/bin/python backend/app.py")
+    print(f"Start: FEEDVLT_CONFIG={root}/config.json backend/venv/bin/python backend/app.py")
 
 
 if __name__ == "__main__":

@@ -36,7 +36,7 @@ def test_scrub():
     assert len(s("x" * 20 + " " + "word " * 200)) == health.LINE_MAX
     # What is not a secret stays.
     assert s("Profile carol.cooks does not exist.") == "Profile carol.cooks does not exist."
-    assert s("[feedvault] indexing /mnt/archive/carol") == "[feedvault] indexing /mnt/archive/carol"
+    assert s("[feedvlt] indexing /mnt/archive/carol") == "[feedvlt] indexing /mnt/archive/carol"
     # A long path is a path (a log names one per file): only a segment that could be a token goes.
     long = "/mnt/archive/Instagram/carol_cooks_and_friends/carol_cooks-2024-06-11-C0FAKE00001.jpg"
     assert s(f"{long} exists") == f"{long} exists"
@@ -46,7 +46,7 @@ def test_scrub():
     assert s("key /aB3dE5fG7hJ9kL1mN3pQ5rS7tU/vW9xY1zA3bC5dE7fG9hJ1kL3m==") == "key /…/…"
     assert s("x AbCdEfGh1234567890+/abcdefghij/KLMNOPQRST/uvwxyz1234") == "x …"
     # A private name is a whole word: a folder that only contains one is kept.
-    assert s("[feedvault] indexing /mnt/media/Cooperative/carol") == "[feedvault] indexing /mnt/media/Cooperative/carol"
+    assert s("[feedvlt] indexing /mnt/media/Cooperative/carol") == "[feedvlt] indexing /mnt/media/Cooperative/carol"
     assert s("x /home/me/snap/chromium/common/Cookies") == "x <private path>"
     # A browser's folder names with a space are part of the path: nothing of it is left after the space.
     assert s("cookies from C:\\Users\\me\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Cookies done") == \
@@ -54,7 +54,7 @@ def test_scrub():
     assert s("x /Users/me/Library/Application Support/Google/Chrome/Profile 1/Cookies end") == "x <private path> end"
     assert s("x C:\\Users\\me\\AppData\\Local\\Microsoft\\Edge\\User Data\\Local State y") == \
         "x <private path> y"
-    assert s("[feedvault] indexing /mnt/My Pictures/carol") == "[feedvault] indexing /mnt/My Pictures/carol"
+    assert s("[feedvlt] indexing /mnt/My Pictures/carol") == "[feedvlt] indexing /mnt/My Pictures/carol"
     assert s(None) is None and s("   ") is None and s(5) is None
 
 
@@ -226,8 +226,8 @@ def test_each_table_on_recorded_lines():
             assert health.classify([(1, "[1/1] Downloading profile x"), (2, line)], health.TABLES[tool]) == \
                 (state, line), (tool, line)
     assert health.classify([], health.INSTALOADER) == ("error", None)
-    # instaloader's closing heading is never the line, nor FeedVault's own notes.
-    assert health.classify([(1, "odd"), (2, "Errors or warnings occurred:"), (3, "[feedvault] indexing /m")],
+    # instaloader's closing heading is never the line, nor FeedVlt's own notes.
+    assert health.classify([(1, "odd"), (2, "Errors or warnings occurred:"), (3, "[feedvlt] indexing /m")],
                            health.INSTALOADER) == ("error", "odd")
     # Progress counters are not a rate limit.
     assert health.classify([(1, "[429/1200] carol-2024-06-01-C.jpg json")], health.INSTALOADER)[0] == "error"
@@ -239,7 +239,7 @@ FEEDBACK_REQUIRED = ["Loaded session from <private path>", "Logged in as someuse
                      "[1/1] Downloading profile someprofile", "Retrieving posts from profile someprofile.", "",
                      'Download aborted: 400 Bad Request - "fail" status, message "feedback_required" when accessing '
                      "https://www.instagram.com/graphql/query.", "Saved session to <private path>",
-                     "[feedvault] indexing /some/folder"]
+                     "[feedvlt] indexing /some/folder"]
 HOMEPAGE = ["Retrieving posts from profile someprofile.", "",
             "HTTP redirect from https://www.instagram.com/graphql/query to https://www.instagram.com/",
             *["JSON Query to graphql/query: Expecting value: line 1 column 1 (char 0) [retrying; skip with ^C]"] * 3,
@@ -256,7 +256,7 @@ def test_recorded_failures_of_a_users_runs():
     line = "someprofile: JSON Query to graphql/query: Expecting value: line 1 column 1 (char 0)"
     assert health.classify(numbered(HOMEPAGE + HOMEPAGE_CLOSING), health.INSTALOADER) == ("error", line)
     assert health.classify(numbered(HOMEPAGE), health.INSTALOADER) == ("error", line)
-    assert health.classify(numbered(HOMEPAGE + ["", "[feedvault] indexing /some/folder"]), health.INSTALOADER) == \
+    assert health.classify(numbered(HOMEPAGE + ["", "[feedvlt] indexing /some/folder"]), health.INSTALOADER) == \
         ("error", line)
     # Nothing else said: that line all the same, rather than none.
     assert health.classify(numbered(["Saved session to <private path>"]), health.INSTALOADER) == \
@@ -282,7 +282,7 @@ def test_setup_knows_the_line_of_a_missing_browser_cookie3():
     assert health.setup("instaloader", [(1, "x"), (2, line + "\n"), (3, "Errors or warnings occurred:")]) == \
         ("browser_cookie3", line)
     assert health.setup("instaloader", [(1, "Cookies loaded successfully from firefox")]) is None
-    assert health.setup("instaloader", [(1, f"[feedvault] {line}")]) is None       # FeedVault's own notes
+    assert health.setup("instaloader", [(1, f"[feedvlt] {line}")]) is None       # FeedVlt's own notes
     assert health.setup("yt-dlp", [(1, line)]) is None and health.setup("ffmpeg", []) is None
 
 
@@ -299,7 +299,7 @@ def test_a_sync_without_browser_cookie3_says_how_to_add_it(env, client, fake):
     line = "browser_cookie3 library is needed to load cookies from browsers"
     assert (job["state"], job["result"]["error"], job["result"]["line"]) == ("failed", "setup", line)
     assert job["message"] == ("instaloader cannot read a browser's cookies: its browser_cookie3 module is not "
-                              "installed, and FeedVault cannot add it to this install. Run: pipx install "
+                              "installed, and FeedVlt cannot add it to this install. Run: pipx install "
                               "'instaloader[browser_cookie3]' and set its path in Settings → Downloaders")
     got = get(client, f"/api/sources/{s['id']}")
     assert (got["last_result"]["error"], got["last_result"]["message"]) == ("setup", job["message"])
@@ -319,7 +319,7 @@ def test_renamed_lines():
     lines = [(1, "Trying to find profile carol.cooks using its unique ID 777."),
              (2, "Profile carol.cooks has changed its name to Carol.Bakes."), (3, "[1/1] Downloading profile x"),
              (4, ""), (5, "Errors or warnings occurred:"), (6, "Profile carol.cooks has changed its name to Carol.Bakes."),
-             (7, "[feedvault] indexing /media/carol.cooks")]
+             (7, "[feedvlt] indexing /media/carol.cooks")]
     assert health.renamed("instaloader", lines) == ("carol.cooks", "carol.bakes")
     assert health.only_renamed("instaloader", lines)
     assert not health.only_renamed("instaloader", lines + [(7, "carol.bakes: Login required.")])

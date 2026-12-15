@@ -26,7 +26,7 @@ import toolguard  # noqa: E402
 #   app.main                    webbrowser.open (not reached from a test)
 #   openlink.command            shutil.which of each browser's names and of flatpak
 #   openlink.open_url           Popen([browser, ..., url]), detached (POST /api/open; its tests
-#                               replace Popen, and FEEDVAULT_NO_LAUNCH=1 refuses it in e2e)
+#                               replace Popen, and FEEDVLT_NO_LAUNCH=1 refuses it in e2e)
 #   thumbs.ffmpeg_path          jobs.tool_path("ffmpeg"): Settings' path, else PATH's absolute folders
 #   thumbs.ffprobe_path         jobs._which("ffprobe"): PATH's absolute folders (shutil.which)
 #   thumbs._video_frame         subprocess.run([ffmpeg_path(), ...]); never a bare name
@@ -82,7 +82,7 @@ def tool_guard(tmp_path, tmp_path_factory, monkeypatch):
     monkeypatch.setenv("TMPDIR", str(own / "tmp"))
     monkeypatch.setattr(tempfile, "tempdir", str(own / "tmp"))
     import config
-    monkeypatch.setattr(config, "DEFAULT_DATA", str(home / ".local/share/feedvault"))   # read at import
+    monkeypatch.setattr(config, "DEFAULT_DATA", str(home / ".local/share/feedvlt"))   # read at import
     # Nothing that points a tool at the user's installs, or a popup at the desktop.
     for var in ("PIPX_HOME", "PIPX_BIN_DIR", "VIRTUAL_ENV", "XDG_RUNTIME_DIR",
                 "DBUS_SESSION_BUS_ADDRESS", "DISPLAY", "WAYLAND_DISPLAY"):
@@ -142,7 +142,7 @@ def pytest_sessionfinish(session, exitstatus):
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     """An isolated config, database and media root."""
-    monkeypatch.setenv("FEEDVAULT_CONFIG", str(tmp_path / "config.json"))
+    monkeypatch.setenv("FEEDVLT_CONFIG", str(tmp_path / "config.json"))
     import config
     import db
 
@@ -160,7 +160,7 @@ def env(tmp_path, monkeypatch):
     # error it made on purpose) would show in the next test's status.
     hashing.reset_state()
     yield {"tmp": tmp_path, "media": media, "roots": [str(media)]}
-    # A userdata write still pending would fire after FEEDVAULT_CONFIG is
+    # A userdata write still pending would fire after FEEDVLT_CONFIG is
     # restored, into the real data directory.
     import userdata
     with userdata._lock:
@@ -171,7 +171,7 @@ def env(tmp_path, monkeypatch):
 
 @pytest.fixture
 def ffmpeg(tmp_path, monkeypatch):
-    """A fake ffmpeg FeedVault finds (thumbs.ffmpeg_path): yt-dlp's metadata
+    """A fake ffmpeg FeedVlt finds (thumbs.ffmpeg_path): yt-dlp's metadata
     mode none embeds with it (sync.yt_dlp_mode; the fake yt-dlp does not
     run it). Run for a video frame, it makes none (exit 1)."""
     import thumbs
@@ -192,4 +192,4 @@ def client(env):
     return c
 
 
-H = {"X-FeedVault": "1"}
+H = {"X-FeedVlt": "1"}

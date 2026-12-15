@@ -3,8 +3,8 @@ import { bookmarkletHref } from "../lib/bookmarklet";
 import { useToast } from "../lib/toast";
 import Icon from "./Icon";
 
-/* The "Save to FeedVault" bookmarklet, to drag to the bookmarks bar
-   (lib/bookmarklet.js), built for the address FeedVault is open at.
+/* The "Save to FeedVlt" bookmarklet, to drag to the bookmarks bar
+   (lib/bookmarklet.js), built for the address FeedVlt is open at.
 
    On the Links page it is a strip over the list, shown from the page's
    More menu; onClose (its ×) hides it again.
@@ -25,7 +25,7 @@ export default function Bookmarklet({ onClose }) {
       <span className="links-bookmarklet-label">Bookmarklet</span>
       <a ref={ref} className="links-bookmarklet-btn" title="Drag to your bookmarks bar"
          onClick={e => { e.preventDefault(); toast("Drag it to your bookmarks bar, then click it on any page.", "info"); }}>
-        <Icon name="link" size={13} />Save to FeedVault
+        <Icon name="link" size={13} />Save to FeedVlt
       </a>
       <span className="dim">Drag it to your bookmarks bar to save any page you are on.</span>
       {onClose && (

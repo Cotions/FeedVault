@@ -24,7 +24,7 @@ Prints one JSON object:
 ``--only warm`` (or after_write, busy, trash, video; repeatable) runs those
 alone. scripts/gen_large_vault.py makes a vault the shape of a real one.
 
-The vault must be one make_demo.py made (its .feedvault-demo marker). The
+The vault must be one make_demo.py made (its .feedvlt-demo marker). The
 port must be free and never 3380 or 3389. Nothing leaves this machine.
 """
 import argparse
@@ -45,7 +45,7 @@ def fail(msg):
 
 
 def ask(conn, method, path, body=None):
-    headers = {"X-FeedVault": "1", "Accept-Encoding": "gzip", "Host": "localhost"}
+    headers = {"X-FeedVlt": "1", "Accept-Encoding": "gzip", "Host": "localhost"}
     if body is not None:
         headers["Content-Type"] = "application/json"
         body = json.dumps(body)
@@ -82,7 +82,7 @@ def pct(xs, p):
 
 def pages(vault):
     """The GETs of the four pages, from the vault's own ids: [(page, path)]."""
-    c = sqlite3.connect(os.path.join(vault, "data", "feedvault.db"))
+    c = sqlite3.connect(os.path.join(vault, "data", "feedvlt.db"))
     person = c.execute("SELECT person_id FROM person_accounts GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1").fetchone()[0]
     platform, post_id = c.execute("SELECT platform, post_id FROM posts ORDER BY posted_at DESC LIMIT 1 OFFSET 7").fetchone()
     platform2, author = c.execute("SELECT platform, author_id FROM posts WHERE author_id IS NOT NULL "
@@ -192,7 +192,7 @@ def trash(port, vault, n):
     """Delete the newest post of the account with the most (its folder the
     biggest), then put it back (Undo); the same with 50 of its posts; ``n``
     times each."""
-    c = sqlite3.connect(os.path.join(vault, "data", "feedvault.db"))
+    c = sqlite3.connect(os.path.join(vault, "data", "feedvlt.db"))
     platform, author = c.execute("SELECT platform, author_id FROM posts WHERE author_id IS NOT NULL "
                                  "GROUP BY 1, 2 ORDER BY COUNT(*) DESC LIMIT 1").fetchone()
     ids = [r[0] for r in c.execute("SELECT id FROM posts WHERE platform = ? AND author_id = ? "
@@ -211,7 +211,7 @@ def trash(port, vault, n):
 
 def video(port, vault, paths, post, seconds=10):
     """A video's range requests, alone and while ``busy`` loads the pages."""
-    c = sqlite3.connect(os.path.join(vault, "data", "feedvault.db"))
+    c = sqlite3.connect(os.path.join(vault, "data", "feedvlt.db"))
     mid = c.execute("SELECT id FROM media WHERE kind = 'video' ORDER BY id LIMIT 1").fetchone()[0]
     c.close()
 
@@ -259,12 +259,12 @@ def main():
     a = ap.parse_args()
     only = set(a.only or ["warm", "after_write", "busy", "trash", "video"])
     vault, repo = os.path.abspath(a.vault), os.path.abspath(a.repo)
-    if not os.path.exists(os.path.join(vault, ".feedvault-demo")):
-        fail(f"{vault} is not a demo vault (no .feedvault-demo)")
+    if not os.path.exists(os.path.join(vault, ".feedvlt-demo")):
+        fail(f"{vault} is not a demo vault (no .feedvlt-demo)")
     if a.port in RESERVED or not 1024 < a.port < 65536:
         fail("--port: a free port, never 3380 or 3389")
-    env = {**os.environ, "FEEDVAULT_CONFIG": os.path.join(vault, "config.json"), "FEEDVAULT_PORT": str(a.port),
-           "FEEDVAULT_NO_BROWSER": "1"}
+    env = {**os.environ, "FEEDVLT_CONFIG": os.path.join(vault, "config.json"), "FEEDVLT_PORT": str(a.port),
+           "FEEDVLT_NO_BROWSER": "1"}
     log = open(os.path.join(os.path.dirname(vault), f"backend-{a.port}.log"), "a")
     proc = subprocess.Popen([sys.executable, os.path.join(repo, "backend", "app.py")], env=env, stdout=log,
                             stderr=log, cwd=os.path.dirname(vault))
@@ -272,7 +272,7 @@ def main():
         wait_ready(a.port, proc)
         listed = pages(vault)
         paths = [p for _, p in listed]
-        c = sqlite3.connect(os.path.join(vault, "data", "feedvault.db"))
+        c = sqlite3.connect(os.path.join(vault, "data", "feedvlt.db"))
         post = c.execute("SELECT id FROM posts ORDER BY posted_at LIMIT 1").fetchone()[0]
         c.close()
         out = {}

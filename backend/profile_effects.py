@@ -490,7 +490,7 @@ def agent_manifest(base_url: str) -> dict[str, Any]:
     base = base_url.rstrip("/")
     state = load()
     return {
-        "app": "FeedVault",
+        "app": "FeedVlt",
         "summary": (
             "Create, tweak, preview, and activate custom creator banner overlays (profile effects) "
             "and full-screen app backgrounds using plain HTML, CSS, and JS."

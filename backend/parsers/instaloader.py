@@ -186,7 +186,7 @@ def _keep(value, spec):
 
 
 def slim(data):
-    """An instaloader JSON structure without what FeedVault does not read
+    """An instaloader JSON structure without what FeedVlt does not read
     (see above), or None when it is not one this parser reads: a post's, a
     story item's or a profile's ``{"node": {...}, "instaloader": {...}}``.
     What comes back is new; ``data`` is not changed. Slimming it again
@@ -204,7 +204,7 @@ def reads(data):
     """What parse_dir makes of an instaloader JSON structure, its files
     aside: (node type, the post's fields or the profile's), or None when it
     makes neither of it. Two structures that read the same are the same
-    file to FeedVault."""
+    file to FeedVlt."""
     info = data.get("instaloader") if isinstance(data, dict) else None
     if not isinstance(info, dict) or not isinstance(data.get("node"), dict):
         return None

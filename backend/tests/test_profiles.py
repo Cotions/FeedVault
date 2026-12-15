@@ -36,7 +36,7 @@ def on_disk():
 
 
 def flat(env, **more):
-    """config.json as a FeedVault from before profiles wrote it."""
+    """config.json as a FeedVlt from before profiles wrote it."""
     cfg = {"data_directory": str(env["tmp"] / "data"), "media_roots": env["roots"],
            "tools": {}, "schedules_paused": True, **more}
     with open(config.config_path(), "w") as f:
@@ -151,7 +151,7 @@ def test_create_lists_the_profile_and_leaves_the_active_one(env, client):
     assert out["active"] == "default" and [x["id"] for x in out["profiles"]] == ["default", p["id"]]
     assert config.load()["data_directory"] == str(env["tmp"] / "data")
     # No database is made until it is switched to.
-    assert not os.path.exists(os.path.join(p["data_directory"], "feedvault.db"))
+    assert not os.path.exists(os.path.join(p["data_directory"], "feedvlt.db"))
 
 
 def test_the_list_counts_each_library(env, client, scans):
@@ -259,7 +259,7 @@ def test_remove_only_forgets_the_profile(env, client, scans):
     r = client.delete(f"/api/profiles/{pid}", headers=H)
     assert r.status_code == 200 and [p["id"] for p in r.get_json()["profiles"]] == ["default"]
     assert files() == before
-    assert os.path.isfile(data / "feedvault.db")
+    assert os.path.isfile(data / "feedvlt.db")
     # Made again on that data directory, it is all back.
     again = create(client, env, name="Work again").get_json()["profile"]
     assert again["posts"] == 1
@@ -280,7 +280,7 @@ def test_after_a_switch_the_api_serves_the_other_library(env, client, scans):
     r = activate(client, pid)
     assert r.status_code == 200 and r.get_json()["active"] == pid
     assert config.load()["active_profile"] == pid and on_disk()["active_profile"] == pid
-    assert db._path == str(env["tmp"] / "data-work" / "feedvault.db")
+    assert db._path == str(env["tmp"] / "data-work" / "feedvlt.db")
     cfg = client.get("/api/config", headers=H).get_json()
     assert cfg["profile"] == {"id": pid, "name": "Work"}
     assert cfg["media_roots"] == [str(env["tmp"] / "media-work")] and cfg["data_directory"] == str(env["tmp"] / "data-work")
@@ -303,7 +303,7 @@ def test_after_a_switch_the_api_serves_the_other_library(env, client, scans):
     assert [t["name"] for t in client.get("/api/tags", headers=H).get_json()] == ["keep"]
     # Each library's index stayed its own.
     for data, ids in (("data", ["P1"]), ("data-work", ["W1", "W2"])):
-        conn = sqlite3.connect(env["tmp"] / data / "feedvault.db")
+        conn = sqlite3.connect(env["tmp"] / data / "feedvlt.db")
         assert [r[0] for r in conn.execute("SELECT post_id FROM posts ORDER BY post_id")] == ids
         conn.close()
 
@@ -323,7 +323,7 @@ def test_a_switch_is_refused_while_a_job_is_queued_or_running(env, client, scans
     body = r.get_json()
     assert r.status_code == 409 and body["busy"] is True and "profile_switched" not in body
     assert "1 job is queued or running" in body["error"]
-    assert config.load()["active_profile"] == "default" and db._path == str(env["tmp"] / "data" / "feedvault.db")
+    assert config.load()["active_profile"] == "default" and db._path == str(env["tmp"] / "data" / "feedvlt.db")
     monkeypatch.setattr(jobs, "active", lambda: [{"id": 7}, {"id": 8}])
     assert "2 jobs are queued or running" in activate(client, pid).get_json()["error"]
     monkeypatch.setattr(jobs, "active", lambda: [])
@@ -412,7 +412,7 @@ def test_a_switch_stops_the_hashing_pass_and_holds_the_next(env, client, scans, 
         stop.set()
         t.join(10)
     # One pass in each library, the second only once the new one is open.
-    assert seen == [str(env["tmp"] / "data" / "feedvault.db"), str(env["tmp"] / "data-work" / "feedvault.db")]
+    assert seen == [str(env["tmp"] / "data" / "feedvlt.db"), str(env["tmp"] / "data-work" / "feedvlt.db")]
     assert hashing._pausing == 0
 
 
@@ -420,14 +420,14 @@ def test_a_profile_that_cannot_be_opened_leaves_the_old_one_active(env, client, 
     write_post(env["media"] / "alice.example", "P1", 1717243200, ALICE, "image")
     scanner.scan(env["roots"])
     pid = create(client, env).get_json()["profile"]["id"]
-    # A database from a newer FeedVault.
-    conn = sqlite3.connect(env["tmp"] / "data-work" / "feedvault.db")
+    # A database from a newer FeedVlt.
+    conn = sqlite3.connect(env["tmp"] / "data-work" / "feedvlt.db")
     conn.execute(f"PRAGMA user_version = {len(db.MIGRATIONS) + 1}")
     conn.close()
     r = activate(client, pid)
     assert r.status_code == 500 and "cannot open that profile" in r.get_json()["error"]
     assert config.load()["active_profile"] == "default" and on_disk()["active_profile"] == "default"
-    assert db._path == str(env["tmp"] / "data" / "feedvault.db")
+    assert db._path == str(env["tmp"] / "data" / "feedvlt.db")
     assert [p["post_id"] for p in client.get("/api/posts", headers=H).get_json()["posts"]] == ["P1"]
     assert scanner.status()["running"] is False        # given back
 

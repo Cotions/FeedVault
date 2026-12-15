@@ -4,7 +4,7 @@
 Install on a PATH as ``gallery-dl`` / ``yt-dlp`` (a small script calling
 ``gallery_dl_main`` or ``yt_dlp_main``). Both read their accounts from the
 JSON file named by FAKE_DOWNLOADS (default ``fake_downloads.json`` beside
-this script), keyed by the profile link FeedVault passes:
+this script), keyed by the profile link FeedVlt passes:
 
     {"accounts": {
         "https://x.com/someone/media": {
@@ -24,7 +24,7 @@ one is null. Failures print the lines the real tools print for them
 (health.py lists them).
 
 and behave like gallery-dl 1.32 and yt-dlp 2026.08 for one profile link with
-the flags FeedVault passes, newest post first:
+the flags FeedVlt passes, newest post first:
 
 - both: the flag that skips the user's config (``--config-ignore``,
   ``--ignore-config``). Its only effect: with ``config_no_metadata`` (the
@@ -172,7 +172,7 @@ def _gallery_dl_files(account, post):
 
 
 def _gallery_dl_name(fmt, name, d):
-    """The file name -f gives (gallery-dl's formatter, the parts FeedVault
+    """The file name -f gives (gallery-dl's formatter, the parts FeedVlt
     uses), else gallery-dl's own."""
     if not fmt:
         return name

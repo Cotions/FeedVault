@@ -60,7 +60,7 @@ const PRELOAD_AHEAD = 2;
 // FULL_KEPT_BEHIND places behind the current one are dropped.
 const FULL_KEPT = 80;
 const FULL_KEPT_BEHIND = 30;
-const MUTE_KEY = "feedvault.review.muted";
+const MUTE_KEY = "feedvlt.review.muted";
 // "More from @author": thumbnails of their other posts, under the panel.
 const MORE_SHOWN = 5;
 

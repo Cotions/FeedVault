@@ -17,12 +17,12 @@ function portBlock() {
   assert.ok(m, "run.sh has a port block");
   const die = runSh.match(/^die\(\) .*$/m);
   assert.ok(die, "run.sh has die()");
-  return `set -euo pipefail\n${die[0]}\n${m[0]}\nprintf '%s %s' "$PORT" "$FEEDVAULT_PORT"\n`;
+  return `set -euo pipefail\n${die[0]}\n${m[0]}\nprintf '%s %s' "$PORT" "$FEEDVLT_PORT"\n`;
 }
 
 function runPortBlock(port) {
   const env = { PATH: process.env.PATH };
-  if (port !== undefined) env.FEEDVAULT_PORT = port;
+  if (port !== undefined) env.FEEDVLT_PORT = port;
   return spawnSync("bash", ["-c", portBlock()], { env, encoding: "utf8" });
 }
 
@@ -34,12 +34,12 @@ test("run.sh exports the port it uses, 3380 by default (#100)", () => {
   }
 });
 
-test("run.sh stops on an invalid FEEDVAULT_PORT instead of using 3380", () => {
+test("run.sh stops on an invalid FEEDVLT_PORT instead of using 3380", () => {
   for (const bad of ["", "abc", "0", "65536", "99999", "-1", "4000x", "1e3", "123456", "4000);import os"]) {
     const got = runPortBlock(bad);
     assert.notEqual(got.status, 0, bad);
     assert.equal(got.stdout, "", bad);
-    assert.match(got.stderr, /FEEDVAULT_PORT must be a port number from 1 to 65535/, bad);
+    assert.match(got.stderr, /FEEDVLT_PORT must be a port number from 1 to 65535/, bad);
   }
 });
 
@@ -63,11 +63,11 @@ for (const script of ["run.sh", "testapp.sh"]) {
       if (!line.startsWith("#")) break;
       header.push(line.replace(/^# ?/, ""));
     }
-    const home = mkdtempSync(`${tmpdir()}/feedvault-help-`);
+    const home = mkdtempSync(`${tmpdir()}/feedvlt-help-`);
     try {
-      // No terminal: FEEDVAULT_NO_TERMINAL keeps run.sh from opening one.
+      // No terminal: FEEDVLT_NO_TERMINAL keeps run.sh from opening one.
       const got = spawnSync("bash", [`${repo}/${script}`, "--help"], {
-        env: { PATH: process.env.PATH, HOME: home, TERM: "dumb", FEEDVAULT_NO_TERMINAL: "1" },
+        env: { PATH: process.env.PATH, HOME: home, TERM: "dumb", FEEDVLT_NO_TERMINAL: "1" },
         encoding: "utf8", timeout: 10000,
       });
       assert.equal(got.status, 0, got.stderr);
@@ -79,11 +79,11 @@ for (const script of ["run.sh", "testapp.sh"]) {
   });
 }
 
-test("testapp.sh checks FEEDVAULT_TEST_PORT before any use", () => {
+test("testapp.sh checks FEEDVLT_TEST_PORT before any use", () => {
   const text = readFileSync(`${repo}/testapp.sh`, "utf8");
-  const check = text.indexOf("FEEDVAULT_TEST_PORT must be a port number from 1 to 65535");
+  const check = text.indexOf("FEEDVLT_TEST_PORT must be a port number from 1 to 65535");
   assert.ok(check > 0 && check < text.indexOf("python3 -c \"import socket"), "checked before the Python port check");
-  assert.match(text, /^PORT="\$\{FEEDVAULT_TEST_PORT-3389\}"$/m);
+  assert.match(text, /^PORT="\$\{FEEDVLT_TEST_PORT-3389\}"$/m);
 });
 
 // testapp.sh's port block, run on its own the same way.
@@ -98,15 +98,15 @@ function testappPort(env) {
 }
 
 test("testapp.sh never takes the live app's port, moved or not", () => {
-  for (const env of [{ FEEDVAULT_TEST_PORT: "3380" }, { FEEDVAULT_TEST_PORT: "03380" },
-                     { FEEDVAULT_TEST_PORT: "4100", FEEDVAULT_PORT: "4100" },
-                     { FEEDVAULT_TEST_PORT: "4100", FEEDVAULT_PORT: "04100" }]) {
+  for (const env of [{ FEEDVLT_TEST_PORT: "3380" }, { FEEDVLT_TEST_PORT: "03380" },
+                     { FEEDVLT_TEST_PORT: "4100", FEEDVLT_PORT: "4100" },
+                     { FEEDVLT_TEST_PORT: "4100", FEEDVLT_PORT: "04100" }]) {
     const got = testappPort(env);
     assert.notEqual(got.status, 0, JSON.stringify(env));
     assert.match(got.stderr, /must not be the live app's port/);
   }
-  for (const [env, used] of [[{}, "3389"], [{ FEEDVAULT_TEST_PORT: "4100", FEEDVAULT_PORT: "4000" }, "4100"],
-                             [{ FEEDVAULT_PORT: "junk" }, "3389"]]) {
+  for (const [env, used] of [[{}, "3389"], [{ FEEDVLT_TEST_PORT: "4100", FEEDVLT_PORT: "4000" }, "4100"],
+                             [{ FEEDVLT_PORT: "junk" }, "3389"]]) {
     const got = testappPort(env);
     assert.equal(got.status, 0, got.stderr);
     assert.equal(got.stdout, used);
@@ -130,21 +130,21 @@ function testappData({ mode = "reset", testData, config, copy = true, cwd }) {
                   line(/^CONFIG_HOME=.*$/m), line(/^LIVE_CONFIG=.*$/m), block("test data"),
                   ...(copy ? [block("test copy")] : []), `printf '%s' "$TEST_DATA"`].join("\n");
   const t = config.root;
-  writeFileSync(`${t}/home/.config/feedvault/config.json`, JSON.stringify(config.json));
+  writeFileSync(`${t}/home/.config/feedvlt/config.json`, JSON.stringify(config.json));
   const env = { PATH: process.env.PATH, HOME: `${t}/home` };
-  if (testData !== undefined) env.FEEDVAULT_TEST_DATA = testData;
+  if (testData !== undefined) env.FEEDVLT_TEST_DATA = testData;
   return spawnSync("bash", ["-c", script], { env, cwd: cwd || `${t}/cwd`, encoding: "utf8", timeout: 10000 });
 }
 
 function fakeLive() {
-  const t = realpathSync(mkdtempSync(`${tmpdir()}/feedvault-testdata-`));
-  for (const d of ["home/.config/feedvault", "cwd", "live/data", "media/creator"]) mkdirSync(`${t}/${d}`, { recursive: true });
-  writeFileSync(`${t}/live/data/feedvault.db`, "");           // an empty SQLite database
+  const t = realpathSync(mkdtempSync(`${tmpdir()}/feedvlt-testdata-`));
+  for (const d of ["home/.config/feedvlt", "cwd", "live/data", "media/creator"]) mkdirSync(`${t}/${d}`, { recursive: true });
+  writeFileSync(`${t}/live/data/feedvlt.db`, "");           // an empty SQLite database
   writeFileSync(`${t}/home/keep`, "mine");
   writeFileSync(`${t}/media/creator/keep`, "mine");
   symlinkSync(`${t}/live/data`, `${t}/link`);
   const json = { data_directory: `${t}/live/data/`, media_roots: [`${t}/media`, `${t}/gone/media`] };
-  writeFileSync(`${t}/home/.config/feedvault/config.json`, JSON.stringify(json));
+  writeFileSync(`${t}/home/.config/feedvlt/config.json`, JSON.stringify(json));
   return { root: t, json };
 }
 
@@ -174,7 +174,7 @@ test("testapp.sh refuses a test data dir that is or holds HOME, the live data or
     for (const dir of ["rel", "./x", "~/x"]) {
       const got = testappData({ testData: dir, config });
       assert.notEqual(got.status, 0, dir);
-      assert.match(got.stderr, /FEEDVAULT_TEST_DATA must be an absolute path/, dir);
+      assert.match(got.stderr, /FEEDVLT_TEST_DATA must be an absolute path/, dir);
     }
     // The checks alone for these: nothing after them runs even if they fail.
     for (const dir of ["/", "//", "/.", "/tmp/.."]) {
@@ -213,18 +213,18 @@ test("testapp.sh resets and writes into only a folder it marked (#111)", () => {
   try {
     // A folder it did not make: refused, left as it is, with how to remove it.
     mkdirSync(`${t}/old`);
-    writeFileSync(`${t}/old/feedvault.db`, "old copy");
+    writeFileSync(`${t}/old/feedvlt.db`, "old copy");
     writeFileSync(`${t}/old/notes`, "mine");
     for (const mode of ["reset", "start"]) {
       const got = testappData({ mode, testData: `${t}/old`, config });
       assert.notEqual(got.status, 0, mode);
-      assert.match(got.stderr, /no \.feedvault-test marker/, mode);
+      assert.match(got.stderr, /no \.feedvlt-test marker/, mode);
       assert.ok(got.stderr.includes(`rm -rf -- '${t}/old'`), got.stderr);
     }
     // A marker that is a symlink does not count.
-    symlinkSync(`${t}/home/keep`, `${t}/old/.feedvault-test`);
+    symlinkSync(`${t}/home/keep`, `${t}/old/.feedvlt-test`);
     assert.notEqual(testappData({ testData: `${t}/old`, config }).status, 0);
-    assert.deepEqual(tree(`${t}/old`), [".feedvault-test", "feedvault.db", "notes"]);
+    assert.deepEqual(tree(`${t}/old`), [".feedvlt-test", "feedvlt.db", "notes"]);
     assert.equal(readFileSync(`${t}/home/keep`, "utf8"), "mine");
 
     // The default, <data_directory>-test: made and marked, then reset.
@@ -232,16 +232,16 @@ test("testapp.sh resets and writes into only a folder it marked (#111)", () => {
     let got = testappData({ mode: "start", config });
     assert.equal(got.status, 0, got.stderr);
     assert.equal(got.stdout.split("\n").pop(), made);
-    assert.deepEqual(tree(made), [".feedvault-test", "feedvault.db"]);
+    assert.deepEqual(tree(made), [".feedvlt-test", "feedvlt.db"]);
     writeFileSync(`${made}/scratch`, "");
     got = testappData({ mode: "start", config });
     assert.equal(got.status, 0, got.stderr);
-    assert.deepEqual(tree(made), [".feedvault-test", "feedvault.db", "scratch"]);
+    assert.deepEqual(tree(made), [".feedvlt-test", "feedvlt.db", "scratch"]);
     got = testappData({ mode: "reset", config });
     assert.equal(got.status, 0, got.stderr);
     assert.match(got.stdout, /Removing the old copy/);
-    assert.deepEqual(tree(made), [".feedvault-test", "feedvault.db"]);
-    assert.equal(readFileSync(`${t}/live/data/feedvault.db`, "utf8"), "");
+    assert.deepEqual(tree(made), [".feedvlt-test", "feedvlt.db"]);
+    assert.equal(readFileSync(`${t}/live/data/feedvlt.db`, "utf8"), "");
   } finally {
     rmSync(t, { recursive: true, force: true });
   }
@@ -266,25 +266,25 @@ test("testapp.sh copies every profile's database to a marked folder of its own",
   const config = fakeProfiles();
   const t = config.root;
   try {
-    // The active profile's copy is the one FEEDVAULT_TEST_DATA moves; a
+    // The active profile's copy is the one FEEDVLT_TEST_DATA moves; a
     // profile with no database yet gets an empty, marked folder.
     let got = testappData({ mode: "start", config });
     assert.equal(got.status, 0, got.stderr);
     assert.equal(got.stdout.split("\n").pop(), `${t}/live/data-test`);
-    assert.deepEqual(tree(`${t}/live/data-test`), [".feedvault-test", "feedvault.db"]);
-    assert.deepEqual(tree(`${t}/work/data-test`), [".feedvault-test"]);
+    assert.deepEqual(tree(`${t}/live/data-test`), [".feedvlt-test", "feedvlt.db"]);
+    assert.deepEqual(tree(`${t}/work/data-test`), [".feedvlt-test"]);
 
-    writeFileSync(`${t}/work/data/feedvault.db`, "");
+    writeFileSync(`${t}/work/data/feedvlt.db`, "");
     writeFileSync(`${t}/work/data-test/scratch`, "");
     got = testappData({ mode: "start", config });
     assert.equal(got.status, 0, got.stderr);
-    assert.deepEqual(tree(`${t}/work/data-test`), [".feedvault-test", "feedvault.db", "scratch"]);
+    assert.deepEqual(tree(`${t}/work/data-test`), [".feedvlt-test", "feedvlt.db", "scratch"]);
     got = testappData({ mode: "reset", config, testData: `${t}/elsewhere` });
     assert.equal(got.status, 0, got.stderr);
-    assert.deepEqual(tree(`${t}/elsewhere`), [".feedvault-test", "feedvault.db"]);
-    assert.deepEqual(tree(`${t}/work/data-test`), [".feedvault-test", "feedvault.db"]);
-    assert.deepEqual(tree(`${t}/work/data`), ["feedvault.db"]);
-    assert.deepEqual(tree(`${t}/live/data`), ["feedvault.db"]);
+    assert.deepEqual(tree(`${t}/elsewhere`), [".feedvlt-test", "feedvlt.db"]);
+    assert.deepEqual(tree(`${t}/work/data-test`), [".feedvlt-test", "feedvlt.db"]);
+    assert.deepEqual(tree(`${t}/work/data`), ["feedvlt.db"]);
+    assert.deepEqual(tree(`${t}/live/data`), ["feedvlt.db"]);
     assert.equal(readFileSync(`${t}/work/media/keep`, "utf8"), "mine");
   } finally {
     rmSync(t, { recursive: true, force: true });
@@ -331,7 +331,7 @@ test("testapp.sh makes every check for every profile's data, media and copy", ()
     for (const mode of ["reset", "start"]) {
       got = testappData({ mode, config });
       assert.notEqual(got.status, 0, mode);
-      assert.match(got.stderr, /no \.feedvault-test marker/, mode);
+      assert.match(got.stderr, /no \.feedvlt-test marker/, mode);
       assert.ok(got.stderr.includes(`rm -rf -- '${t}/work/data-test'`), got.stderr);
     }
     assert.deepEqual(tree(`${t}/work/data-test`), ["notes"]);
@@ -339,7 +339,7 @@ test("testapp.sh makes every check for every profile's data, media and copy", ()
 
     // An active_profile that names no profile: the first one, as the app reads it.
     rmSync(`${t}/work/data-test`, { recursive: true });
-    writeFileSync(`${t}/work/data/feedvault.db`, "");
+    writeFileSync(`${t}/work/data/feedvlt.db`, "");
     json = { ...config.json, active_profile: "gone" };
     got = testappData({ mode: "start", config: { root: t, json } });
     assert.equal(got.status, 0, got.stderr);

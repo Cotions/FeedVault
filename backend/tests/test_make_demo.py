@@ -1,5 +1,5 @@
 """scripts/make_demo.py's root (#111): it builds only in a new or empty
-folder or a vault it made (the .feedvault-demo marker), and chmods only the
+folder or a vault it made (the .feedvlt-demo marker), and chmods only the
 folders it creates. Everything here is in the test's tmp dir."""
 import importlib.util
 import os
@@ -32,7 +32,7 @@ def test_a_folder_it_did_not_make_is_left_alone(make_demo, tmp_path, monkeypatch
     monkeypatch.setattr(sys, "argv", ["make_demo.py", str(root)])
     with pytest.raises(SystemExit) as e:
         make_demo.main()
-    assert "no .feedvault-demo marker" in str(e.value) and "touch" in str(e.value)
+    assert "no .feedvlt-demo marker" in str(e.value) and "touch" in str(e.value)
     assert (root / "media" / "keep").read_text() == "mine"
     assert sorted(os.listdir(root)) == ["media", "notes.txt"]
     assert mode(root) == 0o755
@@ -49,7 +49,7 @@ def test_a_new_root_is_made_private_and_marked(make_demo, tmp_path):
     assert make_demo.prepare_root(str(root)) is None
     for p in (tmp_path / "a", tmp_path / "a" / "b", root, root / "bin"):
         assert mode(p) == 0o700, p
-    assert (root / ".feedvault-demo").is_file()
+    assert (root / ".feedvlt-demo").is_file()
     # Its own vault again (a rebuild, as testapp.sh --demo or the browser tests do).
     (root / "media").mkdir()
     (root / "config.json").write_text("{}")
@@ -62,7 +62,7 @@ def test_an_empty_folder_is_taken_but_not_chmodded(make_demo, tmp_path, capsys):
     root.chmod(0o775)
     assert make_demo.prepare_root(str(root)) is None
     assert mode(root) == 0o775
-    assert (root / ".feedvault-demo").is_file() and mode(root / "bin") == 0o700
+    assert (root / ".feedvlt-demo").is_file() and mode(root / "bin") == 0o700
     assert "writable by group or others" in capsys.readouterr().err
 
 
@@ -70,8 +70,8 @@ def test_a_symlinked_marker_does_not_count(make_demo, tmp_path):
     root = tmp_path / "vault"
     root.mkdir()
     (tmp_path / "elsewhere").write_text("")
-    (root / ".feedvault-demo").symlink_to(tmp_path / "elsewhere")
-    assert "no .feedvault-demo marker" in make_demo.prepare_root(str(root))
+    (root / ".feedvlt-demo").symlink_to(tmp_path / "elsewhere")
+    assert "no .feedvlt-demo marker" in make_demo.prepare_root(str(root))
 
 
 def test_large_wants_a_number(make_demo, tmp_path, monkeypatch):
@@ -96,13 +96,13 @@ def test_large_adds_posts_people_and_trash(tmp_path):
                          timeout=300)
     assert out.returncode == 0, out.stdout + out.stderr
     assert "Large vault: 120 more posts" in out.stdout and "Trashed " in out.stdout
-    assert (root / ".feedvault-demo").is_file()
-    conn = sqlite3.connect(root / "data" / "feedvault.db")
+    assert (root / ".feedvlt-demo").is_file()
+    conn = sqlite3.connect(root / "data" / "feedvlt.db")
     one = lambda sql: conn.execute(sql).fetchone()[0]  # noqa: E731
     assert one("SELECT COUNT(*) FROM posts") > 120
     assert one("SELECT COUNT(DISTINCT platform) FROM posts") == 4
     assert one("SELECT COUNT(*) FROM people") >= 50
     assert one("SELECT COUNT(*) FROM post_tags") > 0 and one("SELECT COUNT(*) FROM collection_posts") > 0
     assert one("SELECT COUNT(*) FROM copies") > 0
-    manifest = root / "media" / ".feedvault-trash" / ".manifest.jsonl"
+    manifest = root / "media" / ".feedvlt-trash" / ".manifest.jsonl"
     assert manifest.is_file() and all(json.loads(line) for line in manifest.read_text().splitlines())

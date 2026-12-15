@@ -1,10 +1,10 @@
 // Desktop, 1440x900: Links → More → Import many… (LinkImport.jsx), pasted
 // addresses and an exported bookmarks file, all into Unsorted, or into
 // Downloads with its Download box. Addresses are invented (.example);
-// nothing is fetched, by FeedVault or the test.
+// nothing is fetched, by FeedVlt or the test.
 import { test, expect, openPage, idle, menuItem } from "./fixtures.js";
 
-const H = { "X-FeedVault": "1" };
+const H = { "X-FeedVlt": "1" };
 
 async function unsortedCount(request) {
   return (await (await request.get("/api/jobs", { headers: H })).json()).unsorted_links;

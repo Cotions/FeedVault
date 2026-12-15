@@ -323,7 +323,7 @@ def test_a_real_filename_only_library_reads_the_same_in_both_layouts(env, client
     assert unmatched == []
 
     # The same library under <root>/instagram, in an index of its own.
-    db.init(str(env["tmp"] / "other" / "feedvault.db"))
+    db.init(str(env["tmp"] / "other" / "feedvlt.db"))
     base = env["media"] / "instagram"
     real_shapes(base)
     report = scanner.scan(env["roots"])

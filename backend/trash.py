@@ -1,6 +1,6 @@
 """Deleting posts and media, through a trash folder.
 
-Nothing is destroyed on delete. Files move to ``<root>/.feedvault-trash/`` under
+Nothing is destroyed on delete. Files move to ``<root>/.feedvlt-trash/`` under
 the same relative path, which is a rename on the same disk and so instant even
 for large videos. The scanner skips dot-folders, so trashed files never come
 back as posts or show up as unmatched. Emptying the trash is the only step that
@@ -1186,7 +1186,7 @@ def restore(post_ids, roots, data_dir=None, keys=None, source=None):
 
     The lines are marked with where each file goes (RESTORING) before any
     file moves, and dropped only once the files are back, indexed again and
-    their decisions put back, so a restore cut short (FeedVault killed) is
+    their decisions put back, so a restore cut short (FeedVlt killed) is
     finished by the next one, or by the next scan (finish_restores).
 
     ``decision_unknown``: posts back without a decision whose lines are from
@@ -1381,7 +1381,7 @@ def _put_back(restored, roots, data_dir):
 
 
 def finish_restores(roots, data_dir=None):
-    """Finish the restores cut short (FeedVault killed between moving files
+    """Finish the restores cut short (FeedVlt killed between moving files
     back and dropping their lines), under db.write_lock: a line marked
     RESTORING whose file is at its destination and no longer in the trash
     is done, as the restore would have (_put_back), and dropped; any other

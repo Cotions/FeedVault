@@ -18,7 +18,7 @@ Measures, printing one JSON object:
   process (duplicates.videos_to_measure's grouping at SIMILAR_MAX, and the
   similar listing at the default threshold), the median of three.
 
-The vault must be one make_demo.py made (its .feedvault-demo marker). The
+The vault must be one make_demo.py made (its .feedvlt-demo marker). The
 port must be free and never 3380 or 3389. Nothing leaves this machine.
 """
 import argparse
@@ -40,7 +40,7 @@ def fail(msg):
 
 
 def get(conn, path):
-    conn.request("GET", path, headers={"X-FeedVault": "1", "Accept-Encoding": "gzip"})
+    conn.request("GET", path, headers={"X-FeedVlt": "1", "Accept-Encoding": "gzip"})
     r = conn.getresponse()
     body = r.read()
     if r.status >= 400:
@@ -69,7 +69,7 @@ def wait_ready(port, proc, timeout=1800):
 def big_video(vault):
     """A placeholder video of the vault made 256 MiB (once): its media id."""
     import sqlite3
-    conn = sqlite3.connect(os.path.join(vault, "data", "feedvault.db"))
+    conn = sqlite3.connect(os.path.join(vault, "data", "feedvlt.db"))
     row = conn.execute("SELECT id, path FROM media WHERE kind = 'video' AND missing = 0 ORDER BY id LIMIT 1").fetchone()
     conn.close()
     if row is None:
@@ -146,7 +146,7 @@ def video(port, mid, busy_paths):
 
 def dhash(vault, repo):
     sys.path.insert(0, os.path.join(repo, "backend"))
-    os.environ["FEEDVAULT_CONFIG"] = os.path.join(vault, "config.json")
+    os.environ["FEEDVLT_CONFIG"] = os.path.join(vault, "config.json")
     import config
     import db
     import duplicates
@@ -180,16 +180,16 @@ def main():
     ap.add_argument("--dhash", action="store_true")
     a = ap.parse_args()
     vault, repo = os.path.abspath(a.vault), os.path.abspath(a.repo)
-    if not os.path.exists(os.path.join(vault, ".feedvault-demo")):
-        fail(f"{vault} is not a demo vault (no .feedvault-demo)")
+    if not os.path.exists(os.path.join(vault, ".feedvlt-demo")):
+        fail(f"{vault} is not a demo vault (no .feedvlt-demo)")
     if a.dhash:
         print(json.dumps(dhash(vault, repo), indent=2))
         return
     if a.port is None or a.port in RESERVED or not 1024 < a.port < 65536:
         fail("--port: a free port, never 3380 or 3389")
     mid = big_video(vault)
-    env = {**os.environ, "FEEDVAULT_CONFIG": os.path.join(vault, "config.json"), "FEEDVAULT_PORT": str(a.port),
-           "FEEDVAULT_NO_BROWSER": "1"}
+    env = {**os.environ, "FEEDVLT_CONFIG": os.path.join(vault, "config.json"), "FEEDVLT_PORT": str(a.port),
+           "FEEDVLT_NO_BROWSER": "1"}
     log = open(os.path.join(os.path.dirname(vault), f"backend-{a.port}.log"), "a")
     proc = subprocess.Popen([sys.executable, os.path.join(repo, "backend", "app.py")], env=env, stdout=log,
                             stderr=log, cwd=os.path.dirname(vault))

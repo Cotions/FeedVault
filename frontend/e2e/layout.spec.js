@@ -22,9 +22,9 @@ const SIZES = [
 const ZOOMED = [{ label: "1440x900@125%", width: 1152, height: 720 }];
 const sizesFor = testInfo => (testInfo.project.name === "layout-zoom" ? ZOOMED : SIZES);
 
-// FEEDVAULT_E2E_SHOTS=<dir>: a screenshot of each view at 1440x900, no
+// FEEDVLT_E2E_SHOTS=<dir>: a screenshot of each view at 1440x900, no
 // outline, for before / after comparisons (a page in full, a dialog as seen).
-const SHOTS = process.env.FEEDVAULT_E2E_SHOTS;
+const SHOTS = process.env.FEEDVLT_E2E_SHOTS;
 
 // Checks the view at every size of the project (or at ``sizes``); fails once, with every finding.
 async function checkSizes(page, testInfo, view, { scope = null, sizes = sizesFor(testInfo) } = {}) {
@@ -346,8 +346,8 @@ test("/links/add, popup and window", async ({ page }, testInfo) => {
     await stillPage(page);
     await checkSizes(page, testInfo, "/links/add, saved", { sizes: ADD_SIZES });
   } finally {
-    const { links } = await (await page.request.get(`/api/links?q=${new URL(url).host}`, { headers: { "X-FeedVault": "1" } })).json();
-    for (const l of links) await page.request.delete(`/api/links/${l.id}`, { headers: { "X-FeedVault": "1" } });
+    const { links } = await (await page.request.get(`/api/links?q=${new URL(url).host}`, { headers: { "X-FeedVlt": "1" } })).json();
+    for (const l of links) await page.request.delete(`/api/links/${l.id}`, { headers: { "X-FeedVlt": "1" } });
   }
 });
 
@@ -522,7 +522,7 @@ test("the sidebar fits without scrolling", async ({ page }, testInfo) => {
   await expect(nav.getByRole("button", { name: /^(Rescan|Quit)/ })).toHaveCount(0);
   await expect(page.locator("header .header-scan")).toHaveAttribute("title", /^(Rescan the media folders|Scanning)/);
   await page.locator("header .header-more .action-menu-btn").click();
-  await expect(page.getByRole("menuitem", { name: "Quit FeedVault" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Quit FeedVlt" })).toBeVisible();
   await page.keyboard.press("Escape");
   const problems = [];
   for (const s of SIDEBAR_SIZES) {
@@ -651,7 +651,7 @@ test("a page's head is as tall loading as loaded, with or without buttons", asyn
 //    from the first suggestion (it was 2px above it).
 test("Creators: cards in a row line up, Add all clear of the suggestions", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "layout-zoom", "measured at 1440x900");
-  await page.addInitScript(() => localStorage.setItem("feedvault.creatorsSources", "1"));
+  await page.addInitScript(() => localStorage.setItem("feedvlt.creatorsSources", "1"));
   await openPage(page, PAGES.find(p => p.name === "Creators"));
   await stillPage(page);
   const rows = await page.evaluate(() => {

@@ -151,7 +151,7 @@ USER_TABLES = ("post_tags", "tags", "collection_posts", "collections", "links", 
 
 
 def _rebuild(conn, base):
-    """Every file written, the user tables emptied (feedvault.db deleted),
+    """Every file written, the user tables emptied (feedvlt.db deleted),
     and read back as at startup."""
     for name in userdata.REGISTRY:
         userdata.export(conn, name, base)
@@ -215,7 +215,7 @@ def _rows(env, name):
 
 
 def test_removing_the_last_row_writes_the_file_at_once(env, client, monkeypatch):
-    # The file was written 2 s after the last change: FeedVault quit (or
+    # The file was written 2 s after the last change: FeedVlt quit (or
     # killed) within those, the file still had the rows, and the next start
     # read them back into the empty table.
     monkeypatch.setattr(userdata, "DELAY", 3600)     # a change waits; only an emptied table is written now

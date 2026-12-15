@@ -1,4 +1,4 @@
-"""Don't sync (#189): a person, or an account, that FeedVault never
+"""Don't sync (#189): a person, or an account, that FeedVlt never
 downloads from.
 
 Set on a person it covers each of their accounts; set on an account it

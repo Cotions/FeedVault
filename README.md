@@ -1,18 +1,18 @@
-# FeedVault
+# FeedVlt
 
 A local catalog of the social posts you have downloaded. Point it at the folders
 your downloader writes to, and it indexes every post (text, author, date, media)
 into a searchable dashboard at `localhost:3380`. A userscript marks posts you
 already have while you browse.
 
-FeedVault does not download anything itself. It reads what
+FeedVlt does not download anything itself. It reads what
 [instaloader](https://instaloader.github.io/) and
 [gallery-dl](https://github.com/mikf/gallery-dl) and [yt-dlp](https://github.com/yt-dlp/yt-dlp) write. A post whose files disappear stays in the index, marked missing.
 
 The **Review** page is for sorting: one post at a time, keep or trash it from
 the keyboard. **Re-review** (on a creator's Feed, in a person's ⋯ menu, and when a review is
 done) goes through the same posts again, the kept ones too: they stay kept
-unless you trash them. Deleting moves files to `.feedvault-trash/` inside the media
+unless you trash them. Deleting moves files to `.feedvlt-trash/` inside the media
 folder; only **Empty trash** in Settings → Library, and purging an entry
 on the **Trash** page, remove them for good.
 
@@ -22,7 +22,7 @@ end; see [PLANNING.md](PLANNING.md) for what is still open.
 
 ## Start
 
-This runs FeedVault from the source checkout; to have it as an app of its
+This runs FeedVlt from the source checkout; to have it as an app of its
 own, see [Install](#install). You need Python 3 (with its `venv` module), bun or npm, and Rust's
 `cargo` ([rustup.rs](https://rustup.rs)) for the native part. The downloaders
 (instaloader, gallery-dl, yt-dlp) and ffmpeg are optional and installed
@@ -37,7 +37,7 @@ separately: Settings shows the install command for each.
 ```
 
 Run from a script or an agent (no terminal, `TERM` unset), `./run.sh`
-reopens itself in a terminal window; `FEEDVAULT_NO_TERMINAL=1` stops that.
+reopens itself in a terminal window; `FEEDVLT_NO_TERMINAL=1` stops that.
 
 On its first run `./run.sh` creates `backend/venv`, installs the Python
 dependencies (`backend/requirements-dev.txt`) into it, installs the UI's
@@ -48,14 +48,14 @@ the UI when `frontend/src` is newer than the build. Every start (and
 `--test`) runs `cargo build --release` in `native/`, which rebuilds only what
 changed. If the port is taken, it asks before stopping what holds it.
 
-The native part (`native/`, Rust) is two files: `feedvault-front`, the
+The native part (`native/`, Rust) is two files: `feedvlt-front`, the
 server on the public port, which streams the media files itself, answers
 the pages' busiest reads (the Feed's posts, a post, stats, the creators
 list, people, tags, collections, new posts) straight from the database, and hands every other request
 to the Flask app on a loopback port of its own; and the
 dHash library the duplicates finder calls. The backend starts the front and
 stays its parent: one command, one process to stop. There is no Python
-stand-in: without them FeedVault does not start, and says how to build them.
+stand-in: without them FeedVlt does not start, and says how to build them.
 
 Then open **Settings** (Library tab), add the folder your downloader writes into, and the scan
 starts on its own. **Settings → Appearance** changes the accent colour: one of
@@ -63,7 +63,7 @@ eight presets, or a theme of your own, saved in that browser.
 
 ### A test instance
 
-`./testapp.sh` runs a throwaway FeedVault on port 3389 (`FEEDVAULT_TEST_PORT`)
+`./testapp.sh` runs a throwaway FeedVlt on port 3389 (`FEEDVLT_TEST_PORT`)
 beside the real one. It needs `./run.sh` to have run once (the virtualenv
 and a built UI).
 
@@ -75,26 +75,26 @@ and a built UI).
 ```
 
 - `--demo` builds a demo vault once with `scripts/make_demo.py`, in
-  `~/.cache/feedvault-demo` (`$XDG_CACHE_HOME`, or `FEEDVAULT_DEMO_DIR`),
+  `~/.cache/feedvlt-demo` (`$XDG_CACHE_HOME`, or `FEEDVLT_DEMO_DIR`),
   with fake downloaders in it, and reuses it afterwards. `make_demo.py` only
   builds in a new or empty folder or one it made (it leaves a
-  `.feedvault-demo` marker there), and chmods only the folders it creates.
+  `.feedvlt-demo` marker there), and chmods only the folders it creates.
   A vault built before the marker existed is still used as it is; to
-  rebuild it, delete it, or `touch <folder>/.feedvault-demo` once you have
+  rebuild it, delete it, or `touch <folder>/.feedvlt-demo` once you have
   checked it is the demo.
-- Without `--demo` it copies `feedvault.db` (SQLite's backup, safe while the
-  live app runs) into `<data_directory>-test` (or `FEEDVAULT_TEST_DATA`, an
+- Without `--demo` it copies `feedvlt.db` (SQLite's backup, safe while the
+  live app runs) into `<data_directory>-test` (or `FEEDVLT_TEST_DATA`, an
   absolute path, for the active profile's), each other
   [profile](#profiles)'s into its own `<data_directory>-test`, uses
-  `config.test.json` in `~/.config/feedvault/` (`$XDG_CONFIG_HOME`;
-  `FEEDVAULT_CONFIG` is not read here), and pauses all schedules. With
+  `config.test.json` in `~/.config/feedvlt/` (`$XDG_CONFIG_HOME`;
+  `FEEDVLT_CONFIG` is not read here), and pauses all schedules. With
   [bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`) installed
   it runs in a sandbox where your media folders (every profile's), the live
   data directories and the live config are read-only; without it, it warns
   and runs unprotected.
 - A test data folder may not be, hold or sit inside a live data folder
   or a media folder (of any profile), nor be or hold `HOME` or `/`. testapp.sh leaves a
-  `.feedvault-test` marker in the folder it makes, and only uses, resets or
+  `.feedvlt-test` marker in the folder it makes, and only uses, resets or
   deletes a folder with that marker. A copy made before the marker existed
   is refused with the command to remove it by hand; the next run makes a
   fresh one.
@@ -105,7 +105,7 @@ and a built UI).
 
 ## Install
 
-FeedVault can also be one file: its own Python, the backend, the dashboard
+FeedVlt can also be one file: its own Python, the backend, the dashboard
 and the userscript in a single executable (Linux x86_64, about 20 MB), which
 needs neither this checkout nor a virtualenv to run. The downloaders and
 ffmpeg are not in it: they stay separate programs, found on your `PATH` or
@@ -114,11 +114,11 @@ set in **Settings**, exactly as from source.
 **From a release** (no build):
 
 ```bash
-curl -L -o feedvault \
-  https://github.com/Cotions/FeedVault/releases/latest/download/feedvault-linux-x86_64
-chmod +x feedvault
-mkdir -p ~/.local/bin && mv feedvault ~/.local/bin/feedvault
-feedvault            # starts on :3380 and opens the browser
+curl -L -o feedvlt \
+  https://github.com/Cotions/FeedVlt/releases/latest/download/feedvlt-linux-x86_64
+chmod +x feedvlt
+mkdir -p ~/.local/bin && mv feedvlt ~/.local/bin/feedvlt
+feedvlt            # starts on :3380 and opens the browser
 ```
 
 Each release also has `SHA256SUMS.txt` to check the download against, and a
@@ -128,14 +128,14 @@ template.
 **Built here** (needs what `./run.sh` needs):
 
 ```bash
-./bundle.sh             # build ./dist/feedvault
+./bundle.sh             # build ./dist/feedvlt
 ./bundle.sh --install   # build, then install it
 ./bundle.sh --uninstall # remove the installed copy
 ./bundle.sh --help
 ```
 
-`--install` copies the binary to `~/.local/bin/feedvault` and adds
-**FeedVault** to your app menu (`FeedVault.desktop` in
+`--install` copies the binary to `~/.local/bin/feedvlt` and adds
+**FeedVlt** to your app menu (`FeedVlt.desktop` in
 `~/.local/share/applications`, its icon in `~/.local/share/icons`;
 `$XDG_DATA_HOME` if set). Run it again after a `git pull` to update the
 installed copy. `--uninstall` removes those three files and nothing else:
@@ -144,8 +144,8 @@ stops with a message without it), installs PyInstaller
 (`packaging/requirements-build.txt`, pinned) into `backend/venv` and writes
 `build/` and `dist/`, both ignored by git.
 
-The installed app takes the same `FEEDVAULT_PORT`, `FEEDVAULT_CONFIG` and
-`FEEDVAULT_NO_BROWSER` (or `--no-browser`) as `./run.sh`; `feedvault
+The installed app takes the same `FEEDVLT_PORT`, `FEEDVLT_CONFIG` and
+`FEEDVLT_NO_BROWSER` (or `--no-browser`) as `./run.sh`; `feedvlt
 --version` prints the release it was built from (`0.0.0-dev` for a build of
 your own). Started from the app menu it has no window of its own: it opens
 the dashboard in your browser, and **Quit** in the dashboard stops it.
@@ -153,12 +153,12 @@ the dashboard in your browser, and **Quit** in the dashboard stops it.
 ### The installed app and this checkout
 
 They are the same program in two places, and both read
-`~/.config/feedvault/config.json`: the installed app opens the same library,
+`~/.config/feedvlt/config.json`: the installed app opens the same library,
 database and scripts folder as `./run.sh`. So:
 
 - **Run one or the other, never both.** On the same port the second one
   stops with "Port 3380 already in use"; on another port
-  (`FEEDVAULT_PORT`) it would start, and two FeedVaults would then write
+  (`FEEDVLT_PORT`) it would start, and two FeedVlts would then write
   one database and one set of `userdata/*.json`. Do not do that.
 - The installed app is a copy made when you ran `./bundle.sh --install` (or
   downloaded a release): editing the source changes nothing in it until you
@@ -168,7 +168,7 @@ database and scripts folder as `./run.sh`. So:
   [`./testapp.sh`](#a-test-instance): its own port and config, your media
   read-only, or `--demo` for invented data. It can run beside the installed
   app.
-- A newer FeedVault may migrate the database; an older one then refuses to
+- A newer FeedVlt may migrate the database; an older one then refuses to
   open it rather than damage it. If the checkout is ahead of the installed
   app and you ran it on the real library, install again.
 
@@ -182,7 +182,7 @@ The tag starts `.github/workflows/release.yml`: it writes the tag into
 `backend/config.py` (`__version__`), builds the binary with `./bundle.sh` on
 Ubuntu 22.04 (an old glibc, so the binary runs on older distros too), starts
 it on a demo vault (`scripts/smoke_test.sh`), and only then publishes a
-GitHub release with `feedvault-linux-x86_64`, the `.tar.gz` and
+GitHub release with `feedvlt-linux-x86_64`, the `.tar.gz` and
 `SHA256SUMS.txt`. The build job has a read-only token; a second job, which
 runs none of the repo's code, publishes what it made. Only Linux x86_64 is
 built.
@@ -228,7 +228,7 @@ instaloader --load-cookies firefox some_profile    # a whole profile
 
 - instaloader writes each post's metadata compressed (`.json.xz`). Plain `.json`
   (`--no-compress-json`) is read too, and a folder may hold both. Most of such a
-  file is nothing FeedVault reads: Settings → Sync → Metadata files can slim
+  file is nothing FeedVlt reads: Settings → Sync → Metadata files can slim
   the files you have, and the new ones as they arrive (instaloader's "slim"
   mode; what is removed is gone for good)
 - `--load-cookies <browser>` reuses your browser session instead of a password login.
@@ -237,7 +237,7 @@ instaloader --load-cookies firefox some_profile    # a whole profile
   `pipx inject instaloader browser_cookie3` for one already installed
 - with metadata JSON, any `--filename-pattern` works as long as a post's media
   and its JSON share the base name (the default does)
-- without metadata (`save_metadata=False`), FeedVault rebuilds posts from file
+- without metadata (`save_metadata=False`), FeedVlt rebuilds posts from file
   names shaped like `{target}-{date:%Y-%m-%d}-{shortcode}` (or the older
   `{target} - {shortcode} - N`). Media, author, date and highlight title come
   through; captions and likes do not, since they were never saved. The
@@ -247,11 +247,11 @@ instaloader --load-cookies firefox some_profile    # a whole profile
   folder (the profile named `instagram`, in an older library) when files
   right in it are named after it
 
-Files FeedVault cannot attach to a post show up on the **Unmatched** page.
+Files FeedVlt cannot attach to a post show up on the **Unmatched** page.
 
 ## Downloading with gallery-dl
 
-gallery-dl writes a metadata JSON per downloaded file when asked to; FeedVault
+gallery-dl writes a metadata JSON per downloaded file when asked to; FeedVlt
 groups those into posts. X/Twitter and TikTok are fully mapped; other sites
 gallery-dl supports become posts from the common keys (id, date, author, text)
 when their metadata has an id and a date.
@@ -259,7 +259,7 @@ when their metadata has an id and a date.
 ```bash
 gallery-dl --write-metadata \
   -d ~/Media/gallery-dl \
-  --download-archive ~/.local/share/feedvault/gallery-dl/archive.sqlite3 \
+  --download-archive ~/.local/share/feedvlt/gallery-dl/archive.sqlite3 \
   https://x.com/some_account/media https://www.tiktok.com/@some_account
 ```
 
@@ -271,9 +271,9 @@ gallery-dl --write-metadata \
   is already one folder per author (`twitter/<handle>/`, `tiktok/<handle>/`);
   if you set your own `directory`, keep the author in it
 - `--download-archive` remembers what was downloaded, so a later run skips it.
-  Keep it in FeedVault's data directory (`data_directory` in the config,
-  `~/.local/share/feedvault` by default), at the path FeedVault's syncs use:
-  a post trashed in FeedVault is added to it, so the next run does not
+  Keep it in FeedVlt's data directory (`data_directory` in the config,
+  `~/.local/share/feedvlt` by default), at the path FeedVlt's syncs use:
+  a post trashed in FeedVlt is added to it, so the next run does not
   download it again
 - `-o previews=true` (X) and `-o covers=true` (TikTok) also save a video's
   thumbnail, used as its poster
@@ -292,22 +292,22 @@ gallery-dl --write-metadata \
 X timelines need a logged-in session (`--cookies-from-browser firefox`);
 single public tweets and TikTok usually do not.
 
-FeedVault's own syncs read your gallery-dl and yt-dlp config files too. If
+FeedVlt's own syncs read your gallery-dl and yt-dlp config files too. If
 something there changes where or how files are saved, turn on "Ignore my
 <tool> config" in that tool's line in Settings → Tools. A sync whose new
-files FeedVault cannot read (metadata turned off, another layout) says so
+files FeedVlt cannot read (metadata turned off, another layout) says so
 in its message, and points at that option.
 
 ## Downloading with yt-dlp
 
-yt-dlp writes an info JSON per video when asked to; FeedVault reads it and
+yt-dlp writes an info JSON per video when asked to; FeedVlt reads it and
 the files that share its name: the video, the thumbnail (its poster),
 subtitles and the description file. It suits TikTok and short videos;
-long YouTube videos are left to ChannelVault (see below).
+long YouTube videos are left to VidVlt (see below).
 
 ```bash
 yt-dlp --write-info-json --write-thumbnail \
-  --download-archive ~/.local/share/feedvault/yt-dlp/archive.txt \
+  --download-archive ~/.local/share/feedvlt/yt-dlp/archive.txt \
   -o "~/Media/yt-dlp/%(uploader_id)s-%(upload_date)s-%(id)s.%(ext)s" \
   https://www.tiktok.com/@some_account
 ```
@@ -315,30 +315,30 @@ yt-dlp --write-info-json --write-thumbnail \
 - `--write-info-json` is required: `<name>.info.json` beside `<name>.mp4`.
   Keep the two in the same folder with the same base name
 - `--write-thumbnail` saves the poster (TikTok's keeps the `.image` its URL
-  has; FeedVault serves it as the image it is)
-- `--download-archive` remembers what was downloaded; keep it in FeedVault's
+  has; FeedVlt serves it as the image it is)
+- `--download-archive` remembers what was downloaded; keep it in FeedVlt's
   data directory, as for gallery-dl, so a trashed post stays trashed
 - a playlist or channel run also writes the playlist's own info JSON: it is
   recognized and ignored, not listed as unmatched
 - YouTube videos longer than `youtube_max_seconds` in the config (default
   180) are not indexed: they show on the **Unmatched** page as "left to
-  ChannelVault". Shorts and short clips are indexed like TikTok videos
+  VidVlt". Shorts and short clips are indexed like TikTok videos
 
 ## Browser userscript
 
 Install [Tampermonkey](https://www.tampermonkey.net/) or
 [Violentmonkey](https://violentmonkey.github.io/), then click **Install the
 browser userscript** in Settings › About, or open
-<http://localhost:3380/userscript/feedvault.user.js>. The script is served
+<http://localhost:3380/userscript/feedvlt.user.js>. The script is served
 with the port of the instance it comes from (in its `API_BASE` and its update
-URLs): installed from the demo on 3389, or with `FEEDVAULT_PORT` set, it
+URLs): installed from the demo on 3389, or with `FEEDVLT_PORT` set, it
 talks to that instance. It runs on Instagram,
 X (x.com, twitter.com), TikTok (www.tiktok.com), Reddit, Bluesky, Pixiv,
 Tumblr, Pinterest, DeviantArt, Imgur, Twitch, Bilibili, YouTube (Shorts),
 Behance, Patreon, Unsplash, Niconico and one more video site, and on the
 link-in-bio sites below. Saved posts get a
 green "saved" badge in grids (not on Imgur or Twitch, where a link does not
-carry the id FeedVault indexes the post under).
+carry the id FeedVlt indexes the post under).
 
 Everything else is in one small round **FV** bubble, on every page the script
 runs on (bottom right; on X left of X's own corner buttons). It stays faded
@@ -347,27 +347,27 @@ and a double-click (or **Reset bubble position** in its menu) puts it back.
 A click opens its menu, toward the side of the screen with room; another
 click, Escape or a click elsewhere closes it. What you start there shows its
 progress in the menu, and a dot on the closed bubble says how the page
-stands: green when its post (or profile) is in FeedVault, blue and turning
-while a save or sync runs, red when one failed or FeedVault is not running
+stands: green when its post (or profile) is in FeedVlt, blue and turning
+while a save or sync runs, red when one failed or FeedVlt is not running
 (its tooltip says which; the menu says why). The menu holds:
 
 - On a post (its page, or the dialog a grid opens on Instagram): **Save
   post** downloads that one post, showing Sending…, Queued, Saving… and, when
   it fails, why (with a link to Settings → Downloaders for a missing tool);
-  once FeedVault has it, **View in FeedVault**. Several saves in a row queue
+  once FeedVlt has it, **View in FeedVlt**. Several saves in a row queue
   up (at most 20 at once, `save_queue_max` in the config).
 - On a profile: **Add profile** adds the profile's source (it asks first,
   naming the tool and folder) and downloads nothing; **Sync now** syncs that
   source, with its progress ("Sync queued", "Syncing…", "Synced: …"); **View
-  in FeedVault** opens the person, the account's posts, or the new source in
-  Creators. Each says why when it cannot be used ("Already in FeedVault", "Add
-  the profile first", "Not in FeedVault yet").
+  in FeedVlt** opens the person, the account's posts, or the new source in
+  Creators. Each says why when it cannot be used ("Already in FeedVlt", "Add
+  the profile first", "Not in FeedVlt yet").
 - On a person's link-in-bio page: **Save links** (below).
-- Everywhere: **Add this page to Links**, **Open FeedVault** and **Reset
+- Everywhere: **Add this page to Links**, **Open FeedVlt** and **Reset
   bubble position**.
 
 Grid tiles (a profile's grid, timelines, search results, the "more posts"
-under a post) can be saved without opening the post: a tile FeedVault does
+under a post) can be saved without opening the post: a tile FeedVlt does
 not have shows a small round **↓** in its bottom-right corner (top-right on
 X, where X has its own button bottom right) while the pointer is on it (or it
 has the keyboard focus). It turns while the save runs and gets a red ring
@@ -411,7 +411,7 @@ the tiles back.
 
 A profile's source that runs a script, or one whose sync logs in (browser
 cookies, an instaloader session), is only synced from the dashboard: Sync now
-says so and links there. One set to Don't sync in FeedVault offers neither Add
+says so and links there. One set to Don't sync in FeedVlt offers neither Add
 profile nor Sync now. A source Add profile adds downloads without a login,
 whatever your presets or tool settings say.
 
@@ -427,14 +427,14 @@ under the same switch (**Settings → Tools → Link-in-bio import**).
 Links are bookmarks: nothing is downloaded from them.
 
 **Add this page to Links** (in the bubble, and as **Add this page to
-FeedVault Links** in the userscript manager's menu) sends the page's address
+FeedVlt Links** in the userscript manager's menu) sends the page's address
 and title to Unsorted. The script runs only on the sites above, so neither is
 on other sites.
 
 ## Jobs and tools
 
-The **Jobs** page shows what FeedVault is running for you: the queue, a live
-log, and the last 100 jobs. Quitting FeedVault stops running jobs; a job
+The **Jobs** page shows what FeedVlt is running for you: the queue, a live
+log, and the last 100 jobs. Quitting FeedVlt stops running jobs; a job
 left running by a crash is stopped on the next start.
 
 **Settings → Tools → Downloaders** shows, for instaloader, gallery-dl, yt-dlp and
@@ -460,7 +460,7 @@ Bluesky, pixiv, Tumblr, Pinterest, DeviantArt, ArtStation, Imgur, Flickr,
 VSCO, Weibo, Mastodon, Misskey, Telegraph, Snapchat, Newgrounds, Behance,
 Unsplash, Patreon, VK, 500px, Cara, Pexels, SmugMug, Plurk, Boosty,
 Facebook, Twitch, Kick, Bilibili, Douyin, Vimeo, Dailymotion, Rumble,
-Niconico, Odysee, SoundCloud, Mixcloud, Bandcamp and more) and FeedVault picks the tool from **Settings →
+Niconico, Odysee, SoundCloud, Mixcloud, Bandcamp and more) and FeedVlt picks the tool from **Settings →
 Tools → Link routing**: instaloader for Instagram, gallery-dl for X,
 Reddit, Bluesky, pixiv and the image sites, yt-dlp for YouTube, TikTok and
 the video sites. From Twitch and Kick a channel's clips are kept; from the
@@ -468,12 +468,12 @@ sites of long videos (YouTube, Twitch, Kick, Bilibili, Vimeo, Dailymotion,
 Rumble, Niconico, Odysee) only videos up to the short-video limit (3 minutes by default). Threads
 is not supported: neither tool reads it. **Sync** runs that tool as a job and
 indexes the folder, so new posts show up in the Feed without a terminal.
-gallery-dl and yt-dlp keep their download archives in FeedVault's data
+gallery-dl and yt-dlp keep their download archives in FeedVlt's data
 directory: a sync stops at what they already have, a first sync skips what
 is already indexed, and a post you trash is never downloaded again (until
 you restore it).
 
-For Instagram, only new posts are fetched: FeedVault keeps instaloader's `--latest-stamps` file in
+For Instagram, only new posts are fetched: FeedVlt keeps instaloader's `--latest-stamps` file in
 its data directory, and a first sync starts after the newest post already
 indexed (**Sync full history…** in the source's ⋯ menu fetches everything). **Creators** offers your
 existing instaloader folders as sources to confirm, and **Sync all** runs
@@ -502,7 +502,7 @@ source's **⋯ → Sync full history…** walks the whole profile once.
 
 **Settings → Sync → Metadata files** picks, per tool, what is written beside
 the media: **full** (the tool's own metadata files, as before), **slim**
-(instaloader only: its files slimmed to what FeedVault reads) or **none** (no
+(instaloader only: its files slimmed to what FeedVlt reads) or **none** (no
 files beside the media: posts are read from their names, which then carry the
 post's id and date; yt-dlp embeds the title, description, chapters and
 thumbnail in the video, read back with ffprobe). A preset can pick
@@ -515,7 +515,7 @@ new downloads only.
 A source can also sync on its own: its **Schedule** option is off (default),
 hourly, daily or weekly (daily as soon as you turn its stories on, since they
 last 24 hours). The next sync counts from the end of the last one, so a
-FeedVault that was off catches up once at startup; a source that failed waits
+FeedVlt that was off catches up once at startup; a source that failed waits
 twice as long each time, up to a day; sources of one site start a few minutes
 apart; and a source whose tool is missing or whose media root is offline is
 skipped, with a note. The source shows "daily · next sync in 3 h".
@@ -540,7 +540,7 @@ source**). An account with several sources shows each on a line of its own
 under it; **Details** unfolds the account's id, its other names and former
 handles, and each source's tool, folder and last output. **Add account**,
 under the list, takes an account link or an Instagram name; **More ways to
-add** holds the rest: an account FeedVault has already indexed, the "Also
+add** holds the rest: an account FeedVlt has already indexed, the "Also
 them?" suggestions and the link-in-bio import. **Feed** is the page's one
 button: Review, Re-review, Overview and Trash for that person are in
 the ⋯ menu at the top, with Rename, Mute, Don't sync and Delete person.
@@ -585,7 +585,7 @@ with `notify-send` when it is installed.
 By default syncs run without a login (public profiles only). **Settings → Tools →
 instaloader** can make instaloader use your browser's Instagram cookies
 (`--load-cookies`) or a session it saved after `instaloader --login` in a
-terminal. FeedVault only passes the browser or user name on (and the path of
+terminal. FeedVlt only passes the browser or user name on (and the path of
 the browser profile you picked, below); it never reads or stores cookies,
 passwords or session files (the one exception is removing the cookies
 yt-dlp copies into info JSONs, below).
@@ -593,7 +593,7 @@ yt-dlp copies into info JSONs, below).
 gallery-dl and yt-dlp can use a browser's cookies the same way
 (`--cookies-from-browser`, **Settings → Tools**, the gallery-dl and yt-dlp
 lines).
-yt-dlp copies the cookies it used into each video's `.info.json`; FeedVault
+yt-dlp copies the cookies it used into each video's `.info.json`; FeedVlt
 rewrites the files of each sync without them, and **Settings → Tools →
 yt-dlp** can do the same for info JSONs written before.
 
@@ -601,7 +601,7 @@ With several browser profiles (one per account, say), **Browser profile**
 next to the browser picks whose cookies a sync uses; a preset can pick
 its own. "Default" leaves the choice to the tool, as
 before. For Firefox the list is the profile names of its `profiles.ini`
-(what `about:profiles` shows); FeedVault looks the folder up there and
+(what `about:profiles` shows); FeedVlt looks the folder up there and
 gives it to the tool (`--cookies-from-browser firefox:<folder>`,
 `instaloader --load-cookies firefox --cookiefile <folder>/cookies.sqlite`),
 without opening the cookies itself. A profile renamed or removed since
@@ -609,12 +609,12 @@ stops the sync with a message instead of using another profile's cookies.
 
 ## Links
 
-The **Links** page keeps web addresses that are not a profile FeedVault
+The **Links** page keeps web addresses that are not a profile FeedVlt
 downloads: a creator's Linktree, Patreon, personal site or Discord invite,
 an interview, an article. A link can belong to a person (it shows on their
 page too, socials first, in the order you give them) or to no one. Whether a
 link is a social profile or something else is read from its address.
-FeedVault never fetches a saved link itself; it only stores the text and
+FeedVlt never fetches a saved link itself; it only stores the text and
 opens it in a new tab when you click it (or in another browser, see below). The link-in-bio import
 on a person's page saves to their Links too: the page's own address and
 every link it shows (a shop, a Patreon, a site, the profiles), so they stay
@@ -647,7 +647,7 @@ links, a link of no one says **Unsorted** and has the same button.
 
 A **download** is a link to something you want another app to download: a
 set, a video, a file. It is a category of its own, apart from a creator's
-socials and other links, and FeedVault never downloads from it: it only
+socials and other links, and FeedVlt never downloads from it: it only
 keeps your note of what is **to download** and what is **downloaded**.
 Tick **Download later** when you add a link (it is ticked already in the
 Downloads tab, and Import many… has the same box), or choose **Move to
@@ -662,7 +662,7 @@ their downloads have a **Downloads** section of their own under Links,
 with the same two states and a **Copy URLs** for what is left to download,
 to paste into the other app.
 
-A link can open in another browser than the one showing FeedVault, in one of
+A link can open in another browser than the one showing FeedVlt, in one of
 its profiles, or in a private window: set it in **Settings → Tools →
 Link settings → Open links in** (Firefox, Google Chrome, Chromium,
 Brave or Microsoft Edge, installed on this machine or as a Flatpak; the
@@ -670,22 +670,22 @@ profiles are the browser's own: Firefox's names, the others' `Default`,
 `Profile 1`). A click on a link's title then starts that browser on it;
 Ctrl-click or a middle click still opens a tab here. Under **Open in**, each
 link's ⋯ menu lists every browser, profile and private window for that link
-only, and **Open** for a tab here. FeedVault starts the
+only, and **Open** for a tab here. FeedVlt starts the
 browser as you would from a terminal, on that one address and nothing else;
 if it cannot (the browser removed, a profile renamed), a message says why,
 with **Open here**. See [docs/API.md](docs/API.md#opening-a-link-elsewhere).
 
-To save the page you are reading in another tab, drag **Save to FeedVault**
+To save the page you are reading in another tab, drag **Save to FeedVlt**
 (the Links page's **More → Bookmarklet…**) to your bookmarks bar. Clicked on any
-page, this bookmarklet opens FeedVault's `/links/add` in a small window
+page, this bookmarklet opens FeedVlt's `/links/add` in a small window
 with that page's address and title filled in; choose a person (or no one)
 with the arrows or a click (tick **Download** for something to download),
 press Enter, and the window closes. Nothing is
 saved until you choose (Enter alone does nothing at first), and the other
 site is never sent anything: the bookmarklet only opens the window, and the
-save is FeedVault's own page talking to FeedVault. The address and title
+save is FeedVlt's own page talking to FeedVlt. The address and title
 travel in the URL's fragment (`/links/add#url=…&title=…`), so they never
-reach FeedVault's request log. Each click opens its own window. If the
+reach FeedVlt's request log. Each click opens its own window. If the
 browser blocks it, the page opens in the same tab instead (Back returns).
 
 To bring in many links at once, choose **More → Import many…** on the Links
@@ -710,7 +710,7 @@ left as it is, and nothing is fetched.
 ## Scripts
 
 When the built-in commands are not what you want, write your own as files in
-`~/.config/feedvault/scripts/` (beside `config.json`). FeedVault never writes
+`~/.config/feedvlt/scripts/` (beside `config.json`). FeedVlt never writes
 there: you create and edit them in a text editor, and the **Scripts** page
 lists them, shows them read-only and runs them as jobs (live log, cancel,
 history). The folder is read again each time, so an edit counts at once.
@@ -753,7 +753,7 @@ symlink, someone else's, writable by group or others (as is the folder,
 or a folder above it that is not sticky or not root's or yours),
 over 64 KiB, not named `<name>.json` / `<name>.sh` (`<name>`: 1 to 64 of
 `a-z`, `0-9`, `_` and `-`), or malformed; a mode
-refusal says the `chmod go-w '<path>'` to run. FeedVault makes its own
+refusal says the `chmod go-w '<path>'` to run. FeedVlt makes its own
 folders `0700` whatever the umask, and tightens its config and scripts
 folders on start if they were left group-writable. A script
 changed between queueing and starting fails its run. Inputs are checked:
@@ -761,8 +761,8 @@ a link must be `http(s)://`, an Instagram target a profile name or
 shortcode, and nothing may start with `-`. Details:
 [docs/API.md → Scripts](docs/API.md#scripts).
 
-**Anyone who can reach FeedVault's port can run every script in that
-folder.** FeedVault binds to `127.0.0.1` for that reason: do not expose it
+**Anyone who can reach FeedVlt's port can run every script in that
+folder.** FeedVlt binds to `127.0.0.1` for that reason: do not expose it
 (`0.0.0.0`, a reverse proxy, a tunnel). Pages on other sites, the
 userscript's included, cannot list, run or attach a script.
 
@@ -770,19 +770,19 @@ userscript's included, cannot list, run or attach a script.
 
 | What | Where |
 |---|---|
-| Config | `~/.config/feedvault/config.json` (`$XDG_CONFIG_HOME/feedvault/`; override with `FEEDVAULT_CONFIG`) |
-| Scripts | `scripts/` beside the config; FeedVault only reads it |
-| Data | each [profile](#profiles)'s `data_directory` in the config, by default `~/.local/share/feedvault/` (`$XDG_DATA_HOME/feedvault/`): the index `feedvault.db` (rebuilt from your folders by a rescan), `userdata/*.json` (your decisions, tags, people, links, sources and the rest, restored from there after a rebuild), thumbnails, and the downloaders' archives and stamps |
-| Media | wherever your downloader put it; FeedVault only reads it, and trashing moves files to `.feedvault-trash/` inside that media folder |
-| Port | 3380 (`FEEDVAULT_PORT`, 1 to 65535; `./run.sh --dev`'s Vite proxy follows it); `./testapp.sh` uses 3389 |
-| Installed app | `~/.local/bin/feedvault`, `FeedVault.desktop` and its icon under `~/.local/share` (`./bundle.sh --install`); it reads the config above, see [Install](#install) |
+| Config | `~/.config/feedvlt/config.json` (`$XDG_CONFIG_HOME/feedvlt/`; override with `FEEDVLT_CONFIG`) |
+| Scripts | `scripts/` beside the config; FeedVlt only reads it |
+| Data | each [profile](#profiles)'s `data_directory` in the config, by default `~/.local/share/feedvlt/` (`$XDG_DATA_HOME/feedvlt/`): the index `feedvlt.db` (rebuilt from your folders by a rescan), `userdata/*.json` (your decisions, tags, people, links, sources and the rest, restored from there after a rebuild), thumbnails, and the downloaders' archives and stamps |
+| Media | wherever your downloader put it; FeedVlt only reads it, and trashing moves files to `.feedvlt-trash/` inside that media folder |
+| Port | 3380 (`FEEDVLT_PORT`, 1 to 65535; `./run.sh --dev`'s Vite proxy follows it); `./testapp.sh` uses 3389 |
+| Installed app | `~/.local/bin/feedvlt`, `FeedVlt.desktop` and its icon under `~/.local/share` (`./bundle.sh --install`); it reads the config above, see [Install](#install) |
 
-`FEEDVAULT_NO_BROWSER=1` (or `--no-browser`) starts without opening the
+`FEEDVLT_NO_BROWSER=1` (or `--no-browser`) starts without opening the
 browser.
 
 ## Security
 
-The server binds to `127.0.0.1` only. Every `/api` call needs an `X-FeedVault`
+The server binds to `127.0.0.1` only. Every `/api` call needs an `X-FeedVlt`
 header and a local `Host`, and no CORS is ever granted, so other websites in
 your browser cannot read or change your library. Jobs are started by kind,
 with parameters each kind checks; the API never takes a command, and tools run
@@ -807,7 +807,7 @@ these). Full details, including what each browser test project checks:
 
 ```bash
 backend/venv/bin/python -m pytest -q backend/tests   # backend, about 5 minutes
-./bundle.sh && scripts/smoke_test.sh ./dist/feedvault   # the binary, on a demo vault
+./bundle.sh && scripts/smoke_test.sh ./dist/feedvlt   # the binary, on a demo vault
 cd frontend
 npx eslint .                                         # lint (npm run lint)
 npm test                                             # Node unit tests
@@ -823,11 +823,11 @@ projects=$(node e2e/shards.js 2) && npm run e2e -- $projects   # one CI shard (1
   imports a downloader's Python package, or reaches the network. Tests use
   fake instaloader, gallery-dl and yt-dlp, never the real ones.
 - **Browser tests** (Playwright, `frontend/e2e/`) build a demo vault with
-  fake downloaders in a fresh `$TMPDIR/feedvault-e2e-*` folder, with its own
+  fake downloaders in a fresh `$TMPDIR/feedvlt-e2e-*` folder, with its own
   `HOME`, an empty `PATH` and the same guard, start a backend on a free port,
   and delete it all afterwards. They refuse ports 3380 and 3389 and never
-  touch `~/.config/feedvault` or `~/.cache/feedvault-demo`. Build the UI
-  first. `FEEDVAULT_E2E_PYTHON` picks the Python that runs the backend
+  touch `~/.config/feedvlt` or `~/.cache/feedvlt-demo`. Build the UI
+  first. `FEEDVLT_E2E_PYTHON` picks the Python that runs the backend
   (default `backend/venv/bin/python`). Six projects: `desktop`, `layout`,
   `layout-zoom`, `states`, `themes` and `phone`. A new project goes into a
   shard in `frontend/e2e/shards.js`, or `npm test` fails. The checks measure

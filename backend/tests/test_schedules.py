@@ -157,7 +157,7 @@ def test_due_sources_are_queued_once(env, client, queued):
     synced(s["id"], NOW)
     assert scheduler.tick(NOW + HOUR - 1) == []
     assert scheduler.tick(NOW + HOUR) == [{"id": 2}]
-    # FeedVault was off for a week: one sync, not one per missed hour.
+    # FeedVlt was off for a week: one sync, not one per missed hour.
     synced(s["id"], NOW)
     assert len(scheduler.tick(NOW + 7 * 24 * HOUR)) == 1
     synced(s["id"], NOW + 7 * 24 * HOUR)

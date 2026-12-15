@@ -11,7 +11,7 @@ export const KIND_LABEL = { social: "Social", other: "Other" };
 
 // What a link is called in a row and in the buttons' names: its title, else
 // its site's label (the server's `label`: Settings → Link labels, or the
-// name of a site FeedVault cannot sync), else its address without the scheme.
+// name of a site FeedVlt cannot sync), else its address without the scheme.
 export const linkLabel = l => l.title || siteLabel(l) || bareUrl(l.url);
 
 /* A link's label as shown (#295): a rule's (Settings → Link labels) as
@@ -44,7 +44,7 @@ export const linkName = l => l.title || bareUrl(l.url);
 
 /* What a link is as a download (docs/API.md "Links"): "none" (not one: a
    social or any other link), "todo" (tagged a download, still to do) or
-   "done" (downloaded). FeedVault never downloads it: the tag and the state
+   "done" (downloaded). FeedVlt never downloads it: the tag and the state
    are the user's notes for another app. */
 export function downloadState(l) {
   return l?.download_at == null ? "none" : l.downloaded_at == null ? "todo" : "done";

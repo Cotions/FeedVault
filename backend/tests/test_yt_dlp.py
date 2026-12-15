@@ -129,7 +129,7 @@ def test_parser_never_needs_network():
     assert "import yt_dlp" not in src and "requests" not in src and "urllib" not in src
 
 
-# --- long YouTube videos: ChannelVault's --------------------------------------
+# --- long YouTube videos: VidVlt's --------------------------------------
 
 def test_long_youtube_video_is_claimed_and_skipped(tmp_path, monkeypatch):
     monkeypatch.setattr(yt_dlp, "youtube_max_seconds", lambda cfg=None: 180)
@@ -139,7 +139,7 @@ def test_long_youtube_video_is_claimed_and_skipped(tmp_path, monkeypatch):
     assert r.posts == []
     assert r.claimed == set(os.listdir(tmp_path))
     assert r.skipped == [(str(tmp_path / (VIDEO + ".webm")),
-                          "YouTube video longer than 3 min: left to ChannelVault")]
+                          "YouTube video longer than 3 min: left to VidVlt")]
     edit(tmp_path / (VIDEO + ".info.json"), duration=180)
     assert [p.id for p in parse(tmp_path).posts] == ["youtube:AAAAAAAAAA1"]
 
@@ -172,7 +172,7 @@ def test_scan_lists_long_video_on_unmatched(env, client):
     assert (r["added"], r["unmatched"], r["errors"]) == (1, 1, [])
     rows = client.get("/api/unmatched", headers=H).get_json()
     assert [(os.path.basename(u["path"]), u["reason"]) for u in rows] == [
-        (VIDEO + ".webm", "YouTube video longer than 1 min: left to ChannelVault")]
+        (VIDEO + ".webm", "YouTube video longer than 1 min: left to VidVlt")]
     # Indexing the folder alone (after a sync) lists it the same way.
     scanner.index_dirs(env["roots"], [str(folder)])
     assert len(client.get("/api/unmatched", headers=H).get_json()) == 1

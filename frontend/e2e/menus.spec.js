@@ -13,7 +13,7 @@ import {
   fakeOpenLinks, openLinkMenu, openMoreWays,
 } from "./fixtures.js";
 
-const H = { "X-FeedVault": "1" };
+const H = { "X-FeedVlt": "1" };
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -288,7 +288,7 @@ test("a person's ⋯ menu: Rename gives focus back to it, Delete person still as
     await expect(page.locator("h2.page-title")).toHaveText(name);
     await idle(page);
     const head = page.locator(".page-head");
-    // Back (the creator page's title row, after ChannelVault's) and the ⋯ menu; no Rename, Delete person or Mute in sight.
+    // Back (the creator page's title row, after VidVlt's) and the ⋯ menu; no Rename, Delete person or Mute in sight.
     await expect(head.locator(".btn-back")).toHaveCount(1);
     await expect(head.getByRole("button", { name: "Rename" })).toHaveCount(0);
     await expect(head.getByRole("button", { name: /Delete person/ })).toHaveCount(0);

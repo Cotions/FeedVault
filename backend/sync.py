@@ -14,7 +14,7 @@ instaloader:
   (deleted before the sync that passed it) comes back, and goes straight
   back to the trash after the sync (retrash), with a line in its log. The
   list it checks is kept in ``<data_dir>/instaloader/retrash/`` while the
-  sync runs, so a sync FeedVault stopped is re-trashed at the next start.
+  sync runs, so a sync FeedVlt stopped is re-trashed at the next start.
 - ``--fast-update`` (stop at the first post whose files exist) only for a
   first sync with no stamp, where it is the only stopping point. With a
   stamp it would stop at a post saved on its own (the userscript's Save, a
@@ -22,7 +22,7 @@ instaloader:
   them: the stamp alone limits the walk, and instaloader skips files that
   exist one by one. Decided from the stamps file when the job is queued,
   and again right before it starts (after seeding).
-- the first sync of a source seeds that file with the newest post FeedVault
+- the first sync of a source seeds that file with the newest post FeedVlt
   already has for the account, so it never walks the whole profile again
   (unless the source asks for its full history). Only dates that can be
   trusted count (see trusted_newest): a seed after a post never downloaded
@@ -58,7 +58,7 @@ gallery-dl and yt-dlp (archives.py):
   is the likely cause (_unread).
 - metadata on (``--write-metadata``; ``--write-info-json --write-thumbnail``),
   into the source's folder; YouTube videos longer than ``youtube_max_seconds``
-  are not downloaded (ChannelVault's), nor are the other long-video sites'
+  are not downloaded (VidVlt's), nor are the other long-video sites'
   (Twitch, Kick, Bilibili, Vimeo, Dailymotion, Rumble, Niconico, Odysee:
   parsers.yt_dlp.LONG_VIDEOS).
   A Twitch or Kick channel's link fetches its clips (yt_dlp_target), a
@@ -132,7 +132,7 @@ How they meet the stopping points:
   alone would not keep the next sync from going on to the older posts
   (gallery-dl stops at 5 files in a row it has, fewer than N may be;
   TikTok and a YouTube channel's page never stop early). A sync that
-  neither added nor listed a post FeedVault knows keeps "last N" for the
+  neither added nor listed a post FeedVlt knows keeps "last N" for the
   next run instead.
 - stories, highlights and tagged posts need a logged-in session (Instagram
   shows them to logged-in viewers only): refused when the source is saved
@@ -288,7 +288,7 @@ IGNORE_CONFIG = {"gallery-dl": "--config-ignore", "yt-dlp": "--ignore-config"}
 def tool_settings(tool, cfg=None):
     """gallery-dl's or yt-dlp's settings, cleaned: {"session": {...}, "pause":
     seconds, "ignore_config": bool}, the session "none" or a browser's
-    cookies (they have no login of their own FeedVault could name)."""
+    cookies (they have no login of their own FeedVlt could name)."""
     cfg = cfg or config.load()
     raw = cfg.get(tool) or {}
     session = sources.clean_session(raw.get("session"), sources.COOKIE_MODES) or {"mode": "none"}
@@ -323,7 +323,7 @@ def clean_tool_settings(tool, value, current):
 def cookie_flags(session):
     """--cookies-from-browser <browser>, or <browser>:<folder> with a
     browser profile (both tools take a profile's folder as a path): the
-    tool reads the browser's cookies, FeedVault never. Raises
+    tool reads the browser's cookies, FeedVlt never. Raises
     jobs.BadRequest when the profile is not found."""
     if session["mode"] != "cookies":
         return []
@@ -407,7 +407,7 @@ def yt_dlp_mode(mode):
 
 
 def ffmpeg_flags(mode):
-    """The ffmpeg yt-dlp embeds with: the one FeedVault finds (the path set
+    """The ffmpeg yt-dlp embeds with: the one FeedVlt finds (the path set
     in Settings, which yt-dlp would not look for), for none."""
     path = thumbs.ffmpeg_path() if mode == "none" else None
     return ["--ffmpeg-location", path] if path else []
@@ -498,7 +498,7 @@ def windows_names(folder):
     """Whether ``folder`` is on a filesystem that refuses Windows' reserved
     characters (exFAT, FAT, NTFS): instaloader then gets --sanitize-paths,
     which makes its names valid there (the ``:`` of ``:tagged`` and of a
-    highlight's title becomes a full-width colon, U+FF1A). It changes nothing FeedVault reads: the parser
+    highlight's title becomes a full-width colon, U+FF1A). It changes nothing FeedVlt reads: the parser
     reads a synced post from its metadata, whatever its file's name, and
     detect_pattern only looks at the files right in the folder (tagged
     posts and highlights go in a subfolder named after the profile)."""
@@ -747,7 +747,7 @@ def _retrash_dir():
 
 def _retrash_path(sid):
     """Where a sync's _trashed_before is kept while it runs, for the next
-    start when FeedVault stops before the sync ends (see resume)."""
+    start when FeedVlt stops before the sync ends (see resume)."""
     return os.path.join(_retrash_dir(), f"{int(sid)}.json")
 
 
@@ -837,7 +837,7 @@ def _retrash(params, note):
 
 
 def _retrash_cancelled(sid):
-    """A sync cancelled while instaloader ran, or that FeedVault stopped (at
+    """A sync cancelled while instaloader ran, or that FeedVlt stopped (at
     the next start, resume): its folder is not indexed, so a trashed post it
     brought back would be new at the next scan. Index the folder (what the
     next scan would do) and put those back in the trash. True when its
@@ -861,7 +861,7 @@ def _retrash_cancelled(sid):
 
 
 def resume():
-    """At startup, after jobs.recover: the syncs FeedVault stopped (quit or
+    """At startup, after jobs.recover: the syncs FeedVlt stopped (quit or
     killed) while instaloader ran left their lists (_keep_trashed). Each is
     done as for a cancelled sync, then forgotten."""
     try:
@@ -1275,13 +1275,13 @@ def _ended_as(params, code, lines, index, note, tool, session=None, ran=None):
 def _unread(tool, index):
     """What to add to a gallery-dl or yt-dlp sync's message when files it
     wrote could not be read (no metadata beside them, another layout): the
-    user's own config is the likely cause while FeedVault does not skip it."""
+    user's own config is the likely cause while FeedVlt does not skip it."""
     n = (index or {}).get("unread", 0) if tool != "instaloader" else 0
     if not n:
         return ""
     files = f"{n} file{'' if n == 1 else 's'} it wrote could not be read"
     if tool_settings(tool)["ignore_config"]:
-        return f"; {files} (no metadata FeedVault knows beside {'it' if n == 1 else 'them'})"
+        return f"; {files} (no metadata FeedVlt knows beside {'it' if n == 1 else 'them'})"
     return (f"; {files}: your own {tool} config is the likely cause (it can turn metadata off or change "
             f"the layout); try \"Ignore my {tool} config\" in Settings → Downloaders")
 
@@ -1337,7 +1337,7 @@ def _ended(job):
     sid = _source_id(job["params"])
     waits = job["state"] == "cancelled" and _kept_trashed(sid) and _retrash_cancelled(sid)
     # Left when the run ended before its outcome or after hook (the tool
-    # could not start). FeedVault stopped it: the file stays, for resume().
+    # could not start). FeedVlt stopped it: the file stays, for resume().
     _take_trashed(sid, keep_file=job["state"] == "interrupted" or waits)
     listed = _listed.pop(sid, None)
     had_none = sid in _no_account
@@ -1448,7 +1448,7 @@ def _first_posts_floor(conn, src, job, listed=None):
     """After a "last N" first sync that worked: the day (UTC) of the oldest
     post it added or listed (``listed``: the oldest posted_at of the posts
     its archive skipped, see _note_listed), else None (it listed nothing
-    FeedVault knows). It becomes the source's floor: the archive only stops
+    FeedVlt knows). It becomes the source's floor: the archive only stops
     a sync at 5 files in a row it has (gallery-dl), or not at all (TikTok,
     a YouTube channel's page), so the next sync would go on past those N to
     the older posts, also when the N were all there already (a seeded
@@ -1720,7 +1720,7 @@ def _build_yt_dlp(params):
         *(["--playlist-items", f"1:{int(options['first_posts'])}"] if options["first_posts"] else []),
         # The output template is %-formatted: a % in the folder is doubled.
         "-o", os.path.join(folder.replace("%", "%%"), yt_dlp_name(mode, channel_first)),
-        # Long YouTube videos are ChannelVault's, other sites' long videos (a
+        # Long YouTube videos are VidVlt's, other sites' long videos (a
         # stream's VOD) are not kept; one without a duration (live) is skipped too.
         *(["--match-filters", f"duration <= {longest}"] if src["platform"] in yt_dlp.LONG_VIDEOS else []),
         *cookie_flags(session),
@@ -1758,7 +1758,7 @@ def _start_archive(tool):
         if tool == "gallery-dl":
             formats, error = archives.installed_formats()
             if formats is None:
-                note(f"gallery-dl's own archive formats could not be read ({error}): using FeedVault's "
+                note(f"gallery-dl's own archive formats could not be read ({error}): using FeedVlt's "
                      f"table ({', '.join(sorted(archives.GALLERY_DL_FORMATS))})")
         posts, added = archives.seed(tool, conn, key[0], key[1], data_dir, formats, unknown)
         note(f"first sync: {added} archive entr{'y' if added == 1 else 'ies'} added for "
@@ -1782,7 +1782,7 @@ def _start_yt_dlp(params, note, argv=None):
 
 def _strip_cookies(job, note):
     """After a yt-dlp run: take the cookies out of the info JSONs it wrote,
-    whether they came from FeedVault's setting (--cookies-from-browser) or
+    whether they came from FeedVlt's setting (--cookies-from-browser) or
     the user's own yt-dlp config. A failure is logged; the sync goes on."""
     listed = _info_before.pop(int(job["params"]["source"]), None)
     if listed is None or not job["rescan"]:
@@ -1841,7 +1841,7 @@ class Refused(Exception):
     """The source runs a script, and the request may not run one."""
 
 
-SCRIPT_REFUSED = "this source runs a script, which only FeedVault's own dashboard can start"
+SCRIPT_REFUSED = "this source runs a script, which only FeedVlt's own dashboard can start"
 
 
 class NotSynced(Exception):
@@ -1974,7 +1974,7 @@ def _tally(job):
 
 
 def batch():
-    """The last "Sync all" while FeedVault has run, or None: {id, started_at,
+    """The last "Sync all" while FeedVlt has run, or None: {id, started_at,
     total, ended, failed, added (muted sources left out of both), cancelled
     (never synced), profiles (sources that added posts), first
     (the label and source of the one that added the most), current (the

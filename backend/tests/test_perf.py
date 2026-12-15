@@ -97,7 +97,7 @@ HOT = [
 def statements(client, url):
     db._cache.clear()                           # what a request does after any change (db._memo)
     with Statements() as s:
-        r = client.get(url, headers={"X-FeedVault": "1"})
+        r = client.get(url, headers={"X-FeedVlt": "1"})
     assert r.status_code == 200, (url, r.status_code)
     return len(s.sql)
 
@@ -256,9 +256,9 @@ def test_the_worker_waits_while_a_request_is_answered(env, client, monkeypatch):
     calls = []
     monkeypatch.setattr(hashing, "request_started", lambda: calls.append("start"))
     monkeypatch.setattr(hashing, "request_finished", lambda: calls.append("end"))
-    assert client.get("/api/stats", headers={"X-FeedVault": "1"}).status_code == 200
-    assert client.get("/api/nothing-here", headers={"X-FeedVault": "1"}).status_code == 404
-    assert client.get("/api/stats").status_code == 403                   # no X-FeedVault header
+    assert client.get("/api/stats", headers={"X-FeedVlt": "1"}).status_code == 200
+    assert client.get("/api/nothing-here", headers={"X-FeedVlt": "1"}).status_code == 404
+    assert client.get("/api/stats").status_code == 403                   # no X-FeedVlt header
     assert calls == ["start", "end"] * 2
 
 
@@ -376,7 +376,7 @@ def test_request_threads_leave_no_database_files_open(client):
     import gc
 
     def poll():
-        assert client.get("/api/jobs", headers={"X-FeedVault": "1"}).status_code == 200
+        assert client.get("/api/jobs", headers={"X-FeedVlt": "1"}).status_code == 200
 
     def opened():
         n = 0

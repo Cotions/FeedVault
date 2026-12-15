@@ -740,7 +740,7 @@ export function RemoveSourceDialog({ source, onRemove, onClose }) {
       onConfirm={run}
       onCancel={onClose}
     >
-      {source?.profile_only ? "It is no longer shown as theirs." : "FeedVault stops syncing it."}{" "}
+      {source?.profile_only ? "It is no longer shown as theirs." : "FeedVlt stops syncing it."}{" "}
       {source?.folder ? "Its folder, files and posts stay as they are." : "Nothing on disk is touched."}
     </ConfirmDialog>
   );
@@ -860,7 +860,7 @@ export function AddSource({ person = null, onAdded, onDirty, profile: asProfile 
           {!profileOnly && <><span className="dim">into</span>
             <code className="source-folder" title={resolved.folder}>{resolved.folder}</code></>}
           {there && <span className="is-err">already a source</span>}
-          {off && <NotSyncedChip title="Its account is set to Don't sync: FeedVault does not download from it" />}
+          {off && <NotSyncedChip title="Its account is set to Don't sync: FeedVlt does not download from it" />}
           {!there && !off && (
             <PresetPicker value={value} presets={resolved.presets} block={resolved} onChange={v => { setPick(v); setError(null); }}
                           label="Preset" disabled={busy} className="source-add-preset"

@@ -68,7 +68,7 @@ const TOAST_RESUME_MS = 2000;
    for each: going from one to the next in the app (a link between two
    people, Back, Forward) keeps nothing typed or opened for the first, so a
    save always goes to the entity whose text it is. */
-const MORE_KEY = "feedvault.sidebarMore";
+const MORE_KEY = "feedvlt.sidebarMore";
 // Under this width the header's search box is too narrow for a sentence.
 const NARROW_SEARCH = "(max-width: 699px)";
 const MORE_PAGES = ["/stats", "/storage", "/duplicates", "/unmatched", "/jobs", "/scripts"];
@@ -508,7 +508,7 @@ export default function App() {
     return (
       <div className="quit-screen">
         <span className="quit-mark"><Icon name="feed" size={26} /></span>
-        <h2>FeedVault stopped</h2>
+        <h2>FeedVlt stopped</h2>
         <p>The backend has stopped. Close this tab, and start the app again when you need it.</p>
       </div>
     );
@@ -547,7 +547,7 @@ export default function App() {
         </button>
         <div className="brand">
           <span className="brand-mark"><Icon name="feed" size={17} /></span>
-          <h1>FeedVault</h1>
+          <h1>FeedVlt</h1>
         </div>
         <div className="header-search-wrap" role="search">
           <Icon name="search" size={15} className="header-search-icon" />
@@ -604,7 +604,7 @@ export default function App() {
           <span className={`health-dot is-${health.tone}`} role="img" aria-label={health.text} title={health.text} />
           {confirmQuit ? (
             <div className="header-quit-confirm">
-              <span className="del-confirm-label">Quit FeedVault?</span>
+              <span className="del-confirm-label">Quit FeedVlt?</span>
               <button type="button" ref={quitRef} className="del-btn del-btn-confirm" onClick={handleQuit} title="Confirm quit" aria-label="Confirm quit">
                 <Icon name="check" />
               </button>
@@ -620,7 +620,7 @@ export default function App() {
               lastErrors > 0 && { label: `Last scan: ${plural(lastErrors, "error")}`, icon: "warn", to: "/settings",
                 title: "See scan errors in Settings" },
               "separator",
-              { label: "Quit FeedVault", icon: "power", danger: true, onSelect: () => setConfirmQuit(true),
+              { label: "Quit FeedVlt", icon: "power", danger: true, onSelect: () => setConfirmQuit(true),
                 title: "Stop the backend and close the app" },
             ]} />
           )}
@@ -711,7 +711,7 @@ export default function App() {
             <div className="offline-banner" role="alert">
               <Icon name="warn" size={16} />
               <span>
-                <strong>Backend offline.</strong> The dashboard cannot reach the FeedVault
+                <strong>Backend offline.</strong> The dashboard cannot reach the FeedVlt
                 backend. Start it again; this page reconnects on its own.
               </span>
               <button type="button" className="btn-secondary" onClick={poll}>Retry now</button>
@@ -909,7 +909,7 @@ function showDesktop(after, go) {
     const fresh = r.entries.filter(e => e.id > after && !e.read).slice(0, DESKTOP_MAX).reverse();
     for (const e of fresh) {
       if (!desktopAllowed()) return;
-      const note = new Notification("FeedVault", { body: e.text, tag: `feedvault-${e.id}` });
+      const note = new Notification("FeedVlt", { body: e.text, tag: `feedvlt-${e.id}` });
       note.onclick = () => { window.focus(); go(notificationPath(e)); note.close(); };
     }
   }, () => {});

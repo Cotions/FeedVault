@@ -5,7 +5,7 @@
 // after it.
 import { test, expect, idle, openAddLink, menuItem, openFold, linkAct } from "./fixtures.js";
 
-const H = { "X-FeedVault": "1" };
+const H = { "X-FeedVlt": "1" };
 
 // To ``path`` as Forward does, without loading the page again: a history
 // entry the router can count (its idx) and the popstate it listens to.
@@ -436,13 +436,13 @@ test("Settings: leaving asks before dropping unsaved edits; its tabs keep them",
   await page.goBack();
 
   // A folder typed, not added: leaving asks, Keep editing keeps it.
-  await root.fill("/tmp/feedvault-e2e-not-a-real-root");
+  await root.fill("/tmp/feedvlt-e2e-not-a-real-root");
   await nav(page, "/links");
   await expect(dialog).toContainText("Not saved: Media roots.");
   await expect(dialog.getByRole("button", { name: "Keep editing" })).toBeFocused();
   await dialog.getByRole("button", { name: "Keep editing" }).click();
   await expect(page).toHaveURL(/\/settings#library$/);
-  await expect(root).toHaveValue("/tmp/feedvault-e2e-not-a-real-root");
+  await expect(root).toHaveValue("/tmp/feedvlt-e2e-not-a-real-root");
 
   // Another tab is the same page: no question, and both edits stay.
   await page.locator(".settings-tabs").getByRole("link", { name: "Tools" }).click();

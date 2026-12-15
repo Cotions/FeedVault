@@ -522,7 +522,7 @@ export default function PersonProfiles({ person: p, query = "", sources, authors
                 link({ add: [accountRef(a)] }, `@${a.handle || a.id} linked${from}.`);
               }}
             />
-            <span className="creator-sub">An account FeedVault has indexed, or a source linked to nobody: adding it here takes it from anyone else.</span>
+            <span className="creator-sub">An account FeedVlt has indexed, or a source linked to nobody: adding it here takes it from anyone else.</span>
           </div>
           <BioImport
             key={p.id}

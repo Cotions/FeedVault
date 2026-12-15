@@ -1,8 +1,8 @@
-//! feedvault-front: the server on FeedVault's public port.
+//! feedvlt-front: the server on FeedVlt's public port.
 //!
 //! The Python backend (backend/app.py) starts it and stays its parent:
 //!
-//!     feedvault-front --listen-fd N --upstream PORT
+//!     feedvlt-front --listen-fd N --upstream PORT
 //!
 //! - fd N is the public listening socket, bound by the backend (so the port
 //!   check and its message stay the backend's, and nothing races for it);
@@ -59,8 +59,8 @@ pub struct Shared {
     pub pool: media::Pool,
     pub api: api_db::ApiDb,
     pub proxy: proxy::Proxy,
-    /// FEEDVAULT_FRONT_TRACE=1 (tests only): each answer says which side made
-    /// it, in X-FeedVault-Front.
+    /// FEEDVLT_FRONT_TRACE=1 (tests only): each answer says which side made
+    /// it, in X-FeedVlt-Front.
     pub trace: bool,
 }
 
@@ -79,14 +79,14 @@ fn parse_library(line: &str) -> Option<Library> {
 }
 
 fn usage() -> ! {
-    eprintln!("usage: feedvault-front --listen-fd N --upstream PORT  (started by FeedVault's backend)");
+    eprintln!("usage: feedvlt-front --listen-fd N --upstream PORT  (started by FeedVlt's backend)");
     std::process::exit(2)
 }
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--version") {
-        println!("feedvault-front {}", env!("CARGO_PKG_VERSION"));
+        println!("feedvlt-front {}", env!("CARGO_PKG_VERSION"));
         return;
     }
     let mut fd: Option<i32> = None;
@@ -114,7 +114,7 @@ fn main() {
         pool: media::Pool::default(),
         api: api_db::ApiDb::default(),
         proxy: proxy::Proxy::new(upstream),
-        trace: std::env::var("FEEDVAULT_FRONT_TRACE").as_deref() == Ok("1"),
+        trace: std::env::var("FEEDVLT_FRONT_TRACE").as_deref() == Ok("1"),
     });
 
     // The backend's messages; its exit is ours.
@@ -197,7 +197,7 @@ async fn handle(shared: Arc<Shared>, req: hyper::Request<hyper::body::Incoming>)
     };
     if let Some(mut resp) = native {
         if shared.trace {
-            resp.headers_mut().insert("x-feedvault-front", "native".parse().unwrap());
+            resp.headers_mut().insert("x-feedvlt-front", "native".parse().unwrap());
         }
         return resp;
     }
@@ -209,7 +209,7 @@ async fn handle(shared: Arc<Shared>, req: hyper::Request<hyper::body::Incoming>)
         api_storage::forget_trash();
     }
     if shared.trace {
-        resp.headers_mut().insert("x-feedvault-front", "proxy".parse().unwrap());
+        resp.headers_mut().insert("x-feedvlt-front", "proxy".parse().unwrap());
     }
     resp
 }

@@ -1,6 +1,6 @@
-"""The MCP server's tools against a fake FeedVault on 127.0.0.1 (a free port).
+"""The MCP server's tools against a fake FeedVlt on 127.0.0.1 (a free port).
 
-No real FeedVault, no network beyond this machine: each test sets the fake
+No real FeedVlt, no network beyond this machine: each test sets the fake
 server's answers, calls a tool, and checks the request it sent.
 """
 
@@ -80,7 +80,7 @@ def fake(monkeypatch):
     assert port not in (3380, 3389)
     t = threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
     t.start()
-    monkeypatch.setenv("FEEDVAULT_URL", f"http://127.0.0.1:{port}")
+    monkeypatch.setenv("FEEDVLT_URL", f"http://127.0.0.1:{port}")
     # A proxy in the environment must not be used.
     monkeypatch.setenv("http_proxy", "http://10.255.255.1:9")
     monkeypatch.setenv("HTTP_PROXY", "http://10.255.255.1:9")
@@ -118,13 +118,13 @@ def test_base_url_refuses_others(url):
 
 
 def test_a_tool_refuses_a_remote_url(monkeypatch):
-    monkeypatch.setenv("FEEDVAULT_URL", "http://203.0.113.7:3380")
+    monkeypatch.setenv("FEEDVLT_URL", "http://203.0.113.7:3380")
     with pytest.raises(ValueError):
         server.library_stats()
 
 
 def test_main_refuses_a_remote_url(monkeypatch):
-    monkeypatch.setenv("FEEDVAULT_URL", "http://example.com")
+    monkeypatch.setenv("FEEDVLT_URL", "http://example.com")
     monkeypatch.setattr(server.mcp, "run", lambda *a: pytest.fail("served"))
     with pytest.raises(SystemExit, match="loopback"):
         server.main()
@@ -145,7 +145,7 @@ def test_not_running(monkeypatch):
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]
     s.close()
-    monkeypatch.setenv("FEEDVAULT_URL", f"http://127.0.0.1:{port}")
+    monkeypatch.setenv("FEEDVLT_URL", f"http://127.0.0.1:{port}")
     with pytest.raises(ToolError, match="not reachable"):
         server.library_stats()
 
@@ -157,7 +157,7 @@ def test_header_and_host(fake):
     fake.answer("GET", "/api/stats", {"posts": 3})
     assert server.library_stats() == {"posts": 3}
     r = last(fake)
-    assert r["headers"]["x-feedvault"] == "1"
+    assert r["headers"]["x-feedvlt"] == "1"
     assert r["headers"]["host"].startswith("127.0.0.1:")
 
 
@@ -215,7 +215,7 @@ def test_list_people(fake):
     assert last(fake)["query"] == {}
     assert out[0] == {"id": 3, "name": "Some Body", "aliases": ["Somebody Else"], "count": 900,
                       "accounts": {"instagram": ["somebody"], "twitter": ["sb_x"]}}
-    # The search is FeedVault's (GET /api/people?q=): the tool passes q on and shows what comes back.
+    # The search is FeedVlt's (GET /api/people?q=): the tool passes q on and shows what comes back.
     fake.answer("GET", "/api/people", [PERSON])
     assert [p["id"] for p in server.list_people("  SOME.OLD ")] == [3]
     assert last(fake)["query"] == {"q": ["SOME.OLD"]}
@@ -299,7 +299,7 @@ def test_list_links(fake):
     assert last(fake)["query"] == {"limit": ["200"]}
     server.list_links(person=3, limit=10**6, offset=-5)
     assert last(fake)["query"] == {"person": ["3"], "limit": ["5000"]}
-    # An answer with no "matched" (an older FeedVault, which pages nothing): counted and cut here.
+    # An answer with no "matched" (an older FeedVlt, which pages nothing): counted and cut here.
     fake.answer("GET", "/api/links", {"links": [LINK, {**LINK, "id": 13}], "sites": []})
     out = server.list_links(limit=1)
     assert out["total"] == 2 and [x["id"] for x in out["links"]] == [12]

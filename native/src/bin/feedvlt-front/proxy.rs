@@ -123,7 +123,7 @@ impl Proxy {
             }
             Err(e) => {
                 eprintln!("[front] backend unreachable: {e}");
-                text(StatusCode::BAD_GATEWAY, "FeedVault's backend did not answer")
+                text(StatusCode::BAD_GATEWAY, "FeedVlt's backend did not answer")
             }
         }
     }
@@ -136,13 +136,13 @@ mod tests {
     #[test]
     fn a_request_keeps_the_headers_its_connection_names() {
         let mut h = HeaderMap::new();
-        h.insert("connection", "close, origin, sec-fetch-site, x-feedvault, host".parse().unwrap());
-        for (k, v) in [("origin", "https://elsewhere.example"), ("sec-fetch-site", "cross-site"), ("x-feedvault", "1"),
+        h.insert("connection", "close, origin, sec-fetch-site, x-feedvlt, host".parse().unwrap());
+        for (k, v) in [("origin", "https://elsewhere.example"), ("sec-fetch-site", "cross-site"), ("x-feedvlt", "1"),
                        ("host", "localhost"), ("keep-alive", "timeout=5"), ("te", "trailers"), ("upgrade", "h2c")] {
             h.insert(k, v.parse().unwrap());
         }
         strip_hop_by_hop(&mut h, false);
-        for k in ["origin", "sec-fetch-site", "x-feedvault", "host"] {
+        for k in ["origin", "sec-fetch-site", "x-feedvlt", "host"] {
             assert!(h.contains_key(k), "{k}");
         }
         for k in ["connection", "keep-alive", "te", "upgrade"] {

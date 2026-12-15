@@ -66,7 +66,7 @@ test("restoreNotes: folders moved or made again, and unknown decisions, as the T
     recreated: [{ post: "c", folder: "bob" }],
     decision_unknown: ["d", "e"],
   })), " Their folder was gone: put back in the account's folder now (alice). Their folder was gone and was made again (bob)."
-    + " Earlier review decision not known for 2 posts (trashed by an older FeedVault).");
+    + " Earlier review decision not known for 2 posts (trashed by an older FeedVlt).");
   // The notes follow the counts in the toast.
   const p = post("instagram:A1");
   assert.equal(restoredToast(ok([p.id], 1, { recreated: [{ post: p.id, folder: "someone" }] }), [p]).text,

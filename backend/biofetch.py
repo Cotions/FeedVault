@@ -1,7 +1,7 @@
-"""Link-in-bio import (#11): the one web page FeedVault fetches itself.
+"""Link-in-bio import (#11): the one web page FeedVlt fetches itself.
 
 The user pastes a person's linktr.ee (or similar) page and clicks Import;
-FeedVault fetches that one page, suggests the accounts it links to, and
+FeedVlt fetches that one page, suggests the accounts it links to, and
 keeps the page's own address and the links it shows a visitor in that
 person's Links (links.py), so they outlast the page.
 Everything else that reaches the network is a downloader started as a job,
@@ -17,7 +17,7 @@ bounded:
   name, so DNS cannot answer one thing to the check and another to the
   connect;
 - nothing from the environment: no proxy, no .netrc, no cookies, no
-  Referer; a fixed User-Agent naming FeedVault;
+  Referer; a fixed User-Agent naming FeedVlt;
 - at most MAX_REDIRECTS redirects, each checked again from scratch, all of
   it within TIMEOUT seconds and MAX_BYTES of body, uncompressed HTML only;
 - one import at a time, at least MIN_GAP seconds apart, and never a link
@@ -104,7 +104,7 @@ IMPORT_TIME = 40                               # seconds for the whole import: t
 HEAD_MAX = 32 * 1024                           # bytes of status line and headers
 HEADERS_MAX = 100
 REDIRECTS = (301, 302, 303, 307, 308)
-USER_AGENT = (f"FeedVault/{config.__version__} (self-hosted archive; fetches this one page because its user "
+USER_AGENT = (f"FeedVlt/{config.__version__} (self-hosted archive; fetches this one page because its user "
               "asked to import the accounts it lists)")
 
 

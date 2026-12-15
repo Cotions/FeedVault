@@ -1,4 +1,4 @@
-# Testing FeedVault
+# Testing FeedVlt
 
 How to run the checks, what each one covers, and the rules that keep them
 from touching real data or real tools. The short version is in the
@@ -19,13 +19,13 @@ These hold for people and for coding agents alike.
 - **Never test deleting on real data.** Trash, purge and Empty trash are
   tried on the demo vault or a temp directory only, never on your own media
   folders.
-- **Never loosen a security rule to make a test pass**: the `X-FeedVault`
+- **Never loosen a security rule to make a test pass**: the `X-FeedVlt`
   header, the Host allowlist, the frame rules, the media rules (see the top
   of [API.md](API.md#security-rules)), the backend test guard or the browser
   test harness's refusals.
 - **Keep the browser tests away from the real app.** They run their own
   instance on a free port; they never use ports 3380 (the live app) or 3389
-  (`./testapp.sh`), your `~/.config/feedvault` or `~/.cache/feedvault-demo`.
+  (`./testapp.sh`), your `~/.config/feedvlt` or `~/.cache/feedvlt-demo`.
 
 ## Backend tests
 
@@ -43,10 +43,10 @@ from `client` (`backend/tests/conftest.py`).
 
 The native part must be built first (`cargo build --release` in `native/`;
 `./run.sh --test` does it): the duplicates tests call its dHash library, and
-`test_front.py` starts the real `feedvault-front` in front of the Flask app
+`test_front.py` starts the real `feedvlt-front` in front of the Flask app
 and checks every answer through it is the one Flask gives directly, byte for
 byte: the media files, and the API routes the front answers itself
-(`native/src/bin/feedvault-front/api*.rs`: `/api/posts`, its summary, a
+(`native/src/bin/feedvlt-front/api*.rs`: `/api/posts`, its summary, a
 post, `/api/stats`, `/api/authors`, `/api/new`, `/api/people`, `/api/tags`,
 `/api/collections`, a collection) on a generated library, through every
 filter, sort and paging edge, search text in other scripts, accents and
@@ -74,7 +74,7 @@ in `native/` runs the Rust side's own tests.
   test's tmp dir or `backend/tests/` (the fakes), or it is this Python
   (`/bin/sh` is let through only as the `#!` of a script a test wrote). A
   script's `#!` interpreter is checked too, and so is a script run from a
-  memfd (how FeedVault runs a user's shell script).
+  memfd (how FeedVlt runs a user's shell script).
 - `shutil.which` and `jobs.tool_path` (which includes a tool path set in
   Settings) are refused when they find something outside those folders.
 - Importing `instaloader`, `gallery_dl`, `yt_dlp`, `pip` or `pipx` from
@@ -93,7 +93,7 @@ The fakes:
 - `fakes.py` writes instaloader, gallery-dl and yt-dlp **output** (posts,
   JSON, media) with the standard library. `scripts/make_demo.py` uses it too.
 - `fake_instaloader.py` and `fake_downloaders.py` (gallery-dl, yt-dlp) are
-  stand-in programs for the flags FeedVault passes. They read what to
+  stand-in programs for the flags FeedVlt passes. They read what to
   "download", or which failure to act out (rate limit, login, private, not
   found), from a JSON file named in an environment variable, and never touch
   the network. Tests install them as `#!<this Python>` scripts in a `bin/`
@@ -104,7 +104,7 @@ guard has a `tool_guard.allow(path, why)` escape hatch (see `conftest.py`);
 do not add one to get around a refusal: give the test a fake instead.
 
 Never call `monkeypatch.undo()` in a test: it also undoes the guard's and
-`env`'s patches (`FEEDVAULT_CONFIG`, `HOME`, `PATH`...), so the rest of the
+`env`'s patches (`FEEDVLT_CONFIG`, `HOME`, `PATH`...), so the rest of the
 test reaches the real config, DB and tools. Undo only your own with
 `with monkeypatch.context() as mp:`, or a `pytest.MonkeyPatch()` of the
 test's own (the `spy` fixture in `test_incremental_index.py`).
@@ -127,7 +127,7 @@ npm run build       # Vite build into frontend/dist
 `npm test` runs the files listed in `package.json`'s `test` script (all in
 `frontend/scripts/`): formatting helpers, themes, source options, the header search's scopes, account
 health, a person's rating (stars, clicks and keys, the colors' bands, sort and filter), the userscript, the Vite dev server's settings (its proxy follows
-`FEEDVAULT_PORT`), the review queue, the browser test harness and shards
+`FEEDVLT_PORT`), the review queue, the browser test harness and shards
 (below), the port checks of `run.sh` and `testapp.sh` and `testapp.sh`'s
 test data checks, reset and copy (each block runs alone in bash, against a
 tmp dir with a fake `HOME` and live config, flat and with profiles), the
@@ -147,7 +147,7 @@ projects=$(node e2e/shards.js 3) && npm run e2e -- $projects   # one CI shard
 ```
 
 Playwright (`frontend/playwright.config.js`, specs in `frontend/e2e/`)
-against a throwaway FeedVault that `e2e/global-setup.js` starts once for the
+against a throwaway FeedVlt that `e2e/global-setup.js` starts once for the
 run and deletes afterwards. Tests run one at a time on that one instance:
 about 130 tests, 4 to 5 minutes for a full local run.
 
@@ -155,7 +155,7 @@ about 130 tests, 4 to 5 minutes for a full local run.
 
 `frontend/e2e/harness.js`:
 
-- Everything lives in a fresh `$TMPDIR/feedvault-e2e-*` folder: the demo
+- Everything lives in a fresh `$TMPDIR/feedvlt-e2e-*` folder: the demo
   vault that `scripts/make_demo.py --stress` builds there (invented posts and
   fake gallery-dl, yt-dlp and instaloader in its `bin/`), its config and
   database, and a `HOME`, XDG folders, `TMPDIR` and an empty `PATH` of its
@@ -165,9 +165,9 @@ about 130 tests, 4 to 5 minutes for a full local run.
   is in force, and fails the run if the guard refused anything.
 - Every tool in the instance's config must be one of the vault's fakes.
 - It refuses ports 3380 and 3389, a port something already listens on, and a
-  config or folder inside (or containing) `~/.config/feedvault`,
-  `$XDG_CONFIG_HOME/feedvault`, `~/.cache/feedvault-demo`,
-  `$XDG_CACHE_HOME/feedvault-demo` or `$FEEDVAULT_DEMO_DIR`. Before running
+  config or folder inside (or containing) `~/.config/feedvlt`,
+  `$XDG_CONFIG_HOME/feedvlt`, `~/.cache/feedvlt-demo`,
+  `$XDG_CACHE_HOME/feedvlt-demo` or `$FEEDVLT_DEMO_DIR`. Before running
   tests, it checks that the server answering on its port reports this
   vault's data directory.
 - When the run ends, the backend is stopped by its PID (SIGTERM, then SIGKILL
@@ -175,7 +175,7 @@ about 130 tests, 4 to 5 minutes for a full local run.
   backend log is copied to `frontend/test-results/backend.log`, and the
   folder is deleted. A process counts as the run's only if its working
   folder or command line is in the folder and its environment
-  (`/proc/<pid>/environ`) holds the run's `FEEDVAULT_TEST_GUARD`: a shell
+  (`/proc/<pid>/environ`) holds the run's `FEEDVLT_TEST_GUARD`: a shell
   `cd`'d there, or a `tail -f` of the backend log, is left alone.
 
 #### An interrupted run
@@ -192,7 +192,7 @@ nothing running, and its folder goes at the latest at the next run (Linux):
   SIGKILL), stops the run's processes left, and deletes the folder.
 - Each run writes `owner.pid` in its folder (the runner's PID, its start time
   and the boot id, so a reused PID does not count, and the run's guard). Each
-  start then deletes this user's `feedvault-e2e-*` folders whose runner is
+  start then deletes this user's `feedvlt-e2e-*` folders whose runner is
   gone, after stopping by PID what still runs there with that run's guard. A
   folder whose runner is alive (another checkout's run) is left alone, and so
   is one with no `owner.pid` (from before this change): delete that by hand
@@ -202,9 +202,9 @@ Environment variables:
 
 | Variable | What it does |
 |---|---|
-| `FEEDVAULT_E2E_PYTHON` | The Python to run the backend with (needs `backend/requirements.txt`). Default: `backend/venv/bin/python`, else `python3` on `PATH`. CI sets it to setup-python's |
-| `FEEDVAULT_E2E_PORT` | A fixed port instead of a free one. 3380, 3389 or a busy port is refused |
-| `FEEDVAULT_E2E_SHOTS` | A folder: `layout` writes a screenshot of each view there, to compare by eye before and after a change. Not a baseline |
+| `FEEDVLT_E2E_PYTHON` | The Python to run the backend with (needs `backend/requirements.txt`). Default: `backend/venv/bin/python`, else `python3` on `PATH`. CI sets it to setup-python's |
+| `FEEDVLT_E2E_PORT` | A fixed port instead of a free one. 3380, 3389 or a busy port is refused |
+| `FEEDVLT_E2E_SHOTS` | A folder: `layout` writes a screenshot of each view there, to compare by eye before and after a change. Not a baseline |
 
 `fixtures.js` fails any test that logs a console error or a page error, or
 gets an `/api` response of 400 or more. A test can let one expected error
@@ -304,7 +304,7 @@ and nothing is downloaded or run (the downloaders are the fakes).
 backend/venv/bin/python scripts/make_demo.py --large 20000 /tmp/fv-large
 ```
 
-Use a tmp dir of your own, never `~/.cache/feedvault-demo`, and delete it
+Use a tmp dir of your own, never `~/.cache/feedvlt-demo`, and delete it
 afterwards (20,000 posts take about 450 MB with the index).
 
 `scripts/gen_large_vault.py DIR` builds the same kind of vault in the shape
@@ -329,7 +329,7 @@ compare them.
 
 ```bash
 cd frontend && npm run build
-FEEDVAULT_E2E_PYTHON=../backend/venv/bin/python npm run perf -- --posts 20000 [--runs 5] [--json out.json]
+FEEDVLT_E2E_PYTHON=../backend/venv/bin/python npm run perf -- --posts 20000 [--runs 5] [--json out.json]
 ```
 
 `e2e/perf.js` starts the browser tests' throwaway instance (the same tmp
@@ -507,7 +507,7 @@ What a windowed list keeps:
 
 ```bash
 cd frontend && npm run build
-FEEDVAULT_E2E_PYTHON=../backend/venv/bin/python npm run perf:long -- [--minutes 5] [--every 15] [--page review|post] [--reduced-motion] [--json out.json]
+FEEDVLT_E2E_PYTHON=../backend/venv/bin/python npm run perf:long -- [--minutes 5] [--every 15] [--page review|post] [--reduced-motion] [--json out.json]
 ```
 
 `e2e/longsession.js` leaves a page open with a video playing on loop, as a
@@ -604,8 +604,8 @@ on when some rows take a whole line.
 |---|---|
 | `backend` | `pip install -r backend/requirements-dev.txt`, then `python -m pytest -q backend/tests` |
 | `frontend` | `npm ci`, `npm run lint`, `npm test`, `npm run build` |
-| `bundle` | `npm ci`, `./bundle.sh` (PyInstaller, `packaging/feedvault.spec`), then `scripts/smoke_test.sh ./dist/feedvault`: the binary started on a demo vault in a temp dir, with its own `HOME` and no downloader on its `PATH`. The release workflow runs the same two before it publishes |
-| `e2e shard 1/4` … `4/4` | Builds the UI, installs Chromium's headless shell, then `npm run e2e -- $(node e2e/shards.js <n>)` with `FEEDVAULT_E2E_PYTHON` set. Each shard has its own runner and instance; one failing does not stop the others. On failure, the Playwright report, traces and the backend log are uploaded as `playwright-report-shard-<n>` |
+| `bundle` | `npm ci`, `./bundle.sh` (PyInstaller, `packaging/feedvlt.spec`), then `scripts/smoke_test.sh ./dist/feedvlt`: the binary started on a demo vault in a temp dir, with its own `HOME` and no downloader on its `PATH`. The release workflow runs the same two before it publishes |
+| `e2e shard 1/4` … `4/4` | Builds the UI, installs Chromium's headless shell, then `npm run e2e -- $(node e2e/shards.js <n>)` with `FEEDVLT_E2E_PYTHON` set. Each shard has its own runner and instance; one failing does not stop the others. On failure, the Playwright report, traces and the backend log are uploaded as `playwright-report-shard-<n>` |
 | `e2e` | The one e2e result for the PR: green only if every shard passed |
 
 In CI, Playwright retries a failed test once; locally it does not.

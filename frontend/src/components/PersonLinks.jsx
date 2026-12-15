@@ -21,7 +21,7 @@ import { AssignDialog, LinkForm, LinkRow } from "./Links";
    preset; its Download checkbox adds it to Downloads instead.
 
    Downloads, right after: the links of theirs to download with another
-   app (FeedVault never downloads from a link: the two states are the
+   app (FeedVlt never downloads from a link: the two states are the
    user's notes), behind a To download | Downloaded switch with their
    counts. Each row's check marks it downloaded (or takes that back), with
    an Undo; Copy URLs copies the ones still to do, to paste into the other

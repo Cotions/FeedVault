@@ -15,7 +15,7 @@ def scan(env):
 
 
 def trash_root(env):
-    return env["media"] / ".feedvault-trash"
+    return env["media"] / ".feedvlt-trash"
 
 
 def test_delete_post_moves_every_file_to_trash(env, client):
@@ -197,7 +197,7 @@ def test_a_kept_post_trashed_and_restored_is_kept_again(env, client, monkeypatch
 
 
 def test_a_deletion_cut_short_is_finished_by_the_next_scan(env, client, monkeypatch):
-    # QA pass 4: FeedVault killed during a big Delete: the files of the posts
+    # QA pass 4: FeedVlt killed during a big Delete: the files of the posts
     # done so far were in the trash, but the index (one commit at the end)
     # still had every post, and the next scans kept them as missing posts.
     import db
@@ -439,7 +439,7 @@ import config, db, trash
 cfg = config.load()
 db.init(config.db_path(cfg))
 real, moved, after = os.rename, [0], int(sys.argv[3])
-mark = os.sep + ".feedvault-trash" + os.sep
+mark = os.sep + ".feedvlt-trash" + os.sep
 
 def rename(src, dst):
     out = mark in str(src) and mark not in str(dst)
@@ -456,7 +456,7 @@ trash.restore([sys.argv[2]], cfg["media_roots"], cfg["data_directory"])
 
 
 def restore_killed(pid, after):
-    """Restore ``pid`` in another FeedVault, killed by its PID once
+    """Restore ``pid`` in another FeedVlt, killed by its PID once
     ``after`` files are back."""
     import subprocess
     import sys
@@ -516,7 +516,7 @@ def test_restore_says_when_a_posts_decision_is_not_known(env, client):
     client.post("/api/review", json={"posts": ["instagram:P1", "instagram:P3"], "decision": "keep"}, headers=H)
     client.post("/api/delete", json={"posts": ["instagram:P1", "instagram:P2", "instagram:P3", "instagram:P4"]},
                 headers=H)
-    old = ("instagram:P3", "instagram:P4")     # as an older FeedVault wrote them
+    old = ("instagram:P3", "instagram:P4")     # as an older FeedVlt wrote them
     write_manifest(env, [{k: v for k, v in line.items() if k not in ("decision", "decided_at")}
                          if line["post"] in old else line for line in manifest(env)])
     keys = [e["key"] for e in entries(client)]

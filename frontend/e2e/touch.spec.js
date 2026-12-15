@@ -4,7 +4,7 @@
 // places are measured from boxes, never from pixels.
 import { test, expect, openPage, idle, stressData } from "./fixtures.js";
 
-const H = { "X-FeedVault": "1" };
+const H = { "X-FeedVlt": "1" };
 
 // A one-finger drag from (x, y) by (dx, dy), as the touch screen sends it
 // (Chromium's DevTools protocol: touch events, pointer events from them).

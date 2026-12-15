@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         FeedVault
-// @namespace    https://github.com/Cotions/feedvault
+// @name         FeedVlt
+// @namespace    https://github.com/Cotions/feedvlt
 // @version      0.12.5
-// @description  Marks posts you already have in FeedVault (Instagram, X, TikTok, Reddit, Bluesky, Pixiv, Tumblr, Pinterest, DeviantArt, Imgur, Twitch clips, Bilibili, YouTube Shorts and more), saves the ones you don't, and keeps link-in-bio pages' links in its Links
+// @description  Marks posts you already have in FeedVlt (Instagram, X, TikTok, Reddit, Bluesky, Pixiv, Tumblr, Pinterest, DeviantArt, Imgur, Twitch clips, Bilibili, YouTube Shorts and more), saves the ones you don't, and keeps link-in-bio pages' links in its Links
 // @author       Cotions
 // @match        https://www.instagram.com/*
 // @match        https://x.com/*
@@ -52,11 +52,11 @@
 // @grant        GM_setValue
 // @grant        unsafeWindow
 // @run-at       document-start
-// @updateURL    http://localhost:3380/userscript/feedvault.user.js
-// @downloadURL  http://localhost:3380/userscript/feedvault.user.js
+// @updateURL    http://localhost:3380/userscript/feedvlt.user.js
+// @downloadURL  http://localhost:3380/userscript/feedvlt.user.js
 // ==/UserScript==
 
-// Only this script talks to FeedVault, through GM_xmlhttpRequest: the page
+// Only this script talks to FeedVlt, through GM_xmlhttpRequest: the page
 // gets no function, message handler or data from it, and nothing is read
 // from the page's own JavaScript. Post ids and profile names come from
 // location.pathname and link hrefs (and, where a site opens a post in place,
@@ -65,7 +65,7 @@
 const API_BASE = "http://localhost:3380";
 // Backend denies every API call without this header. Ordinary web pages cannot
 // attach a custom header cross-origin; this privileged script can.
-const FV_HEADERS = { "X-FeedVault": "1", "Content-Type": "application/json" };
+const FV_HEADERS = { "X-FeedVlt": "1", "Content-Type": "application/json" };
 const BADGE_CLASS = "fv-badge";
 const TILE_SAVE_CLASS = "fv-tile-save";
 const MARKED_ATTR = "data-fv";
@@ -86,7 +86,7 @@ const SETTINGS_ERRORS = new Set(["missing", "login_required"]);   // fixed in Se
 // A numeric post id (X, TikTok, Pixiv, Tumblr, Pinterest, DeviantArt):
 // digits, as POST /api/save accepts them.
 const DIGITS = "[1-9][0-9]{0,19}";
-// A title in a post's link, which FeedVault drops.
+// A title in a post's link, which FeedVlt drops.
 const SLUG = "[A-Za-z0-9_%.~-]{0,300}";
 // A Bluesky handle (a domain name) or did:plc.
 const BSKY_HANDLE = "did:plc:[a-z2-7]{24}|[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?";
@@ -147,11 +147,11 @@ const SITES = {
     resolveQuery: (name) => ({ url: `https://www.tiktok.com/@${name}` }),
     addBody: (name) => ({ target: `https://www.tiktok.com/@${name}` }),
   },
-  // The sites below send POST /api/save the post's link, as FeedVault
+  // The sites below send POST /api/save the post's link, as FeedVlt
   // builds the tool's link from it (backend/save_tools.py PLATFORMS);
   // ``platform`` is the name its posts are indexed under. ``tiles`` null:
   // no badge or Save on links, ``blind``: the page's id is not the one
-  // FeedVault indexes (it is only known once saved), so it is not asked
+  // FeedVlt indexes (it is only known once saved), so it is not asked
   // about beforehand.
   reddit: {
     hosts: ["www.reddit.com", "old.reddit.com", "new.reddit.com", "sh.reddit.com"],
@@ -233,7 +233,7 @@ const SITES = {
     addBody: (name) => ({ target: `https://www.deviantart.com/${name}` }),
   },
   imgur: {
-    // An album's files are posts of their own in FeedVault: no badge on links.
+    // An album's files are posts of their own in FeedVlt: no badge on links.
     hosts: ["imgur.com"],
     platform: "imgur",
     tiles: null,
@@ -443,9 +443,9 @@ function savePost() {
 // What that leaves, per site: Instagram's /p/<code>/ and /<name>/reel/<code>/
 // links carry the shortcode, all a save needs. X's photo and video links
 // (/<name>/status/<id>/photo/1) carry the name; one without it does not
-// match, and FeedVault reads only the id anyway (/i/status/<id> is sent as
+// match, and FeedVlt reads only the id anyway (/i/status/<id> is sent as
 // is, it accepts that link). TikTok's grid and search links carry @<name>,
-// which FeedVault needs to build the video's link: one without it, or a
+// which FeedVlt needs to build the video's link: one without it, or a
 // photo post (yt-dlp downloads videos), gets no Save. A link to another
 // host (an absolute href) gets none either.
 function tilePost(href) {
@@ -500,7 +500,7 @@ if (SITE || BIO_HOST) GM_addStyle(`
   .fv-bubble-btn:focus-visible, .fv-bubble-btn[data-drag] { opacity: 1; }
   .fv-bubble-btn:focus-visible { box-shadow: 0 0 0 2px rgba(232, 236, 246, 0.9); }
   .fv-bubble-btn[data-drag] { cursor: grabbing; }
-  /* Its status: a dot (green: in FeedVault, red: failed or not running),
+  /* Its status: a dot (green: in FeedVlt, red: failed or not running),
      a turning ring while a save or sync of the page runs. */
   .fv-bubble-btn::after {
     content: ""; display: none; position: absolute; top: -1px; right: -1px;
@@ -630,15 +630,15 @@ function known(id) {
   return hit.saved;
 }
 
-// One FeedVault call. Resolves { status, body } (body null if not JSON), or
-// null when FeedVault does not answer.
+// One FeedVlt call. Resolves { status, body } (body null if not JSON), or
+// null when FeedVlt does not answer.
 function api(method, path, body) {
   const isForm = typeof FormData !== "undefined" && body instanceof FormData;
   return new Promise((resolve) => {
     GM_xmlhttpRequest({
       method,
       url: `${API_BASE}${path}`,
-      headers: isForm ? { "X-FeedVault": "1" } : FV_HEADERS,
+      headers: isForm ? { "X-FeedVlt": "1" } : FV_HEADERS,
       data: body === undefined ? undefined : (isForm ? body : JSON.stringify(body)),
       timeout: isForm ? 60000 : 10000,
       onload: (r) => {
@@ -652,7 +652,7 @@ function api(method, path, body) {
   });
 }
 
-// The ids FeedVault has, or null when it does not answer.
+// The ids FeedVlt has, or null when it does not answer.
 async function ask(ids) {
   const r = await api("POST", "/api/saved", { ids });
   return Array.isArray(r?.body?.saved) ? new Set(r.body.saved) : null;
@@ -742,7 +742,7 @@ function tileLink(b) {
 function paintTiles() {
   if (!SITE.tiles) return;
   for (const a of document.querySelectorAll(SITE.tiles)) {
-    if (a.closest(".fv-bubble, .fv-toast")) continue;   // our own links to FeedVault
+    if (a.closest(".fv-bubble, .fv-toast")) continue;   // our own links to FeedVlt
     const id = postOf(a.getAttribute("href"));
     if (!id) continue;
     const state = known(id);
@@ -810,7 +810,7 @@ function addTileSave(frame) {
 // why it failed, or its job].
 function tileLook(s, id) {
   switch (s?.state) {
-    case "sending": return ["busy", "", "Sending…", "Saving to FeedVault"];
+    case "sending": return ["busy", "", "Sending…", "Saving to FeedVlt"];
     case "queued": return ["busy", "", "Queued", `Queued: ${jobTitle(s)}`];
     case "running": return ["busy", "", "Saving…", `Saving: ${jobTitle(s)}`];
   }
@@ -822,11 +822,11 @@ function tileLook(s, id) {
   }
   switch (s?.state) {
     case "failed": {
-      const where = SETTINGS_ERRORS.has(s.error) ? " (FeedVault: Settings → Downloaders)" : "";
+      const where = SETTINGS_ERRORS.has(s.error) ? " (FeedVlt: Settings → Downloaders)" : "";
       return ["failed", "!", "Failed — retry", `${s.message || "Save failed"}${where}`];
     }
-    case "offline": return ["offline", "!", "Offline — retry", "FeedVault is not running — click to retry"];
-    default: return ["idle", "↓", "Save to FeedVault", "Save to FeedVault — Shift+click to pick several"];
+    case "offline": return ["offline", "!", "Offline — retry", "FeedVlt is not running — click to retry"];
+    default: return ["idle", "↓", "Save to FeedVlt", "Save to FeedVlt — Shift+click to pick several"];
   }
 }
 
@@ -1337,7 +1337,7 @@ function findCapture(id) {
 
 // Attempts a direct browser capture for ``id`` using ``entry``. Returns:
 //   "done"    saved via /api/save/capture (no tool invoked)
-//   "offline" FeedVault did not answer
+//   "offline" FeedVlt did not answer
 //   null      capture failed — caller falls back to POST /api/save
 async function tryCaptureSave(id, entry) {
   const fd = new FormData();
@@ -1347,11 +1347,11 @@ async function tryCaptureSave(id, entry) {
   for (const item of entry.media) {
     let blob;
     try { blob = await fetchMediaBlob(item.url); } catch (e) {
-      console.info(`[FeedVault] capture fetch failed for ${id}, falling back to tool`, e);
+      console.info(`[FeedVlt] capture fetch failed for ${id}, falling back to tool`, e);
       return null;
     }
     if (!blob) {
-      console.info(`[FeedVault] capture empty response for ${id}, falling back to tool`);
+      console.info(`[FeedVlt] capture empty response for ${id}, falling back to tool`);
       return null;
     }
     idx += 1;
@@ -1366,11 +1366,11 @@ async function tryCaptureSave(id, entry) {
   const r = await api("POST", "/api/save/capture", fd);
   if (r === null) { setSave(id, { state: "offline" }); return "offline"; }
   if (r.body?.ok && r.body?.have) {
-    console.info(`[FeedVault] captured ${id} directly (${idx} file${idx === 1 ? "" : "s"})`);
+    console.info(`[FeedVlt] captured ${id} directly (${idx} file${idx === 1 ? "" : "s"})`);
     answered(id, r);
     return "done";
   }
-  console.info(`[FeedVault] capture rejected for ${id}, falling back to tool`, r.status, r.body);
+  console.info(`[FeedVlt] capture rejected for ${id}, falling back to tool`, r.status, r.body);
   return null;
 }
 
@@ -1383,7 +1383,7 @@ function instaBrowserOnly() {
 // sent is built from the path again, never kept from an earlier page), or
 // a tile's, as tilePost read it from the tile's href at the click. One
 // whose save is under way is not sent again: one job per post, as many
-// posts at once as are clicked (FeedVault queues them).
+// posts at once as are clicked (FeedVlt queues them).
 async function startSave(id, post = savePost()) {
   if (!post || post.id !== id || UNDER_WAY.has(saves.get(id)?.state)) return;
   setSave(id, { state: "sending" });
@@ -1397,12 +1397,12 @@ async function startSave(id, post = savePost()) {
   if (job) follow(job.id, [id]);
 }
 
-// What FeedVault answered a post's save (r: { status, body }, or null), shown on the post.
+// What FeedVlt answered a post's save (r: { status, body }, or null), shown on the post.
 // Returns the job to follow: one queued for it that has not ended.
 function answered(id, r) {
   if (r === null) { setSave(id, { state: "offline" }); return null; }
   const b = r.body || {};
-  if (!b.ok) { setSave(id, { state: "failed", message: b.error || `FeedVault answered ${r.status}` }); return null; }
+  if (!b.ok) { setSave(id, { state: "failed", message: b.error || `FeedVlt answered ${r.status}` }); return null; }
   if (b.have) {
     cache.set(id, { saved: true, at: Date.now(), post: typeof b.post?.id === "string" ? b.post.id : null });
     saves.delete(id);
@@ -1429,8 +1429,8 @@ function applyJob(id, job) {
   const batch = Array.isArray(job.result?.posts);
   const post = batch ? (job.result.posts.includes(id) ? id : null) : job.result?.post;
   if (job.state === "done" && post) {
-    // The post FeedVault has: for a page whose id is not the indexed one
-    // (blind), View in FeedVault goes there.
+    // The post FeedVlt has: for a page whose id is not the indexed one
+    // (blind), View in FeedVlt goes there.
     cache.set(id, { saved: true, at: Date.now(), post: typeof post === "string" ? post : null });
     saves.delete(id);
     paint();
@@ -1448,7 +1448,7 @@ function applyJob(id, job) {
 // ---------------------------------------------------------------------------
 // Several posts as one job: Pick posts in the bubble's menu (or Shift+click
 // a tile's Save) turns every tile's Save into a tick box; Save N posts
-// sends them together (POST /api/save/batch), and FeedVault downloads them
+// sends them together (POST /api/save/batch), and FeedVlt downloads them
 // in one run where the tool can (Instagram), instead of a job and a pause
 // per post.
 // ---------------------------------------------------------------------------
@@ -1485,7 +1485,7 @@ async function savePicked() {
   paint();
   const r = await api("POST", "/api/save/batch", { posts: posts.map((p) => p.body) });
   // One answer per post, in order, each as POST /api/save's; anything else
-  // (FeedVault refused the lot, or does not answer) is every post's.
+  // (FeedVlt refused the lot, or does not answer) is every post's.
   const each = r?.body?.ok && Array.isArray(r.body.results) && r.body.results.length === posts.length
     ? r.body.results : null;
   const jobs = new Map();                      // job id -> the posts it saves
@@ -1520,12 +1520,12 @@ function pickPart() {
   };
 }
 
-const GONE = "the job is gone (FeedVault restarted?)";
+const GONE = "the job is gone (FeedVlt restarted?)";
 
 // Poll GET /api/jobs/<id> until the job has ended: onUpdate(job) on each
 // answer, onUpdate(null) if it is unknown. Stops once still() is false (a
 // retry started another job); slower while shown() is false (its page is
-// not the one open), or when FeedVault does not answer or answers an error.
+// not the one open), or when FeedVlt does not answer or answers an error.
 async function watchJob(jobId, still, shown, onUpdate) {
   for (;;) {
     if (!still()) return;
@@ -1625,7 +1625,7 @@ function bubble() {
   }
   ROOT = el("div", { class: "fv-bubble" });
   BTN = el("button", { class: "fv-bubble-btn", type: "button", "aria-expanded": "false" }, "FV");
-  MENU = el("div", { class: "fv-menu", role: "group", "aria-label": "FeedVault" });
+  MENU = el("div", { class: "fv-menu", role: "group", "aria-label": "FeedVlt" });
   ROOT.append(BTN, MENU);
   // What is done in the bubble stays in it: no click there reaches a
   // site's "click outside" handler (Instagram's post dialog), no key typed
@@ -1734,7 +1734,7 @@ function item(text, onClick, { state = "idle", title = "", why = "" } = {}) {
   return b;
 }
 
-// A menu item that opens FeedVault in a new tab, on a real click only.
+// A menu item that opens FeedVlt in a new tab, on a real click only.
 function linkItem(href, text, { state = "idle", title = "" } = {}) {
   const a = link(href, text, "fv-item");
   a.dataset.state = state;
@@ -1748,10 +1748,10 @@ function linkItem(href, text, { state = "idle", title = "" } = {}) {
 }
 
 // [level, words]: the first part's status that is failed, else busy, else
-// ok (in FeedVault), else none. FeedVault not answering is a failure.
+// ok (in FeedVlt), else none. FeedVlt not answering is a failure.
 function status(parts) {
   const all = parts.map((p) => p.status).filter(Boolean);
-  if (offline) all.push(["failed", "FeedVault is not running"]);
+  if (offline) all.push(["failed", "FeedVlt is not running"]);
   for (const level of ["failed", "busy", "ok"]) {
     const hit = all.find((s) => s[0] === level);
     if (hit) return hit;
@@ -1764,10 +1764,10 @@ function paintBubble() {
   parts.push(pagePart());
   const root = bubble();
   const [level, words] = status(parts);
-  const title = `FeedVault${words ? `: ${words}` : ""}\nClick for actions, drag to move, double-click to put back`;
+  const title = `FeedVlt${words ? `: ${words}` : ""}\nClick for actions, drag to move, double-click to put back`;
   if (BTN.getAttribute("title") !== title) {
     BTN.setAttribute("title", title);
-    BTN.setAttribute("aria-label", `FeedVault${words ? `: ${words}` : ""}`);
+    BTN.setAttribute("aria-label", `FeedVlt${words ? `: ${words}` : ""}`);
   }
   if ((BTN.dataset.status ?? "") !== level) BTN.dataset.status = level;
   // While posts are picked, how many: the bubble's own words otherwise.
@@ -1786,7 +1786,7 @@ function paintBubble() {
 
 // ---------------------------------------------------------------------------
 // The post open (a post page, or the dialog a grid opens): Save post, and
-// View in FeedVault once FeedVault has it (on any page of the post).
+// View in FeedVlt once FeedVlt has it (on any page of the post).
 // ---------------------------------------------------------------------------
 
 function postPart() {
@@ -1802,25 +1802,25 @@ function postPart() {
   const st = have ? "have" : s?.state || (have === null ? (offline ? "offline" : "checking") : "idle");
   const save = () => startSave(id);
   let status = null;
-  if (st === "have") status = ["ok", "this post is in FeedVault"];
+  if (st === "have") status = ["ok", "this post is in FeedVlt"];
   else if (UNDER_WAY.has(st)) status = ["busy", `saving this post (${{ sending: "sending", queued: "queued", running: "saving" }[st]})`];
   else if (st === "failed") status = ["failed", `this post's save failed: ${s.message || "failed"}`];
-  else if (st === "offline") status = ["failed", "FeedVault is not running"];
+  else if (st === "offline") status = ["failed", "FeedVlt is not running"];
   return {
     sig: JSON.stringify(["post", id, st, s?.job?.id, s?.message]),
     status,
     build: () => {
       const out = [head("This post")];
-      if (st === "have") out.push(linkItem(`${API_BASE}${postPath(cache.get(id)?.post || id)}`, "View in FeedVault", { state: "done", title: "This post in FeedVault" }));
-      else if (st === "checking") out.push(item("Save post", null, { state: "busy", why: "Asking FeedVault…" }));
+      if (st === "have") out.push(linkItem(`${API_BASE}${postPath(cache.get(id)?.post || id)}`, "View in FeedVlt", { state: "done", title: "This post in FeedVlt" }));
+      else if (st === "checking") out.push(item("Save post", null, { state: "busy", why: "Asking FeedVlt…" }));
       else if (st === "sending") out.push(item("Sending…", null, { state: "busy" }));
       else if (st === "queued") out.push(item("Queued", null, { state: "busy", title: jobTitle(s) }));
       else if (st === "running") out.push(item("Saving…", null, { state: "busy", title: jobTitle(s) }));
       else if (st === "failed") {
         out.push(item("Failed — retry", save, { state: "failed", title: s.message || "" }),
                  note(s.message || "Save failed", SETTINGS_ERRORS.has(s.error)));
-      } else if (st === "offline") out.push(item("FeedVault is not running — retry", save, { state: "offline" }));
-      else out.push(item("Save post", save, { title: "Download this one post into FeedVault" }));
+      } else if (st === "offline") out.push(item("FeedVlt is not running — retry", save, { state: "offline" }));
+      else out.push(item("Save post", save, { title: "Download this one post into FeedVlt" }));
       return out;
     },
   };
@@ -1829,11 +1829,11 @@ function postPart() {
 // ---------------------------------------------------------------------------
 // The profile open: Add profile (adds its source, after asking in the menu,
 // and downloads nothing), Sync now (syncs that source) and View in
-// FeedVault. Which tool, link and folder: FeedVault's answer for the
+// FeedVlt. Which tool, link and folder: FeedVlt's answer for the
 // profile (GET /api/sources/resolve, its link routing). A source that runs
 // a script or logs in is only synced from the dashboard ("dashboard_only"):
-// the menu says so and links there. One set to Don't sync in FeedVault (its
-// account or person) offers neither: FeedVault refuses to add or sync it,
+// the menu says so and links there. One set to Don't sync in FeedVlt (its
+// account or person) offers neither: FeedVlt refuses to add or sync it,
 // and only its dashboard turns that off.
 // ---------------------------------------------------------------------------
 
@@ -1855,23 +1855,23 @@ function setProfile(name, value) {
   paint();
 }
 
-// Where FeedVault shows a profile's source: its person, else its account's
-// posts, else (not synced yet) the source itself, in Creators. FeedVault
+// Where FeedVlt shows a profile's source: its person, else its account's
+// posts, else (not synced yet) the source itself, in Creators. FeedVlt
 // lists an account's posts by its id, which only a source knows: without
 // one there is nothing to link to.
 function sourceView(src) {
-  if (src?.person) return { href: `${API_BASE}/people/${encodeURIComponent(src.person.id)}`, title: `${src.person.name} in FeedVault` };
+  if (src?.person) return { href: `${API_BASE}/people/${encodeURIComponent(src.person.id)}`, title: `${src.person.name} in FeedVlt` };
   if (src?.account) {
     const q = new URLSearchParams({ platform: src.account.platform, author: src.account.id });
-    return { href: `${API_BASE}/?${q}`, title: "The account's posts in FeedVault" };
+    return { href: `${API_BASE}/?${q}`, title: "The account's posts in FeedVlt" };
   }
-  return src ? { href: `${API_BASE}/creators`, title: "Its source, in FeedVault's Creators" } : null;
+  return src ? { href: `${API_BASE}/creators`, title: "Its source, in FeedVlt's Creators" } : null;
 }
 
 // Where its source is shown in the dashboard: its person's page, else Creators.
 function dashboardLink(src) {
   const to = src?.person ? `${API_BASE}/people/${encodeURIComponent(src.person.id)}` : `${API_BASE}/creators`;
-  return link(to, "Open it in FeedVault");
+  return link(to, "Open it in FeedVlt");
 }
 
 function profilePart() {
@@ -1894,7 +1894,7 @@ function profilePart() {
 
 function profileStatus(name, s) {
   const add = s.add?.state, sync = s.sync?.state;
-  if (s.state === "offline" || add === "offline" || sync === "offline") return ["failed", "FeedVault is not running"];
+  if (s.state === "offline" || add === "offline" || sync === "offline") return ["failed", "FeedVlt is not running"];
   if (s.state === "failed") return ["failed", `could not look up @${name}: ${s.message || "failed"}`];
   if (add === "failed") return ["failed", `adding @${name} failed: ${s.add.message || "failed"}`];
   if (sync === "failed") return ["failed", `syncing @${name} failed: ${s.sync.message || "failed"}`];
@@ -1902,7 +1902,7 @@ function profileStatus(name, s) {
   if (UNDER_WAY.has(sync)) return ["busy", `syncing @${name} (${sync === "running" ? "running" : "queued"})`];
   if (s.source) {
     const more = s.nosync ? " (set to Don't sync)" : sync === "done" ? `; ${s.sync.message}` : "";
-    return ["ok", `@${name} is in FeedVault${more}`];
+    return ["ok", `@${name} is in FeedVlt${more}`];
   }
   return null;
 }
@@ -1910,11 +1910,11 @@ function profileStatus(name, s) {
 function profileItems(name, s) {
   const out = [head(`@${name}`)];
   if (s.state === "checking") {
-    out.push(item("Asking FeedVault…", null, { state: "busy" }));
+    out.push(item("Asking FeedVlt…", null, { state: "busy" }));
     return out;
   }
   if (s.state === "offline") {
-    out.push(item("FeedVault is not running — retry", () => recheck(name), { state: "offline" }));
+    out.push(item("FeedVlt is not running — retry", () => recheck(name), { state: "offline" }));
     return out;
   }
   if (s.state === "failed") {
@@ -1926,8 +1926,8 @@ function profileItems(name, s) {
   // Add profile: adds the source, nothing more.
   if (src) {
     out.push(item("Add profile", null, add === "added" ? { state: "done", why: "Added. Sync now downloads it." }
-                                                       : { why: "Already in FeedVault" }));
-  } else if (s.nosync) out.push(item("Add profile", null, { why: "Set to Don't sync in FeedVault" }));
+                                                       : { why: "Already in FeedVlt" }));
+  } else if (s.nosync) out.push(item("Add profile", null, { why: "Set to Don't sync in FeedVlt" }));
   else if (add === "confirm") {
     const where = s.resolved?.folder ? `downloading into its folder ${s.resolved.folder.split(/[\\/]/).filter(Boolean).pop()}`
                                      : "downloading into your first media root";
@@ -1940,20 +1940,20 @@ function profileItems(name, s) {
     out.push(item("Add profile — retry", () => addProfile(name), { state: "failed", title: s.add.message || "" }),
              note(s.add.message || "Add failed"));
   } else if (add === "offline") {
-    out.push(item("Add profile — retry", () => addProfile(name), { state: "offline", why: "FeedVault is not running" }));
+    out.push(item("Add profile — retry", () => addProfile(name), { state: "offline", why: "FeedVlt is not running" }));
   } else {
     out.push(item("Add profile", () => setProfile(name, { add: { state: "confirm" } }),
-                  { title: `Add @${name} to FeedVault as a ${s.resolved?.tool || ""} source, without syncing it` }));
+                  { title: `Add @${name} to FeedVlt as a ${s.resolved?.tool || ""} source, without syncing it` }));
   }
   // Sync now: the source's sync, its progress in the item.
   const sync = s.sync;
   const go = () => syncSource(name);
-  if (!src) out.push(item("Sync now", null, { why: s.nosync ? "Set to Don't sync in FeedVault" : "Add the profile first" }));
-  else if (s.nosync) out.push(item("Sync now", null, { why: "Set to Don't sync in FeedVault" }));
+  if (!src) out.push(item("Sync now", null, { why: s.nosync ? "Set to Don't sync in FeedVlt" : "Add the profile first" }));
+  else if (s.nosync) out.push(item("Sync now", null, { why: "Set to Don't sync in FeedVlt" }));
   else if (src.dashboard_only || sync?.state === "dashboard") {
-    const n = note(sync?.message || "This profile's source runs a script or logs in, which only FeedVault's own dashboard can start.");
+    const n = note(sync?.message || "This profile's source runs a script or logs in, which only FeedVlt's own dashboard can start.");
     n.append(el("br"), dashboardLink(src));
-    out.push(item("Sync now", null, { state: "dashboard", why: "Only from FeedVault's dashboard" }), n);
+    out.push(item("Sync now", null, { state: "dashboard", why: "Only from FeedVlt's dashboard" }), n);
   } else if (sync?.state === "sending") out.push(item("Starting sync…", null, { state: "busy" }));
   else if (sync?.state === "queued") out.push(item("Sync queued", null, { state: "busy", title: `Job #${sync.job.id}` }));
   else if (sync?.state === "running") out.push(item("Syncing…", null, { state: "busy", title: `Job #${sync.job.id}` }));
@@ -1961,17 +1961,17 @@ function profileItems(name, s) {
   else if (sync?.state === "failed") {
     out.push(item("Sync failed — retry", go, { state: "failed", title: sync.message || "" }),
              note(sync.message || "Sync failed", SETTINGS_ERRORS.has(sync.error)));
-  } else if (sync?.state === "offline") out.push(item("Sync now — retry", go, { state: "offline", why: "FeedVault is not running" }));
+  } else if (sync?.state === "offline") out.push(item("Sync now — retry", go, { state: "offline", why: "FeedVlt is not running" }));
   else out.push(item("Sync now", go, { title: `Download what is new from @${name}` }));
   if (s.nosync) {
-    const n = note("Set to Don't sync in FeedVault: it downloads nothing from this profile. Its dashboard can turn that off.");
+    const n = note("Set to Don't sync in FeedVlt: it downloads nothing from this profile. Its dashboard can turn that off.");
     if (src) n.append(el("br"), dashboardLink(src));
     out.push(n);
   }
-  // View in FeedVault.
+  // View in FeedVlt.
   const to = sourceView(src);
-  out.push(to ? linkItem(to.href, "View in FeedVault", { title: to.title })
-              : item("View in FeedVault", null, { why: "Not in FeedVault yet" }));
+  out.push(to ? linkItem(to.href, "View in FeedVlt", { title: to.title })
+              : item("View in FeedVlt", null, { why: "Not in FeedVlt yet" }));
   return out;
 }
 
@@ -1979,14 +1979,14 @@ function profileItems(name, s) {
 async function checkProfile(name) {
   const r = await api("GET", `/api/sources/resolve?${new URLSearchParams(SITE.resolveQuery(name))}`);
   if (r === null) { setProfile(name, { state: "offline" }); return; }
-  if (!r.body?.ok) { setProfile(name, { state: "failed", message: r.body?.error || `FeedVault answered ${r.status}` }); return; }
+  if (!r.body?.ok) { setProfile(name, { state: "failed", message: r.body?.error || `FeedVlt answered ${r.status}` }); return; }
   const resolved = { tool: r.body.tool, folder: r.body.folder };
   let src = null;
   if (typeof r.body.source === "number") {
     const got = await api("GET", `/api/sources/${encodeURIComponent(r.body.source)}`);
     if (got === null) { setProfile(name, { state: "offline" }); return; }
     if (got.status !== 200 || typeof got.body?.id !== "number") {
-      setProfile(name, { state: "failed", message: got.body?.error || `FeedVault answered ${got.status}` });
+      setProfile(name, { state: "failed", message: got.body?.error || `FeedVlt answered ${got.status}` });
       return;
     }
     src = got.body;
@@ -1996,7 +1996,7 @@ async function checkProfile(name) {
   if (src?.job && !src.dashboard_only && !nosync) followSync(name, src.job.id);   // already syncing: show it
 }
 
-// Asked again, from the start (FeedVault was not running, or the answer failed).
+// Asked again, from the start (FeedVlt was not running, or the answer failed).
 function recheck(name) {
   profiles.delete(name);
   paint();
@@ -2012,7 +2012,7 @@ async function addProfile(name) {
   const b = r.body || {};
   if (r.status === 409 && b.no_sync === true) { setProfile(name, { nosync: true, add: null }); return; }
   if (!b.ok || typeof b.source?.id !== "number") {
-    setProfile(name, { add: { state: "failed", message: b.error || `FeedVault answered ${r.status}` } });
+    setProfile(name, { add: { state: "failed", message: b.error || `FeedVlt answered ${r.status}` } });
     return;
   }
   setProfile(name, { source: b.source, add: { state: "added" } });
@@ -2034,7 +2034,7 @@ async function syncSource(name) {
   // Refused to this page (a source that runs a script or logs in): the dashboard can.
   if (r.status === 403) { setProfile(name, { sync: { state: "dashboard", message: b.error || null } }); return; }
   if (!b.ok || typeof b.job?.id !== "number") {
-    setProfile(name, { sync: { state: "failed", message: b.error || `FeedVault answered ${r.status}` } });
+    setProfile(name, { sync: { state: "failed", message: b.error || `FeedVlt answered ${r.status}` } });
     return;
   }
   followSync(name, b.job.id);
@@ -2057,8 +2057,8 @@ function followSync(name, jobId) {
 // ---------------------------------------------------------------------------
 // Save links: on a person's link-in-bio page, its address and the links it
 // shows, as the browser rendered them (nothing is fetched, here or by
-// FeedVault), saved to a person's Links or to no one's (Unsorted) by POST
-// /api/links/import. Only new links are added: FeedVault never changes or
+// FeedVlt), saved to a person's Links or to no one's (Unsorted) by POST
+// /api/links/import. Only new links are added: FeedVlt never changes or
 // removes one saved before. Links are bookmarks: nothing is downloaded.
 // ---------------------------------------------------------------------------
 
@@ -2087,7 +2087,7 @@ function linkLabel(a) {
 
 // The page's outbound links, read from the rendered anchors now: http(s)
 // only, no login part, none of the site's own, each once (its first label
-// that is not empty), at most BIO_MAX_LINKS. FeedVault filters them again.
+// that is not empty), at most BIO_MAX_LINKS. FeedVlt filters them again.
 function bioLinks() {
   const out = new Map();
   for (const a of document.querySelectorAll("a")) {
@@ -2159,15 +2159,15 @@ function bioPicker(page, s) {
 function bioDone(s) {
   const r = s.result;
   // shared: saved already for someone else, now this person's too (#215);
-  // an older FeedVault counted those as elsewhere.
+  // an older FeedVlt counted those as elsewhere.
   const parts = [`${r.saved} saved`, `${r.already + (r.elsewhere || 0)} already there`];
   if (r.shared) parts.push(`${r.shared} now theirs too`);
   if (r.over) parts.push(`${r.over} over the limit`);
   if (r.dropped) parts.push(`${r.dropped} refused`);
   const n = note(parts.join(", "));
   const who = s.people?.find((p) => String(p.id) === String(r.person));
-  n.append(el("br"), who ? link(`${API_BASE}/people/${encodeURIComponent(who.id)}`, `${who.name} in FeedVault`)
-                         : link(`${API_BASE}/links`, "Links in FeedVault"));
+  n.append(el("br"), who ? link(`${API_BASE}/people/${encodeURIComponent(who.id)}`, `${who.name} in FeedVlt`)
+                         : link(`${API_BASE}/links`, "Links in FeedVlt"));
   return n;
 }
 
@@ -2180,8 +2180,8 @@ function bioPart() {
   let status = null;
   if (s.state === "loading" || s.state === "sending") status = ["busy", "saving this page's links"];
   else if (s.state === "failed") status = ["failed", `saving links failed: ${s.message || "failed"}`];
-  else if (s.state === "offline") status = ["failed", "FeedVault is not running"];
-  else if (s.state === "done") status = ["ok", "this page's links are in FeedVault"];
+  else if (s.state === "offline") status = ["failed", "FeedVlt is not running"];
+  else if (s.state === "done") status = ["ok", "this page's links are in FeedVlt"];
   return {
     sig: JSON.stringify(["bio", page, s.state, s.message, s.result]),
     status,
@@ -2190,7 +2190,7 @@ function bioPart() {
       if (s.state === "loading") out.push(item("Loading people…", null, { state: "busy" }));
       else if (s.state === "sending") out.push(item("Saving links…", null, { state: "busy" }));
       else if (s.state === "pick") out.push(...bioPicker(page, s));
-      else if (s.state === "offline") out.push(item("Save links — retry", open, { state: "offline", why: "FeedVault is not running" }));
+      else if (s.state === "offline") out.push(item("Save links — retry", open, { state: "offline", why: "FeedVlt is not running" }));
       else if (s.state === "failed") {
         out.push(item("Save links — retry", open, { state: "failed" }),
                  note(s.message || "Failed", s.settings ? "Open Settings → Tools" : false));
@@ -2210,7 +2210,7 @@ async function openBio(page) {
   const r = await api("GET", "/api/links/people");
   if (r === null) { setBio(page, { state: "offline" }); return; }
   if (r.status !== 200 || !Array.isArray(r.body?.people) || !Array.isArray(r.body?.recent)) {
-    setBio(page, { state: "failed", message: r.body?.error || `FeedVault answered ${r.status}` });
+    setBio(page, { state: "failed", message: r.body?.error || `FeedVlt answered ${r.status}` });
     return;
   }
   const people = r.body.people.filter((p) => typeof p?.id === "number" && typeof p?.name === "string");
@@ -2230,7 +2230,7 @@ async function sendBio(page) {
   if (r === null) { setBio(page, { state: "offline" }); return; }
   const b = r.body || {};
   if (!b.ok || !b.links) {
-    setBio(page, { state: "failed", message: b.error || `FeedVault answered ${r.status}`, settings: r.status === 403 });
+    setBio(page, { state: "failed", message: b.error || `FeedVlt answered ${r.status}`, settings: r.status === 403 });
     return;
   }
   setBio(page, { state: "done", result: { ...b.links, person } });
@@ -2238,7 +2238,7 @@ async function sendBio(page) {
 
 // ---------------------------------------------------------------------------
 // On every page: Add this page to Links (also the userscript manager's menu
-// command), Open FeedVault and Reset bubble position. Add this page sends
+// command), Open FeedVlt and Reset bubble position. Add this page sends
 // its address and title, to no one (Unsorted). Only the user can pick a
 // menu command: no page script reaches it.
 // ---------------------------------------------------------------------------
@@ -2273,28 +2273,28 @@ async function addPage() {
   if (pageAdds.get(href)?.state === "sending") return;
   const title = (document.title || "").replace(/\s+/g, " ").trim().slice(0, 300);
   setPageAdd(href, { state: "sending" });
-  toast("Saving to FeedVault Links…");
+  toast("Saving to FeedVlt Links…");
   const r = await api("POST", "/api/links", { url: href, title });
   if (r === null) {
     setPageAdd(href, { state: "offline" });
-    toast("FeedVault is not running");
+    toast("FeedVlt is not running");
     return;
   }
   const b = r.body || {};
-  const to = () => link(`${API_BASE}/links`, "Links in FeedVault");
+  const to = () => link(`${API_BASE}/links`, "Links in FeedVlt");
   if (r.status === 409) {
-    const people = b.link?.people || (b.link?.person ? [b.link.person] : []);   // an older FeedVault: person
+    const people = b.link?.people || (b.link?.person ? [b.link.person] : []);   // an older FeedVlt: person
     const who = people.map((p) => p.name).join(", ");
-    const text = who ? `Already in FeedVault Links, with ${who}` : "Already in FeedVault Links";
+    const text = who ? `Already in FeedVlt Links, with ${who}` : "Already in FeedVlt Links";
     setPageAdd(href, { state: "already", message: text });
     toast(text, to());
   } else if (!b.ok) {
-    const text = b.error || `FeedVault answered ${r.status}`;
+    const text = b.error || `FeedVlt answered ${r.status}`;
     setPageAdd(href, { state: "failed", message: text });
     toast(text);
   } else {
-    setPageAdd(href, { state: "added", message: "Added to FeedVault Links (Unsorted)" });
-    toast("Added to FeedVault Links (Unsorted)", to());
+    setPageAdd(href, { state: "added", message: "Added to FeedVlt Links (Unsorted)" });
+    toast("Added to FeedVlt Links (Unsorted)", to());
   }
 }
 
@@ -2304,7 +2304,7 @@ function pagePart() {
   let status = null;
   if (s?.state === "sending") status = ["busy", "adding this page to Links"];
   else if (s?.state === "failed") status = ["failed", `adding this page to Links failed: ${s.message}`];
-  else if (s?.state === "offline") status = ["failed", "FeedVault is not running"];
+  else if (s?.state === "offline") status = ["failed", "FeedVlt is not running"];
   return {
     sig: JSON.stringify(["page", href, s?.state, s?.message]),
     status,
@@ -2314,13 +2314,13 @@ function pagePart() {
       if (s?.state === "sending") out.push(item("Adding to Links…", null, { state: "busy" }));
       else if (s?.state === "added" || s?.state === "already") {
         const n = note(s.message);
-        n.append(el("br"), link(`${API_BASE}/links`, "Links in FeedVault"));
+        n.append(el("br"), link(`${API_BASE}/links`, "Links in FeedVlt"));
         out.push(item("Add this page to Links", add, { state: "done" }), n);
       } else if (s?.state === "failed") out.push(item("Add this page to Links — retry", add, { state: "failed" }), note(s.message));
       else if (s?.state === "offline") {
-        out.push(item("Add this page to Links — retry", add, { state: "offline", why: "FeedVault is not running" }));
-      } else out.push(item("Add this page to Links", add, { title: "Its address and title, to Unsorted in FeedVault's Links" }));
-      out.push(linkItem(`${API_BASE}/`, "Open FeedVault", { title: "The dashboard, in a new tab" }),
+        out.push(item("Add this page to Links — retry", add, { state: "offline", why: "FeedVlt is not running" }));
+      } else out.push(item("Add this page to Links", add, { title: "Its address and title, to Unsorted in FeedVlt's Links" }));
+      out.push(linkItem(`${API_BASE}/`, "Open FeedVlt", { title: "The dashboard, in a new tab" }),
                item("Reset bubble position", resetSpot, { title: "Back to its default corner on this site" }));
       return out;
     },
@@ -2347,7 +2347,7 @@ function paint() {
 function bootUi() {
   const cap = SITE && CAPTURERS[SITE.platform];
   try { if (cap?.scanPage) cap.scanPage(); } catch { /* ignore */ }
-  GM_registerMenuCommand("Add this page to FeedVault Links", addPage);
+  GM_registerMenuCommand("Add this page to FeedVlt Links", addPage);
   if (SITE?.platform === "instagram") {
     GM_registerMenuCommand(
       `Instagram: Browser capture only (no instaloader jobs) [${instaBrowserOnly() ? "ON" : "OFF"}]`,

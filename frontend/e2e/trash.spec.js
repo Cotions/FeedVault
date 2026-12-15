@@ -4,7 +4,7 @@
 // restored, as it found them.
 import { test, expect, openPage, idle, dismissToasts, stressData } from "./fixtures.js";
 
-const H = { "X-FeedVault": "1" };
+const H = { "X-FeedVlt": "1" };
 const href = p => `/p/${encodeURIComponent(p.platform)}/${encodeURIComponent(p.post_id)}`;
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 

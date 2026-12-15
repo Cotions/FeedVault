@@ -20,7 +20,7 @@ const STATUS = {
    links it shows in their Links: the backend saves them, the counts are
    said here, and onImported lets the page show them. Everything in the
    answer comes from someone else's page: shown as text only, and the one
-   link is the profile address FeedVault builds itself (profile_url). Off
+   link is the profile address FeedVlt builds itself (profile_url). Off
    until Settings turns it on.
 
    Folded behind a small button until wanted: opened, focus goes to its
@@ -127,7 +127,7 @@ export default function BioImport({ person, enabled, onAdded, onImported }) {
       <h4 className="bio-import-title">Import accounts from a link-in-bio page</h4>
       {!enabled && (
         <p className="creator-sub bio-import-off">
-          Off: FeedVault fetches no page unless you allow it.{" "}
+          Off: FeedVlt fetches no page unless you allow it.{" "}
           <Link to="/settings#bio-import" className="text-link">Turn it on in Settings</Link>
         </p>
       )}

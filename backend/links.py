@@ -1,20 +1,20 @@
 """Links: any web address worth keeping, tied to people or to no one.
 
 A creator's Linktree, Patreon, personal site or Discord invite, an
-interview, an article: things that are not an account FeedVault downloads.
+interview, an article: things that are not an account FeedVlt downloads.
 A link may be several people's (a band's account is the band's and each
 member's): ``link_people`` ties it to each, with its place among their
 links. User data, like people: kept in ``links`` and ``link_people``, never
 touched by a rescan, and mirrored to JSON by userdata.py, by URL with its
 people by name.
 
-A link is only text. FeedVault never fetches it, for a title, a favicon or
+A link is only text. FeedVlt never fetches it, for a title, a favicon or
 anything else: no network here. Whether a link is a social profile ("social")
 or anything else ("other") is read from its host on every read, never stored.
 
 A link may be tagged a download (``download_at``: when, NULL for not one):
 the user's note that another app should download what it points at.
-FeedVault never does, nor reads the tag for anything but where the link is
+FeedVlt never does, nor reads the tag for anything but where the link is
 listed: a download is a category of its own, apart from a person's socials
 and other links (the Links page's Downloads tab, a person's Downloads). It
 is apart from the link's people too (a download may be someone's or no

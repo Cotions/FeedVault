@@ -92,7 +92,7 @@ def test_a_rule_wins_else_an_unsynced_site_gets_its_own_name_else_none(env):
     assert name("ko-fi.com") == "Ko-fi.com"
     assert name("bbc.co.uk") == "Bbc.co.uk"
     assert name("192.168.1.20") == "192.168.1.20"
-    assert name("instagram.com") is None                     # FeedVault syncs it: the address says whose
+    assert name("instagram.com") is None                     # FeedVlt syncs it: the address says whose
     assert name("x.com") is None
 
 

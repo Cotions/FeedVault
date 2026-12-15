@@ -1,4 +1,4 @@
-// Every page loads everything from FeedVault itself (#148): the fonts once
+// Every page loads everything from FeedVlt itself (#148): the fonts once
 // came from Google Fonts, which saw each page load and failed offline. The
 // source HTML and CSS, the build (vite.config.js's selfHosted plugin fails
 // it) and, once built, dist itself point at no other origin; and the
@@ -52,7 +52,7 @@ test("index.html and the UI's style sheets point at no other origin", () => {
 
 test("the build runs the check (vite.config.js's selfHosted plugin)", () => {
   const names = config.plugins.flat(Infinity).map(p => p?.name);
-  assert.ok(names.includes("feedvault-self-hosted"), names.join(", "));
+  assert.ok(names.includes("feedvlt-self-hosted"), names.join(", "));
 });
 
 test("the fonts are the packages' woff2 files, Latin and Latin Extended only, with fallbacks", () => {

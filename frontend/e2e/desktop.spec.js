@@ -412,7 +412,7 @@ test("Person: link-in-bio import lists the accounts and Add uses the usual calls
   await expect(row("a-very-long-handle")).toContainText("Linked to Somebody Else With A Long Name");
   await expect(row("a-very-long-handle").getByRole("button")).toHaveCount(0);
 
-  // Untrusted text stays text; the only outside links are FeedVault's https profile addresses.
+  // Untrusted text stays text; the only outside links are FeedVlt's https profile addresses.
   await expect(row("<img src=x onerror=alert(1)>")).toBeVisible();
   expect(await box.locator("img").count()).toBe(0);
   const hrefs = await box.locator("a").evaluateAll(as => as.map(a => a.getAttribute("href")));
@@ -435,7 +435,7 @@ test("Person: link-in-bio import lists the accounts and Add uses the usual calls
 // account card), demo.hidden is a private TikTok synced with no cookies
 // (a row of its own: a few words after its badge, the sentence in its
 // title, and a link to Settings → Tools, #235).
-const H = { "X-FeedVault": "1" };
+const H = { "X-FeedVlt": "1" };
 
 async function failedSync(page, target) {
   const { sources } = await (await page.request.get("/api/sources", { headers: H })).json();
@@ -870,7 +870,7 @@ test("jobs that only wait: a still icon, and the pause in seconds", async ({ pag
 // #139: renaming a collection keeps its head's height, so the posts stay
 // where they are; Esc gives focus back to the head's ⋯ (Rename is in it). The hints name the arrows.
 test("renaming a collection keeps the page still", async ({ page, request }) => {
-  const H = { "X-FeedVault": "1" };
+  const H = { "X-FeedVlt": "1" };
   const { collection } = await (await request.post("/api/collections", { headers: H, data: { name: `E2E rename ${Date.now()}` } })).json();
   try {
     const ids = (await (await request.get("/api/posts?limit=2", { headers: H })).json()).posts.map(p => p.id);

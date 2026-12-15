@@ -20,7 +20,7 @@ def scan(env):
 
 
 def trash_root(env):
-    return env["media"] / ".feedvault-trash"
+    return env["media"] / ".feedvlt-trash"
 
 
 def manifest(env):
@@ -243,7 +243,7 @@ def test_roots_not_configured_are_never_touched(env, client, tmp_path):
     key = trash.items([str(other)])["entries"][0]["key"]
     r = client.post("/api/trash/purge", json={"keys": [key]}, headers=H).get_json()
     assert r["entries"] == 0 and r["files"] == 0
-    assert any(n.endswith(".jpg") for n in os.listdir(other / ".feedvault-trash"))
+    assert any(n.endswith(".jpg") for n in os.listdir(other / ".feedvlt-trash"))
 
 
 def test_old_format_lines(env, client):
@@ -630,7 +630,7 @@ def test_a_trash_moved_with_its_media_root_still_restores_and_purges(env, client
     r = client.post("/api/trash/purge", json={"keys": [by_post["instagram:P2"]]}, headers=H).get_json()
     assert (r["entries"], r["files"], r["dropped"]) == (1, 2, 0)
     assert items(client)["total"] == 0
-    left = [n for _, _, names in os.walk(moved / ".feedvault-trash") for n in names]
+    left = [n for _, _, names in os.walk(moved / ".feedvlt-trash") for n in names]
     assert left == [".manifest.jsonl"]
 
 

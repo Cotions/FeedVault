@@ -5,27 +5,27 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 import { createRequire } from 'node:module'
 
-// The backend (127.0.0.1, port FEEDVAULT_PORT, 3380 by default) serves the
+// The backend (127.0.0.1, port FEEDVLT_PORT, 3380 by default) serves the
 // built dashboard itself, so the app always talks to its own origin. In dev
 // the Vite server forwards /api, /media, trash thumbnails and the userscript
-// there, which keeps dev same-origin too: no CORS, and the X-FeedVault header
+// there, which keeps dev same-origin too: no CORS, and the X-FeedVlt header
 // check behaves exactly as in production.
 //
 // The port is the backend's own (#100): `./run.sh --dev` exports the one it
 // starts the backend on. A set but invalid value stops Vite rather than
 // falling back to 3380, which may be the live app.
-export function backendPort(value = process.env.FEEDVAULT_PORT) {
+export function backendPort(value = process.env.FEEDVLT_PORT) {
   if (value === undefined) return 3380
   const port = /^[0-9]{1,5}$/.test(value) ? Number(value) : NaN
   if (!(port >= 1 && port <= 65535)) {
-    throw new Error(`FEEDVAULT_PORT must be a port number from 1 to 65535, not ${JSON.stringify(value)}`)
+    throw new Error(`FEEDVLT_PORT must be a port number from 1 to 65535, not ${JSON.stringify(value)}`)
   }
   return port
 }
 
 const BACKEND = `http://127.0.0.1:${backendPort()}`
 
-// Everything a page loads comes from FeedVault itself (#148): the fonts
+// Everything a page loads comes from FeedVlt itself (#148): the fonts
 // once came from Google Fonts, which saw every page load and failed
 // offline. What an HTML page or a style sheet points another origin at:
 // a <link> or <script> to http(s):// or //, an @import or a url() of one
@@ -64,7 +64,7 @@ const FONT_LICENCES = {
 
 export function selfHosted() {
   return {
-    name: 'feedvault-self-hosted',
+    name: 'feedvlt-self-hosted',
     apply: 'build',
     enforce: 'post',
     generateBundle(_, bundle) {
@@ -78,7 +78,7 @@ export function selfHosted() {
         for (const ref of externalRefs(String(out.source), kind)) bad.push(`${out.fileName}: ${ref}`)
       }
       if (bad.length) {
-        this.error(`another origin in the built UI (serve it from FeedVault instead, #148):\n  ${bad.join('\n  ')}`)
+        this.error(`another origin in the built UI (serve it from FeedVlt instead, #148):\n  ${bad.join('\n  ')}`)
       }
     },
   }
@@ -106,7 +106,7 @@ export function compressed(data) {
 
 export function precompressed() {
   return {
-    name: 'feedvault-precompressed',
+    name: 'feedvlt-precompressed',
     apply: 'build',
     writeBundle(options, bundle) {
       for (const name of Object.keys(bundle)) {

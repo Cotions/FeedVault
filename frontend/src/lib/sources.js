@@ -53,8 +53,8 @@ export const ERRORS = {
 
 // The "Sync all" summary the user hid, by batch (id and start time); the
 // batch itself lives in the backend, in memory (docs/API.md "Sync all").
-const HIDDEN_KEY = "feedvault.syncAllHidden";
-localStorage.removeItem("feedvault.syncAll");   // job ids kept by older builds (#32)
+const HIDDEN_KEY = "feedvlt.syncAllHidden";
+localStorage.removeItem("feedvlt.syncAll");   // job ids kept by older builds (#32)
 
 /* Every source, kept fresh: reloaded after a scan and whenever a sync job
    starts, moves on or ends (a source shows its sync's state and, once it has

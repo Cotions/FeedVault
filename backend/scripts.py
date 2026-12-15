@@ -69,13 +69,13 @@ _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 # Read-only templates, from what downloaders.py and sync.py run (their
 # flags that depend on a source's options left out). Placeholders other
-# than FeedVault's ({profile}, %(id)s) are the tool's own.
+# than FeedVlt's ({profile}, %(id)s) are the tool's own.
 YT_DLP_NAME = "{root}/" + sync.YT_DLP_NAME
 BUILTINS = {
     "instaloader-profile": {
         "name": "instaloader: a profile",
         "description": "A profile's new posts, with metadata, stopping at the newest one already "
-                       "downloaded (its time kept in FeedVault's stamps file).",
+                       "downloaded (its time kept in FeedVlt's stamps file).",
         "needs": "target", "rescan": "{root}",
         "argv": ["instaloader", "--latest-stamps", "{archive}",
                  "--dirname-pattern", "{root}", "--", "{target}"]},
@@ -100,7 +100,7 @@ BUILTINS = {
                  "--dirname-pattern", "{root}", "--", "{target}"]},
     "gallery-dl-user": {
         "name": "gallery-dl: a profile's media",
-        "description": "Everything on a profile link not in gallery-dl's download archive yet (FeedVault's), "
+        "description": "Everything on a profile link not in gallery-dl's download archive yet (FeedVlt's), "
                        "with metadata, stopping after 5 files in a row it already has.",
         "needs": "url", "rescan": "{root}",
         "argv": ["gallery-dl", "--write-metadata", "--download-archive", "{archive}", "-o", "skip=abort:5",
@@ -119,7 +119,7 @@ BUILTINS = {
     "yt-dlp-channel": {
         "name": "yt-dlp: a channel or profile",
         "description": "Every video of a channel or profile not in yt-dlp's download archive yet "
-                       "(FeedVault's), stopping at the first one it has.",
+                       "(FeedVlt's), stopping at the first one it has.",
         "needs": "url", "rescan": "{root}",
         "argv": ["yt-dlp", "--write-info-json", "--write-thumbnail", "--download-archive", "{archive}",
                  "--break-on-existing", "-o", YT_DLP_NAME, "--", "{url}"]},
@@ -159,13 +159,13 @@ def builtins(cfg=None):
 # A shell script to start from: shown to copy, never run (it is no file).
 SHELL_TEMPLATE = """#!/bin/sh
 # name: My script
-# description: What it does, shown in FeedVault.
+# description: What it does, shown in FeedVlt.
 # needs: url
 # rescan: {root}
 #
 # Its inputs are environment variables only, never pasted into this text:
 # FV_TARGET FV_URL FV_ROOT FV_DATA_DIR FV_ARCHIVE. Quote them: "$FV_URL".
-# $0 is /dev/fd/N (the bytes FeedVault checked); FV_SCRIPT is this file's path.
+# $0 is /dev/fd/N (the bytes FeedVlt checked); FV_SCRIPT is this file's path.
 set -eu
 echo "downloading $FV_URL into $FV_ROOT"
 """
@@ -206,13 +206,13 @@ def _check_needs(meta, texts):
     return None
 
 
-# Each tool's options that FeedVault reads, from their source (yt-dlp
+# Each tool's options that FeedVlt reads, from their source (yt-dlp
 # 2026.08.19, gallery-dl's master, instaloader's __main__.py), described
 # once (TOOLS): the parse-time check (_check_shell), command()'s escaping
 # and its path refusals all read them through one walker (_walk).
 #
 # What a value may be (its kinds; one option's value may have several):
-# - SHELL, PYTHON, SPLIT: read as code, so a command with a FeedVault
+# - SHELL, PYTHON, SPLIT: read as code, so a command with a FeedVlt
 #   placeholder there is refused. yt-dlp: --exec, --exec-before-download,
 #   --netrc-cmd (Popen(shell=True)), --use-postprocessor (its Exec post
 #   processor runs exec_cmd the same way); --downloader-args and
@@ -258,7 +258,7 @@ def _check_needs(meta, texts):
 #   --plugin-dirs (code loaded from it), --ffmpeg-location and
 #   --js-runtimes' RUNTIME[:PATH] (a program run).
 #   instaloader (no expansion): its three patterns (formatted, then made:
-#   its own fields are sanitized, FeedVault's text is not),
+#   its own fields are sanitized, FeedVlt's text is not),
 #   --resume-prefix, --latest-stamps, -B, --cookiefile, -f, --sessionfile
 #   (written). env: -C, --chdir (the folder the program runs in).
 # - No kind: yt-dlp's --replace-in-metadata (nargs=3), followed so that a
@@ -294,7 +294,7 @@ _FORMATTER = ("\f", "\\f")
 # _parse_known_args: "--" and all after it positional); an option's value
 # is its value though, "--" or an option's name too (optparse takes it,
 # argparse refuses to run).
-# These are the options FeedVault reads, not all of them: one missing that
+# These are the options FeedVlt reads, not all of them: one missing that
 # takes a value would put the walker out of step (yt-dlp --referer -P
 # --exec …: -P is the referer). So what is refused (code, a format, a
 # path) is also looked for as if every item naming an option were one,
@@ -383,7 +383,7 @@ LAUNCHERS = {
                                              "pgid": NONE, "uid": NONE, **_GNU}),
     "taskset": Launcher("ac", "", "phV", {"all-tasks": FLAG, "cpu-list": FLAG, "pid": NONE, **_GNU}, 1),
 }
-# Programs that run a command (or a text as one) FeedVault does not
+# Programs that run a command (or a text as one) FeedVlt does not
 # follow: refused with a placeholder anywhere, as any program it does not read.
 RUNNERS = ("xargs", "sudo", "doas", "su", "runuser", "ssh", "watch", "script", "parallel", "find", "chrt",
            "flock", "setsid", "exec", "time", "busybox", "unshare", "nsenter", "systemd-run", "firejail", "bwrap")
@@ -572,7 +572,7 @@ def _shell_of(name, own):
 
 def _trusted_shell(item, name):
     """Whether ``item``, a shell or Python named ``name`` (_name), is one
-    FeedVault reads (#105): by its bare name, or by a path in SYSTEM_DIRS
+    FeedVlt reads (#105): by its bare name, or by a path in SYSTEM_DIRS
     whose symlinks end at a program of the same kind, followed although
     its own name is known (/bin/sh to dash, /usr/bin/python3 to python3.12,
     /bin/ksh to ksh93; not a sh linked to perl). One of the user's named
@@ -641,7 +641,7 @@ def _options(argv, i, spec, name):
     ``i`` (``spec``, named ``name``), [(index of an option item that takes
     a value, its name as given, as named in full, (index of the item its
     value starts in, offset))], None), or (None, [], why it runs no
-    program, or not as FeedVault reads it)."""
+    program, or not as FeedVlt reads it)."""
     n, took = i + 1, []
     while n < len(argv):
         a = argv[n]
@@ -658,7 +658,7 @@ def _options(argv, i, spec, name):
             names = [given] if given in spec.longs else [o for o in spec.longs if o.startswith(given)]
             kind = spec.longs[names[0]] if len(names) == 1 else None
             if kind is None or kind == FLAG and eq:
-                return None, [], f"{name} reads {a!r} in a way FeedVault does not follow"
+                return None, [], f"{name} reads {a!r} in a way FeedVlt does not follow"
             if kind == NONE:
                 return None, [], f"{name} {a} runs no program"
             if kind == VALUE and not eq:
@@ -677,7 +677,7 @@ def _options(argv, i, spec, name):
             if c in spec.none:
                 return None, [], f"{name} -{c} runs no program"
             if c not in spec.values:
-                return None, [], f"{name} reads {a!r} in a way FeedVault does not follow"
+                return None, [], f"{name} reads {a!r} in a way FeedVlt does not follow"
             if k + 1 < len(a):
                 took.append((n, "-" + c, "-" + c, (n, k + 1)))
                 n += 1
@@ -696,9 +696,9 @@ def _launch(argv):
     """(the index of the item naming the program a command runs, past its
     LAUNCHERS (env, nice, timeout ...: one after the other) and their
     options, [Found] for env's options that take a value, [(index, name)]
-    of each launcher, None), or (None, those, why FeedVault cannot tell
+    of each launcher, None), or (None, those, why FeedVlt cannot tell
     which program runs: env -S splits a text into it, a launcher that runs
-    none or reads an option FeedVault does not follow)."""
+    none or reads an option FeedVlt does not follow)."""
     found, chain, i = [], [], 0
     while (name := _name(argv[i])) in LAUNCHERS and _system(argv[i]):
         chain.append((i, name))
@@ -725,7 +725,7 @@ def _launch(argv):
 def _walk(argv):
     """(the index of the item naming the program a command runs, past its
     launchers (_launch), and past Python for a downloader it runs
-    (_python), or None when FeedVault cannot tell which program runs; that
+    (_python), or None when FeedVlt cannot tell which program runs; that
     program's name (_name), or None; [Found] for each option of env's and
     then of the program's, when it is one of TOOLS)."""
     i, found, _, _ = _launch(argv)
@@ -779,10 +779,10 @@ def _check_sh(argv, letters):
     else:
         return None
     if run and _used([a]):
-        return (f"a shell's -c text is read as code, so it may not hold a FeedVault placeholder: pass it "
+        return (f"a shell's -c text is read as code, so it may not hold a FeedVlt placeholder: pass it "
                 "after the text (sh -c '… \"$1\"' sh {url}), or use a shell script (its inputs are FV_* variables)")
     if not run and not stdin and _used([a]):
-        return (f"{a!r}: a shell runs the file its first argument names, so it may not hold a FeedVault "
+        return (f"{a!r}: a shell runs the file its first argument names, so it may not hold a FeedVlt "
                 "placeholder: pass it after the file, or use a shell script (its inputs are FV_* variables)")
     return None
 
@@ -800,9 +800,9 @@ SCRIPT_HINT = "use a shell script instead (its inputs are FV_* variables, never 
 
 
 def _check_program(argv):
-    """Why a FeedVault placeholder in ``argv`` could reach code, as far as
+    """Why a FeedVlt placeholder in ``argv`` could reach code, as far as
     which program reads it goes, else None. Every program on the way to the
-    one that reads the arguments must be one FeedVault follows (LAUNCHERS,
+    one that reads the arguments must be one FeedVlt follows (LAUNCHERS,
     Python running a downloader), with no placeholder in its own items; the
     last one a downloader (its options are checked: _check_shell), a shell
     (_check_sh) or DATA_ONLY. A placeholder never names a program. A
@@ -812,10 +812,10 @@ def _check_program(argv):
         return None
     start, _, chain, why = _launch(argv)
     if start is None:
-        return f"{why}: not in a command with a FeedVault placeholder"
+        return f"{why}: not in a command with a FeedVlt placeholder"
     for at, name in chain:
         if not _sure(argv[at]):
-            return (f"{argv[at]} is not a program FeedVault reads the arguments of: a launcher counts only by "
+            return (f"{argv[at]} is not a program FeedVlt reads the arguments of: a launcher counts only by "
                     f"its bare name or a path in {', '.join(SYSTEM_DIRS)}, never through \"..\": {SCRIPT_HINT}")
     for n in range(start):
         if _used([argv[n]]):
@@ -828,13 +828,13 @@ def _check_program(argv):
     if _used([argv[start]]):
         return f"{argv[start]!r}: a placeholder may not name the program to run"
     if (name in SHELLS or PYTHON_RE.fullmatch(name)) and not _trusted_shell(argv[start], name):
-        return (f"{argv[start]} is not a program FeedVault reads the arguments of: a shell or Python counts "
+        return (f"{argv[start]} is not a program FeedVlt reads the arguments of: a shell or Python counts "
                 f"only by its bare name or by a path in {', '.join(SYSTEM_DIRS)} that leads to one, so it may "
-                f"read a FeedVault placeholder as code: {SCRIPT_HINT}")
+                f"read a FeedVlt placeholder as code: {SCRIPT_HINT}")
     if PYTHON_RE.fullmatch(name):
         ran = _python(argv, start)
         if ran is None:
-            return (f"{name} runs Python code that FeedVault does not read, so no FeedVault placeholder may "
+            return (f"{name} runs Python code that FeedVlt does not read, so no FeedVlt placeholder may "
                     f"reach it (only python -m yt_dlp, gallery_dl or instaloader may take one): {SCRIPT_HINT}")
         for n in range(start + 1, ran[0] + 1):
             if _used([argv[n]]):
@@ -847,19 +847,19 @@ def _check_program(argv):
         rest = argv[start + 1:]
         fmt = rest[1:2] if rest[:1] == ["--"] else rest[:1]
         if _used(fmt):
-            return f"{fmt[0]!r}: printf's format may not hold a FeedVault placeholder: pass it after the format (%s)"
+            return f"{fmt[0]!r}: printf's format may not hold a FeedVlt placeholder: pass it after the format (%s)"
         return None
     if name in DATA_ONLY and _sure(argv[start]):
         return None
     if name in RUNNERS:
-        return (f"{name} runs a command FeedVault does not follow, so no FeedVault placeholder may be in it: "
+        return (f"{name} runs a command FeedVlt does not follow, so no FeedVlt placeholder may be in it: "
                 f"{SCRIPT_HINT}")
-    return (f"{name} is not a program FeedVault reads the arguments of (a downloader, a shell, Python running "
-            f"a downloader, {', '.join(DATA_ONLY)}), so it may read a FeedVault placeholder as code: {SCRIPT_HINT}")
+    return (f"{name} is not a program FeedVlt reads the arguments of (a downloader, a shell, Python running "
+            f"a downloader, {', '.join(DATA_ONLY)}), so it may read a FeedVlt placeholder as code: {SCRIPT_HINT}")
 
 
 def _check_shell(argv):
-    """Why a FeedVault placeholder would be read as code through one of the
+    """Why a FeedVlt placeholder would be read as code through one of the
     tool's options, else None."""
     start, tool, found = _walk(argv)
     if start is None:                          # _check_program's to refuse
@@ -871,7 +871,7 @@ def _check_shell(argv):
             continue
         if ALIAS in f.kinds(0) and _used(argv):
             return (f"{f.name(ALIAS, 0)} carries what follows it into the options it expands to, a shell's too: "
-                    "not in a command with a FeedVault placeholder (use a shell script)")
+                    "not in a command with a FeedVlt placeholder (use a shell script)")
         for n, (item, at) in enumerate(f.values):
             value = argv[item][at:]
             used = _used([value])
@@ -889,9 +889,9 @@ def _code(option, how, value, used, fields):
     if how in FORMATS:
         what = f"{option}'s FILE" if how == FILE else f"{option}'s value"
         return (f"{what} is a format string that gallery-dl evaluates as Python or reads "
-                "as a template file when it starts with \\f, so there it may not hold a FeedVault "
+                "as a template file when it starts with \\f, so there it may not hold a FeedVlt "
                 f"placeholder: use {fields}, or a shell script (its inputs are FV_* variables); {found}")
-    return (f"{option}'s value can reach {how}, so it may not hold a FeedVault placeholder: use "
+    return (f"{option}'s value can reach {how}, so it may not hold a FeedVlt placeholder: use "
             f"{fields}, or a shell script (its inputs are FV_* variables); {found}")
 
 
@@ -1129,15 +1129,15 @@ def make_folder():
 
 
 def tighten():
-    """On start: chmod go-w FeedVault's own folders when a umask of 002 (or
-    an older FeedVault) left them writable by group or others, so they are
+    """On start: chmod go-w FeedVlt's own folders when a umask of 002 (or
+    an older FeedVlt) left them writable by group or others, so they are
     not refused: the scripts folder, and the config folder when it is the
-    default one (``<XDG_CONFIG_HOME>/feedvault``, FEEDVAULT_CONFIG unset;
+    default one (``<XDG_CONFIG_HOME>/feedvlt``, FEEDVLT_CONFIG unset;
     a config file set elsewhere may sit in a folder of the user's). Only
     folders that are ours and not symlinks (config.tighten_private_dir),
     never a folder above them. Returns [(folder, its mode before)]."""
     folders = [scripts_dir()]
-    if not os.environ.get("FEEDVAULT_CONFIG"):
+    if not os.environ.get("FEEDVLT_CONFIG"):
         folders.insert(0, os.path.dirname(config.config_path()))
     out = []
     for folder in folders:
@@ -1254,7 +1254,7 @@ def check_target(script, value):
 
 
 def archive(script, data_dir):
-    """{archive}: the file the tool keeps what it has in, FeedVault's own."""
+    """{archive}: the file the tool keeps what it has in, FeedVlt's own."""
     if script["tool"] == "instaloader":
         return sync.stamps_path({"data_directory": data_dir})
     if script["tool"] in ("gallery-dl", "yt-dlp"):
@@ -1269,12 +1269,12 @@ def values(script, cfg, root, target=None, url=None):
 
 
 def substitute(text, vals):
-    """``text`` with FeedVault's placeholders replaced, in one pass (a value
+    """``text`` with FeedVlt's placeholders replaced, in one pass (a value
     holding "{root}" stays as it is); every other {…} is left."""
     return _PLACEHOLDER_RE.sub(lambda m: vals[m.group(1)], text)
 
 
-# What a shell script's environment keeps of FeedVault's, besides its FV_* inputs.
+# What a shell script's environment keeps of FeedVlt's, besides its FV_* inputs.
 SHELL_ENV = ("PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "USER", "LOGNAME", "TMPDIR",
              "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME")
 
@@ -1448,7 +1448,7 @@ def runnable_for(sid, tool, sha256=None, raw=False):
 
 def foreign(script, tool):
     """Why ``script`` may not be a ``tool`` source's, else None: it runs
-    another tool FeedVault locks (group: instaloader, gallery-dl, yt-dlp,
+    another tool FeedVlt locks (group: instaloader, gallery-dl, yt-dlp,
     ffmpeg). A source's sync runs in its tool's lock group, with its pause
     and its reading of the output: that other tool would run beside its
     own syncs, without their pause, its failures read as ``tool``'s."""

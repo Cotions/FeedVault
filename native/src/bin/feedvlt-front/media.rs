@@ -12,7 +12,7 @@
 //!   (scanner.in_roots). A symlink that leads elsewhere, or a file swapped
 //!   for one after the lookup, is never served.
 //! - a thumbnail's sources (the file, its poster) must be inside the roots
-//!   too; the thumbnail itself is FeedVault's own file, in its data folder.
+//!   too; the thumbnail itself is FeedVlt's own file, in its data folder.
 //! - not for another site's page (app._foreign_origin), nor for a Host that
 //!   is not this machine: those go to the backend, which refuses them.
 
@@ -36,7 +36,7 @@ use crate::proxy::{BoxError, Resp};
 use crate::werk;
 use crate::{Library, Shared};
 
-const TRASH_NAME: &str = ".feedvault-trash"; // scanner.TRASH_NAME
+const TRASH_NAME: &str = ".feedvlt-trash"; // scanner.TRASH_NAME
 const MAX_AGE: i64 = 3600; // send_file(max_age=3600)
 const CHUNK: usize = 512 * 1024; // app.MEDIA_CHUNK
 

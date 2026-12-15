@@ -1003,7 +1003,7 @@ def test_restore_cleans_a_row_as_the_api_would(env):
 
 
 # ---------------------------------------------------------------------------
-# To download (download_at: the user's mark; FeedVault never downloads)
+# To download (download_at: the user's mark; FeedVlt never downloads)
 # ---------------------------------------------------------------------------
 
 def marked(lid):

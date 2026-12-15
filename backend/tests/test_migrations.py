@@ -7,7 +7,7 @@ import db
 
 
 def make_v1(path):
-    """A database as FeedVault wrote it before migrations existed: the v1
+    """A database as FeedVlt wrote it before migrations existed: the v1
     schema, meta.schema_version = '1', user_version still 0, WAL mode."""
     conn = sqlite3.connect(path)
     conn.execute("PRAGMA journal_mode=WAL")
@@ -44,7 +44,7 @@ def half_then_fail(conn):
 
 
 def test_fresh_database(tmp_path):
-    path = str(tmp_path / "data" / "feedvault.db")
+    path = str(tmp_path / "data" / "feedvlt.db")
     db.init(path)
     assert version(path) == (len(db.MIGRATIONS), len(db.MIGRATIONS))
     assert {"posts", "media", "unmatched", "decisions", "meta"} <= tables(path)
@@ -54,7 +54,7 @@ def test_fresh_database(tmp_path):
 
 
 def test_v1_database_is_version_1(tmp_path, monkeypatch):
-    path = str(tmp_path / "feedvault.db")
+    path = str(tmp_path / "feedvlt.db")
     make_v1(path).close()
     assert version(path) == (1, 0)
     monkeypatch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:1])
@@ -74,7 +74,7 @@ def indexes(path):
 
 def test_v1_upgraded_to_v2_storage(tmp_path):
     # The first real migration: a v1 file made before migrations existed.
-    path = str(tmp_path / "feedvault.db")
+    path = str(tmp_path / "feedvlt.db")
     conn = make_v1(path)
     conn.execute("INSERT INTO posts(id, platform, post_id, kind, saved_at, tool, meta_path, indexed_at) "
                  "VALUES ('instagram:P1', 'instagram', 'P1', 'image', 1, 'instaloader', '/m/p1.json', 1)")
@@ -102,7 +102,7 @@ def test_v1_upgraded_to_v2_storage(tmp_path):
 
 def test_early_v1_file_gets_missing_tables(tmp_path):
     # Files from before the decisions table existed still said version 1.
-    path = str(tmp_path / "feedvault.db")
+    path = str(tmp_path / "feedvlt.db")
     make_v1(path).close()
     conn = sqlite3.connect(path)
     conn.execute("DROP TABLE decisions")
@@ -114,7 +114,7 @@ def test_early_v1_file_gets_missing_tables(tmp_path):
 
 
 def test_v1_upgraded_with_backup(tmp_path, monkeypatch):
-    path = str(tmp_path / "feedvault.db")
+    path = str(tmp_path / "feedvlt.db")
     live = make_v1(path)                    # stays open: the decision may still sit in the WAL
     monkeypatch.setattr(db, "MIGRATIONS", [*db.MIGRATIONS[:1], add_note_column])
     db.init(path)
@@ -131,7 +131,7 @@ def test_v1_upgraded_with_backup(tmp_path, monkeypatch):
 
 
 def test_failed_migration_rolls_back_and_keeps_backup(tmp_path, monkeypatch):
-    path = str(tmp_path / "feedvault.db")
+    path = str(tmp_path / "feedvlt.db")
     make_v1(path).close()
     monkeypatch.setattr(db, "MIGRATIONS", [*db.MIGRATIONS[:1], add_note_column, half_then_fail])
     with pytest.raises(RuntimeError, match="boom"):
@@ -149,32 +149,32 @@ def test_failed_migration_rolls_back_and_keeps_backup(tmp_path, monkeypatch):
 
 
 def test_newer_database_refused(tmp_path):
-    path = str(tmp_path / "feedvault.db")
+    path = str(tmp_path / "feedvlt.db")
     conn = make_v1(path)
     conn.execute(f"PRAGMA user_version = {len(db.MIGRATIONS) + 5}")
     conn.commit()
     conn.close()
-    with pytest.raises(db.SchemaTooNew, match="newer FeedVault"):
+    with pytest.raises(db.SchemaTooNew, match="newer FeedVlt"):
         db.init(path)
     assert version(path)[1] == len(db.MIGRATIONS) + 5          # left alone
     assert not os.path.exists(path + f".bak-v{len(db.MIGRATIONS) + 5}")
 
 
 def test_only_last_three_backups_kept(tmp_path):
-    path = str(tmp_path / "feedvault.db")
+    path = str(tmp_path / "feedvlt.db")
     make_v1(path).close()
     for i, v in enumerate((11, 12, 13, 14)):
-        (tmp_path / f"feedvault.db.bak-v{v}").write_bytes(b"old")
-        os.utime(tmp_path / f"feedvault.db.bak-v{v}", (1000 + i, 1000 + i))
+        (tmp_path / f"feedvlt.db.bak-v{v}").write_bytes(b"old")
+        os.utime(tmp_path / f"feedvlt.db.bak-v{v}", (1000 + i, 1000 + i))
     conn = sqlite3.connect(path)
     db.backup(conn, path + ".bak-v1")
     conn.close()
     left = sorted(f for f in os.listdir(tmp_path) if ".bak-v" in f)
-    assert left == ["feedvault.db.bak-v1", "feedvault.db.bak-v13", "feedvault.db.bak-v14"]
+    assert left == ["feedvlt.db.bak-v1", "feedvlt.db.bak-v13", "feedvlt.db.bak-v14"]
 
 
 def test_v2_upgraded_to_v3_copies(tmp_path, monkeypatch):
-    path = str(tmp_path / "feedvault.db")
+    path = str(tmp_path / "feedvlt.db")
     with monkeypatch.context() as mp:
         mp.setattr(db, "MIGRATIONS", db.MIGRATIONS[:2])
         db.init(path)
@@ -187,7 +187,7 @@ def test_v2_upgraded_to_v3_copies(tmp_path, monkeypatch):
 
 
 def test_v4_upgraded_to_tags_and_collections(tmp_path, monkeypatch):
-    path = str(tmp_path / "feedvault.db")
+    path = str(tmp_path / "feedvlt.db")
     with monkeypatch.context() as mp:
         mp.setattr(db, "MIGRATIONS", db.MIGRATIONS[:4])
         db.init(path)
@@ -200,7 +200,7 @@ def test_v4_upgraded_to_tags_and_collections(tmp_path, monkeypatch):
 def test_saved_posts_filled_from_the_save_jobs_kept(tmp_path, monkeypatch):
     """Migration 15: saves made before it are known from the Save jobs still kept."""
     import json
-    path = str(tmp_path / "feedvault.db")
+    path = str(tmp_path / "feedvlt.db")
     with monkeypatch.context() as mp:
         mp.setattr(db, "MIGRATIONS", db.MIGRATIONS[:14])
         db.migrate(path)
@@ -228,7 +228,7 @@ def test_source_options_become_overrides(tmp_path, monkeypatch):
     for the rest; nothing changes in what it syncs."""
     import json
     import sources
-    path = str(tmp_path / "feedvault.db")
+    path = str(tmp_path / "feedvlt.db")
     with monkeypatch.context() as mp:
         mp.setattr(db, "MIGRATIONS", db.MIGRATIONS[:25])
         db.migrate(path)
@@ -267,7 +267,7 @@ def test_source_options_become_overrides(tmp_path, monkeypatch):
 def test_no_sync_tables_added_and_safe_to_run_again(tmp_path, monkeypatch):
     """Migration 27 (Don't sync, nosync.py): two empty tables on a database
     in use; what it had stays, and running it again changes nothing."""
-    path = str(tmp_path / "feedvault.db")
+    path = str(tmp_path / "feedvlt.db")
     with monkeypatch.context() as mp:
         mp.setattr(db, "MIGRATIONS", db.MIGRATIONS[:26])
         db.migrate(path)
@@ -298,7 +298,7 @@ def test_no_sync_tables_added_and_safe_to_run_again(tmp_path, monkeypatch):
 def links_at_27(tmp_path, monkeypatch, rows):
     """A database at version 27 with people Alice (1) and Bob (2) and these
     links: (url, title, notes, person_id, position, created_at, tied_at)."""
-    path = str(tmp_path / "feedvault.db")
+    path = str(tmp_path / "feedvlt.db")
     with monkeypatch.context() as mp:
         mp.setattr(db, "MIGRATIONS", db.MIGRATIONS[:27])
         db.migrate(path)
@@ -535,7 +535,7 @@ def test_links_json_from_before_30_restores_into_the_new_tables(tmp_path, monkey
     per link) is read into link_people; the next write has the new shape."""
     import json
     import userdata
-    path = str(tmp_path / "feedvault.db")
+    path = str(tmp_path / "feedvlt.db")
     db.migrate(path)
     data = tmp_path / "data"
     (data / "userdata").mkdir(parents=True)

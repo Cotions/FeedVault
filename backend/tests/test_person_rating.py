@@ -14,7 +14,7 @@ from test_person_attributes import _rebuild, update
 
 
 def test_a_database_of_version_28_migrates_everyone_unrated(tmp_path, monkeypatch):
-    path = str(tmp_path / "feedvault.db")
+    path = str(tmp_path / "feedvlt.db")
     with monkeypatch.context() as mp:
         mp.setattr(db, "MIGRATIONS", db.MIGRATIONS[:28])
         db.migrate(path)

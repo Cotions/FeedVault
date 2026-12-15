@@ -27,7 +27,7 @@ def test_usage_tells_the_total_and_the_manifests_read(env, client, monkeypatch):
         write_post(env["media"] / "alice", f"P{i}", 1717243200 + i, ALICE, "image")
     scanner.scan(env["roots"])
     told = listen(monkeypatch)
-    manifest = os.path.join(env["roots"][0], ".feedvault-trash", ".manifest.jsonl")
+    manifest = os.path.join(env["roots"][0], ".feedvlt-trash", ".manifest.jsonl")
     assert client.get("/api/storage", headers=H).get_json()["trash"] == {"files": 0, "bytes": 0}
     assert told[-1] == {"roots": env["roots"], "manifests": [[manifest, None]], "files": 0, "bytes": 0}
 

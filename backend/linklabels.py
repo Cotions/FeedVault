@@ -8,9 +8,9 @@ is then, as ``label``, so editing or removing a rule changes every link of
 that site and loses nothing. A title the user gave always wins (the
 dashboard shows ``title || label || url``).
 
-A site with no rule gets a name of its own when FeedVault cannot sync it
+A site with no rule gets a name of its own when FeedVlt cannot sync it
 (no entry of the routing table covers it, sources.route): the site with a
-capital first letter, "patreon.com" → "Patreon.com". A site FeedVault syncs
+capital first letter, "patreon.com" → "Patreon.com". A site FeedVlt syncs
 (instagram.com, youtube.com, …) gets ``null``: the link shows its address,
 which says whose profile it is.
 """
@@ -100,7 +100,7 @@ def rules(cfg):
 
 
 def auto(site):
-    """A site's own name, for one with no rule that FeedVault cannot sync:
+    """A site's own name, for one with no rule that FeedVlt cannot sync:
     the site with a capital first letter ("Patreon.com", "Bbc.co.uk"); an
     IP address as it is."""
     try:

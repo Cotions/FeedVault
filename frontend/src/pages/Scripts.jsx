@@ -276,8 +276,8 @@ export default function Scripts() {
       <PageHeader
         title="Scripts"
         help={"Download commands (.json) and shell scripts (.sh), created and edited in a text editor: "
-          + "FeedVault only lists, shows and runs them, and never writes one. A source can sync with one instead of "
-          + "its tool's command (Command, in its preset). Anyone who can reach FeedVault's port can run them: keep it on 127.0.0.1."}
+          + "FeedVlt only lists, shows and runs them, and never writes one. A source can sync with one instead of "
+          + "its tool's command (Command, in its preset). Anyone who can reach FeedVlt's port can run them: keep it on 127.0.0.1."}
         sub={!data ? "…" : files.length > 0 && plural(files.length, "file")}
         actions={<button type="button" className="btn-secondary" onClick={reload}><Icon name="refresh" size={13} />Read again</button>}
       />

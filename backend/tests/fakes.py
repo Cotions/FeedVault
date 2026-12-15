@@ -214,7 +214,7 @@ def firefox_profiles(root, profiles, make=True):
     """Write a Firefox ``profiles.ini`` in ``root``: ``profiles`` are (name,
     path) pairs, a relative path under ``root`` (IsRelative=1). Each
     profile's folder is made (not with ``make=False``); no cookie database
-    is: FeedVault never looks for one. Returns the folders, by name."""
+    is: FeedVlt never looks for one. Returns the folders, by name."""
     os.makedirs(root, exist_ok=True)
     lines, folders = ["[General]", "StartWithLastProfile=1", "Version=2", ""], {}
     for n, (name, path) in enumerate(profiles):

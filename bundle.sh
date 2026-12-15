@@ -1,19 +1,19 @@
 #!/bin/bash
-# FeedVault — build one self-contained executable.
+# FeedVlt — build one self-contained executable.
 #
-#   ./bundle.sh             build ./dist/feedvault
+#   ./bundle.sh             build ./dist/feedvlt
 #   ./bundle.sh --install   build, then install to ~/.local/bin + app menu entry
 #   ./bundle.sh --uninstall remove the installed copy (config and data stay)
 #
 # The binary carries its own Python, the backend, the native part (native/:
 # the front server and the dHash library, built with cargo), the built UI and
-# the userscript. It reads ~/.config/feedvault/config.json like ./run.sh does and
+# the userscript. It reads ~/.config/feedvlt/config.json like ./run.sh does and
 # writes nothing next to itself. The downloaders and ffmpeg are not in it.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 VENV="$ROOT/backend/venv"
-OUT="$ROOT/dist/feedvault"
+OUT="$ROOT/dist/feedvlt"
 
 BIN_DIR="$HOME/.local/bin"
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -50,7 +50,7 @@ refresh_menu() {
 
 # --- uninstall ------------------------------------------------------------
 if [ "$MODE" = uninstall ]; then
-  rm -f "$BIN_DIR/feedvault" "$ICON_DIR/feedvault.svg" "$APP_DIR/FeedVault.desktop"
+  rm -f "$BIN_DIR/feedvlt" "$ICON_DIR/feedvlt.svg" "$APP_DIR/FeedVlt.desktop"
   refresh_menu
   say "Uninstalled. Your config, database and media were left untouched."
   exit 0
@@ -85,10 +85,10 @@ say "Building UI ($PM)"
 # The front server and the dHash library (native/, Rust), frozen into the
 # binary beside the backend. No Rust, no build: there is no Python stand-in.
 command -v cargo &>/dev/null \
-  || die "cargo not found: FeedVault's native part (native/) is Rust and the binary needs it. Install it from https://rustup.rs"
+  || die "cargo not found: FeedVlt's native part (native/) is Rust and the binary needs it. Install it from https://rustup.rs"
 say "Building the native part (cargo)"
 cargo build --release --locked --manifest-path "$ROOT/native/Cargo.toml"
-for f in feedvault-front libfeedvault_native.so; do
+for f in feedvlt-front libfeedvlt_native.so; do
   [ -f "$ROOT/native/target/release/$f" ] || die "The native build produced no $f"
 done
 
@@ -106,7 +106,7 @@ rm -rf "$ROOT/build" "$ROOT/dist"
   --distpath "$ROOT/dist" \
   --workpath "$ROOT/build" \
   --noconfirm --clean --log-level WARN \
-  "$ROOT/packaging/feedvault.spec"
+  "$ROOT/packaging/feedvlt.spec"
 
 [ -f "$OUT" ] || die "Build failed: $OUT not found"
 say "Built $OUT ($(du -h "$OUT" | cut -f1), $("$OUT" --version))"
@@ -119,23 +119,23 @@ fi
 
 # --- install --------------------------------------------------------------
 mkdir -p "$BIN_DIR" "$ICON_DIR" "$APP_DIR"
-install -m 755 "$OUT" "$BIN_DIR/feedvault"
-install -m 644 "$ROOT/packaging/feedvault.svg" "$ICON_DIR/feedvault.svg"
+install -m 755 "$OUT" "$BIN_DIR/feedvlt"
+install -m 644 "$ROOT/packaging/feedvlt.svg" "$ICON_DIR/feedvlt.svg"
 # Quoted as the desktop entry spec wants, so a space in $HOME does not split
 # it. A path with a character that needs more than quotes there (or that sed
 # reads) gets no menu entry rather than a wrong one.
 case "$BIN_DIR" in
   *[\\\"\`\$%\|\&]*|*$'\n'*)
     warn "No app menu entry: $BIN_DIR has a character a desktop entry cannot hold as it is."
-    say "Installed $BIN_DIR/feedvault"
+    say "Installed $BIN_DIR/feedvlt"
     exit 0 ;;
 esac
-sed -e "s|__EXEC__|\"$BIN_DIR/feedvault\"|" -e "s|__ICON__|feedvault|" \
-  "$ROOT/packaging/FeedVault.desktop" > "$APP_DIR/FeedVault.desktop"
-chmod 644 "$APP_DIR/FeedVault.desktop"
+sed -e "s|__EXEC__|\"$BIN_DIR/feedvlt\"|" -e "s|__ICON__|feedvlt|" \
+  "$ROOT/packaging/FeedVlt.desktop" > "$APP_DIR/FeedVlt.desktop"
+chmod 644 "$APP_DIR/FeedVlt.desktop"
 refresh_menu
 
-say "Installed $BIN_DIR/feedvault. Launch it from your app menu, or run: feedvault"
+say "Installed $BIN_DIR/feedvlt. Launch it from your app menu, or run: feedvlt"
 case ":$PATH:" in
   *":$BIN_DIR:"*) ;;
   *) warn "$BIN_DIR is not on your PATH." ;;

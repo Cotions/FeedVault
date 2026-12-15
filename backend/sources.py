@@ -121,9 +121,9 @@ class NotSynced(Refused):
     """The account or person is set to Don't sync (nosync.py)."""
 
 
-NOT_SYNCED = ("{who} is set to Don't sync: FeedVault does not download from it. "
+NOT_SYNCED = ("{who} is set to Don't sync: FeedVlt does not download from it. "
               "Turn Don't sync off on its card or page first")
-PROFILE_ONLY = ("{who} is profile only: FeedVault shows it, never downloads from it. "
+PROFILE_ONLY = ("{who} is profile only: FeedVlt shows it, never downloads from it. "
                 "Set its Download to always in its Options first")
 NEEDS_TOOL = ("{who} has no downloader: pick a tool and a folder for it first "
               "(its host must be in Settings → Link routing)")
@@ -389,9 +389,9 @@ def clean_session(value, modes=SESSION_MODES):
     {"mode": "cookies", "browser": "firefox"}, with an optional "profile"
     (a browser profile's name, browsers.clean_name; null as absent) |
     {"mode": "login", "user": "name"} (instaloader only), among ``modes``.
-    FeedVault only passes on the browser's name, the folder of the browser
+    FeedVlt only passes on the browser's name, the folder of the browser
     profile named (browsers.py) or the user name; the tool reads the
-    cookies or its own saved session file, never FeedVault."""
+    cookies or its own saved session file, never FeedVlt."""
     if not isinstance(value, dict) or value.get("mode") not in modes:
         return None
     mode = value["mode"]

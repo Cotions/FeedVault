@@ -12,10 +12,10 @@ ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
 # config.bundled() look for the second one (backend/tests/test_frozen.py).
 datas = [
     (os.path.join(ROOT, "frontend", "dist"), "static"),
-    (os.path.join(ROOT, "userscript", "feedvault.user.js"), "userscript"),
+    (os.path.join(ROOT, "userscript", "feedvlt.user.js"), "userscript"),
     # native.py: the front server and the dHash library (bundle.sh builds them).
-    (os.path.join(ROOT, "native", "target", "release", "feedvault-front"), "native"),
-    (os.path.join(ROOT, "native", "target", "release", "libfeedvault_native.so"), "native"),
+    (os.path.join(ROOT, "native", "target", "release", "feedvlt-front"), "native"),
+    (os.path.join(ROOT, "native", "target", "release", "libfeedvlt_native.so"), "native"),
 ]
 
 a = Analysis(
@@ -47,7 +47,7 @@ exe = EXE(
     a.scripts,
     a.binaries,
     a.datas,
-    name="feedvault",
+    name="feedvlt",
     console=True,
     strip=False,
     upx=False,

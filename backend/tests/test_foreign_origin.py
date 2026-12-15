@@ -20,7 +20,7 @@ import scanner
 import trash
 
 VAR = re.compile(r"<(?:(\w+)(?:\([^)]*\))?:)?(\w+)>")
-USERSCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "userscript", "feedvault.user.js")
+USERSCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "userscript", "feedvlt.user.js")
 
 # What the userscript's requests carry, and what other sites' may.
 FOREIGN = {
@@ -128,9 +128,9 @@ def test_the_dashboard_still_reaches_every_route(client, spies, origin):
 
 
 def test_the_header_is_still_required_first(client, spies):
-    # Without X-FeedVault, an allowlisted route is refused as before.
+    # Without X-FeedVlt, an allowlisted route is refused as before.
     r = client.post("/api/saved", json={"ids": []}, headers={"Origin": "https://www.instagram.com"})
-    assert r.status_code == 403 and r.get_json()["error"] == "missing X-FeedVault header"
+    assert r.status_code == 403 and r.get_json()["error"] == "missing X-FeedVlt header"
     assert spies == []
 
 
@@ -146,7 +146,7 @@ def test_an_unknown_path_or_method_is_refused_too(client, spies, method, url):
 def test_the_pages_and_media_rules_are_unchanged(env, client):
     # The dashboard's pages still open from a link anywhere (the userscript
     # links to them); media stays refused, as before.
-    for url in ("/", "/settings", "/people/1", "/userscript/feedvault.user.js"):
+    for url in ("/", "/settings", "/people/1", "/userscript/feedvlt.user.js"):
         assert client.get(url, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 200, url
     assert client.get("/media/1", headers={"Origin": "https://www.instagram.com"}).status_code == 403
 

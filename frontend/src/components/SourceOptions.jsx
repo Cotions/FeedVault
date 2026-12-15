@@ -97,7 +97,7 @@ export default function SourceOptions({ tool, platform, target, choices, session
       key: "first", section: "history", field: "first", label: "First sync", unused: scripted, keywords: "last posts number",
       help: form.first === "last"
         ? `the last ${form.count || "N"} posts${each}${each ? ` (up to ${each.includes("kind") ? form.content.length : "a few"} × the number)` : ""}; later syncs only fetch newer ones`
-        : "every post down to the newest one FeedVault already has from the profile",
+        : "every post down to the newest one FeedVlt already has from the profile",
       control: () => (
         <span className="setting-inline">
           <Segmented label="First sync" value={form.first} disabled={scripted}
@@ -217,7 +217,7 @@ export default function SourceOptions({ tool, platform, target, choices, session
 export function NoFfmpeg() {
   return (
     <span className="dl-warn" role="note">
-      ffmpeg not found: yt-dlp writes the metadata files (full) instead until FeedVault finds it, see{" "}
+      ffmpeg not found: yt-dlp writes the metadata files (full) instead until FeedVlt finds it, see{" "}
       <Link to="/settings#downloaders" className="text-link">Settings → Tools</Link>.
     </span>
   );
@@ -261,7 +261,7 @@ function scriptLabel(sc) {
 
 /* Which command a sync runs: the tool's own (the options above), or a
    script from the Scripts page, grouped by what it runs. A script that runs
-   another tool FeedVault locks (its ``group``) is not offered: a source's
+   another tool FeedVlt locks (its ``group``) is not offered: a source's
    sync runs in its own tool's lock group, with that tool's pause, so it
    would run that tool beside its own syncs and without their pause (the
    backend refuses it too, docs/API.md "On a source"). A refused one is

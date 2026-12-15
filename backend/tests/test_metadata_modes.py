@@ -293,7 +293,7 @@ def test_gallery_dl_names_need_the_ids_and_date_it_writes(tmp_path):
              "fanbox 8123456 01 20240601-120000.jpg"]
     others = ["flickr trip 1.jpg", "twitter cat 2.png", "threads day 3.mp4",
               "twitter 12345 01 20240601-120000.jpg",                  # too short for a snowflake
-              "twitter 1800000000000000002 01.jpg",                    # no date: FeedVault writes one
+              "twitter 1800000000000000002 01.jpg",                    # no date: FeedVlt writes one
               "twitter 1800000000000000003 1 20240601-120000.jpg",     # the number has two digits
               "bluesky 3kxyzabcde22 01 20240601-120000.jpg",           # a TID has 13 characters
               "tiktok 73000000001 00 20240601-120000.mp4",

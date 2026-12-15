@@ -1,4 +1,4 @@
-// Checks for lib/bookmarklet.js: the "Save to FeedVault" bookmark (#165 C). Run with `npm test`.
+// Checks for lib/bookmarklet.js: the "Save to FeedVlt" bookmark (#165 C). Run with `npm test`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { POPUP_FEATURES, bookmarkletCode, bookmarkletHref } from "../src/lib/bookmarklet.js";
@@ -22,7 +22,7 @@ function given(to) {
   return { at: u.origin + u.pathname, query: [...u.searchParams], ...Object.fromEntries(new URLSearchParams(u.hash.slice(1))) };
 }
 
-const ORIGIN = "http://feedvault.test";
+const ORIGIN = "http://feedvlt.test";
 
 test("it opens /links/add in a window of its own, the page's address and title in the fragment", () => {
   const url = "https://example.org/a b?x=1&y=%41&token=s3cret#frag";

@@ -330,7 +330,7 @@ write_post({str(folder / "sub")!r}, "P2", 1717243300, a, "image")
     runner["kind"]("download", script, rescan=str(folder))
     job = ended(jobs.submit("download", {})["id"])
     assert (job["state"], job["result"], job["message"]) == ("done", {"added": 2, "updated": 0}, "2 new posts")
-    assert "[feedvault] indexing" in jobs.log(job["id"])["lines"][-1]["text"]
+    assert "[feedvlt] indexing" in jobs.log(job["id"])["lines"][-1]["text"]
     job = ended(jobs.submit("download", {})["id"])        # the same files again
     assert job["message"] == "0 new posts"
 
@@ -680,7 +680,7 @@ def test_rescan_skips_what_a_scan_skips(runner):
 # Leftover processes after a crash
 # ---------------------------------------------------------------------------
 
-# A FeedVault that starts a long job, then dies without stopping it.
+# A FeedVlt that starts a long job, then dies without stopping it.
 CRASHER = """
 import os, signal, sys, time
 sys.path[:0] = [{backend!r}, {tests!r}]
@@ -723,7 +723,7 @@ def test_crash_leaves_a_process_that_the_next_start_stops(runner):
 
 
 def bystander():
-    """A process in a group of its own that FeedVault did not start."""
+    """A process in a group of its own that FeedVlt did not start."""
     proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(1000)"], start_new_session=True)
     wait_for(lambda: jobs.identity(proc.pid))
     return proc
@@ -800,7 +800,7 @@ def sleeper():
 
 
 def left_running(proc, start=None):
-    """A job row as a killed FeedVault leaves it, for ``proc``."""
+    """A job row as a killed FeedVlt leaves it, for ``proc``."""
     import db
     found_start, exe = jobs.identity(proc.pid)
     conn = db.connect()
@@ -817,10 +817,10 @@ def test_leftover_sleep_is_stopped_and_logged(runner, capsys):
         jobs.recover()
         assert proc.wait(5) == -signal.SIGTERM
         out = capsys.readouterr().out
-        assert f"[jobs] stopping process {proc.pid} (job #{job_id}), left running when FeedVault last stopped" in out
+        assert f"[jobs] stopping process {proc.pid} (job #{job_id}), left running when FeedVlt last stopped" in out
         assert jobs.get(job_id)["state"] == "interrupted"
         assert [ln["text"] for ln in jobs.log(job_id)["lines"]] == [
-            f"[feedvault] process {proc.pid} was still running after FeedVault stopped: stopped at the next start"]
+            f"[feedvlt] process {proc.pid} was still running after FeedVlt stopped: stopped at the next start"]
     finally:
         proc.kill()
         proc.wait()
@@ -848,7 +848,7 @@ def test_without_proc_nothing_is_stopped(runner, monkeypatch, capsys):
         jobs.recover()
         time.sleep(0.3)
         assert proc.poll() is None and alive(proc.pid)
-        assert "processes left running when FeedVault last stopped are not looked for" in capsys.readouterr().out
+        assert "processes left running when FeedVlt last stopped are not looked for" in capsys.readouterr().out
         assert jobs.get(job_id)["state"] == "interrupted"
     finally:
         proc.kill()

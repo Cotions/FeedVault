@@ -11,7 +11,7 @@ import app as app_module
 import db
 from test_perf import Statements, index, write_posts
 
-H = {"X-FeedVault": "1"}
+H = {"X-FeedVlt": "1"}
 ALIASES = "FROM account_aliases a WHERE EXISTS"     # db._alias_map's query
 
 

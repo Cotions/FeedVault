@@ -1,5 +1,5 @@
 #!/bin/bash
-# FeedVault — one-click start from source.
+# FeedVlt — one-click start from source.
 #
 #   ./run.sh          build the UI if needed, start the backend, open the browser
 #   ./run.sh --dev    Vite dev server with hot reload + backend (proxied, real data)
@@ -10,7 +10,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 
 # --- relaunch inside a terminal when double-clicked ------------------------
-if ! [ -t 0 ] && ! [ -t 1 ] && [ -z "${TERM:-}" ] && [ "${FEEDVAULT_NO_TERMINAL:-}" != "1" ]; then
+if ! [ -t 0 ] && ! [ -t 1 ] && [ -z "${TERM:-}" ] && [ "${FEEDVLT_NO_TERMINAL:-}" != "1" ]; then
   for term in gnome-terminal xfce4-terminal konsole xterm; do
     command -v "$term" &>/dev/null || continue
     case "$term" in
@@ -58,7 +58,7 @@ fi
 # The front server and the dHash library (native/, Rust): cargo rebuilds
 # only what changed, in a moment when nothing did.
 command -v cargo &>/dev/null \
-  || die "cargo not found: FeedVault's native part (native/) is Rust. Install it from https://rustup.rs"
+  || die "cargo not found: FeedVlt's native part (native/) is Rust. Install it from https://rustup.rs"
 say "Building the native part (cargo)"
 cargo build --release --locked --quiet --manifest-path "$ROOT/native/Cargo.toml" \
   || die "The native part did not build (cargo build --release in native/)"
@@ -71,11 +71,11 @@ fi
 # Checked, then exported, so the backend and the Vite dev server's proxy
 # (frontend/vite.config.js) always use this same port (#100). Set but empty
 # is no port either, as for the backend (config.py) and Vite.
-PORT="${FEEDVAULT_PORT-3380}"
+PORT="${FEEDVLT_PORT-3380}"
 [[ "$PORT" =~ ^[0-9]{1,5}$ ]] && (( 10#$PORT >= 1 && 10#$PORT <= 65535 )) \
-  || die "FEEDVAULT_PORT must be a port number from 1 to 65535, not '$PORT'"
+  || die "FEEDVLT_PORT must be a port number from 1 to 65535, not '$PORT'"
 PORT=$((10#$PORT))
-export FEEDVAULT_PORT="$PORT"
+export FEEDVLT_PORT="$PORT"
 # --- port end -------------------------------------------------------------
 
 # --- port check -----------------------------------------------------------
@@ -133,7 +133,7 @@ if [ "$MODE" = dev ]; then
   VITE_PID=$!
   trap 'kill $VITE_PID 2>/dev/null || true' EXIT
   say "Starting backend on :$PORT (UI at the Vite URL above)"
-  FEEDVAULT_NO_BROWSER=1 "$VENV/bin/python" "$ROOT/backend/app.py"
+  FEEDVLT_NO_BROWSER=1 "$VENV/bin/python" "$ROOT/backend/app.py"
   exit
 fi
 
@@ -141,5 +141,5 @@ if [ "$MODE" = build ] || ui_is_stale; then
   build_ui
 fi
 
-say "Starting FeedVault on http://localhost:$PORT"
+say "Starting FeedVlt on http://localhost:$PORT"
 exec "$VENV/bin/python" "$ROOT/backend/app.py" "$@"

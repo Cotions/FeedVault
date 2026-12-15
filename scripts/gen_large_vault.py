@@ -13,12 +13,12 @@ in batches of 50, a few batches put back). The index is built through the
 backend's own migrations and scanner, as the app builds it.
 
 Everything is invented and written under DIR, which must be new, empty or a
-vault make_demo.py made (its .feedvault-demo marker). Nothing reads your
+vault make_demo.py made (its .feedvlt-demo marker). Nothing reads your
 library or database; nothing is downloaded (the tools are the fakes).
 About 50 s and 1 GB for the default size. Start the backend on it with a
 free port (never 3380 or 3389):
 
-    FEEDVAULT_CONFIG=DIR/config.json FEEDVAULT_PORT=3471 FEEDVAULT_NO_BROWSER=1 \\
+    FEEDVLT_CONFIG=DIR/config.json FEEDVLT_PORT=3471 FEEDVLT_NO_BROWSER=1 \\
         backend/venv/bin/python backend/app.py
 
 scripts/bench_api.py times the pages' calls on it.

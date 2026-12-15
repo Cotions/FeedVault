@@ -1,5 +1,5 @@
 """Profile effect and background previews (GET /api/profile-effects/.../preview):
-they run an effect's own JS, so never at FeedVault's origin."""
+they run an effect's own JS, so never at FeedVlt's origin."""
 from conftest import H
 
 EVIL = '</script><img src=x onerror="alert(1)">'

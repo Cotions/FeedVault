@@ -15,7 +15,7 @@ import { DownloadCheck } from "./Links";
    before the link is saved). Enter in the address, title or person field saves
    to the highlighted choice. A URL saved already says whose it is, with a
    link there, instead of failing silently. Its "Download" checkbox saves
-   it as a download, to do (with another app: FeedVault never downloads
+   it as a download, to do (with another app: FeedVlt never downloads
    it), with or without a person.
 
    Props: url and title (to start with), download (the checkbox, to start

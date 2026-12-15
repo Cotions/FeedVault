@@ -17,7 +17,7 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   reporter: CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
   use: {
-    baseURL: process.env.FEEDVAULT_E2E_URL,
+    baseURL: process.env.FEEDVLT_E2E_URL,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },

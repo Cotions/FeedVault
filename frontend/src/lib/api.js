@@ -7,7 +7,7 @@ const BASE = "";
 // preflight, which the backend never grants, nor through an <img> or <video>.
 // Same-origin fetch adds it freely. /media URLs are the exception: they load
 // via src and the backend exempts them.
-const CSRF_HEADERS = { "X-FeedVault": "1" };
+const CSRF_HEADERS = { "X-FeedVlt": "1" };
 
 // The profile (a library of its own, docs/API.md "Profiles") this page was
 // loaded in, sent with every request once known. The backend refuses a
@@ -16,7 +16,7 @@ const CSRF_HEADERS = { "X-FeedVault": "1" };
 // page starts again from the feed. The first id told stays: a later one
 // would be the new profile's, and would let the old page write into it.
 export function setPageProfile(id) {
-  if (id && !CSRF_HEADERS["X-FeedVault-Profile"]) CSRF_HEADERS["X-FeedVault-Profile"] = String(id);
+  if (id && !CSRF_HEADERS["X-FeedVlt-Profile"]) CSRF_HEADERS["X-FeedVlt-Profile"] = String(id);
 }
 // Replaced by the tests; a page has window.
 export const page = { restart: () => globalThis.window?.location.assign("/") };
@@ -53,7 +53,7 @@ const seg = id => encodeURIComponent(String(id));
 
 export function sentAsIs(path) {
   const raw = path.split(/[?#]/, 1)[0];
-  return new URL(raw, "http://feedvault.invalid").pathname === raw;
+  return new URL(raw, "http://feedvlt.invalid").pathname === raw;
 }
 
 async function request(method, path, body, { signal } = {}) {
@@ -193,7 +193,7 @@ export function deleteProfile(id) { return del(`/api/profiles/${seg(id)}`); }
 // → { ok, active, profiles }, or { ok: false, error, busy } (409) while a job or a scan runs.
 export function activateProfile(id) { return post(`/api/profiles/${seg(id)}/activate`); }
 
-/* ── Deleting (files move to <root>/.feedvault-trash/) ───── */
+/* ── Deleting (files move to <root>/.feedvlt-trash/) ───── */
 
 // body { posts: [id], media: [mediaId] }; either list may be omitted. `from`: the page
 // asking ("review", "feed", "post", "storage"), for the Trash page's History.

@@ -17,7 +17,7 @@ def update(client, pid, body, status=200):
 
 
 def test_a_database_of_version_23_migrates(tmp_path, monkeypatch):
-    path = str(tmp_path / "feedvault.db")
+    path = str(tmp_path / "feedvlt.db")
     with monkeypatch.context() as mp:
         mp.setattr(db, "MIGRATIONS", db.MIGRATIONS[:23])
         db.migrate(path)
@@ -156,7 +156,7 @@ def test_deleting_a_person_drops_their_labels(env, client):
 
 
 def _rebuild(env):
-    """feedvault.db deleted, then started again from the userdata files."""
+    """feedvlt.db deleted, then started again from the userdata files."""
     userdata.flush()
     path = config.db_path(config.load())
     db.init(str(env["tmp"] / "other.db"))                     # let go of the file

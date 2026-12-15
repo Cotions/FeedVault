@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import { test, expect, idle } from "./fixtures.js";
 
-const H = { "X-FeedVault": "1" };
+const H = { "X-FeedVlt": "1" };
 const LONG = "A profile with a very long name, as long as a name may be";   // under the 60 allowed
 
 const profilesOf = async request => (await request.get("/api/profiles", { headers: H })).json();
@@ -73,7 +73,7 @@ test("a second profile is made, switched to from the header and back, and remove
     expect(there.profiles.find(p => p.active).name).toBe(name);
     expect(there.profiles.find(p => p.active).posts).toBe(0);
     expect(there.profiles.find(p => !p.active).posts, "the first library is still counted").toBe(home.posts);
-    expect(fs.existsSync(`${data}/feedvault.db`), "the new library has its own database").toBe(true);
+    expect(fs.existsSync(`${data}/feedvlt.db`), "the new library has its own database").toBe(true);
 
     // A long name is cut in the header, never pushed into the search field.
     const made = there.active;
@@ -110,7 +110,7 @@ test("a second profile is made, switched to from the header and back, and remove
     await dialog.getByRole("button", { name: "Remove library" }).click();
     await expect(page.locator("#profiles-card .profile-row")).toHaveCount(1);
     await expect(page.locator(".profile-switch")).toHaveCount(0);
-    expect(fs.existsSync(`${data}/feedvault.db`), "its database is still on disk").toBe(true);
+    expect(fs.existsSync(`${data}/feedvlt.db`), "its database is still on disk").toBe(true);
     await idle(page);
   } finally {
     // The first profile again, alone, however far the test got.

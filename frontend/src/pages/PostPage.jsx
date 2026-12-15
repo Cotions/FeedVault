@@ -358,7 +358,7 @@ export default function PostPage() {
       </ConfirmDialog>
       {post.missing && (
         <div className="msg err post-missing-note">
-          <Icon name="warn" size={14} /> The metadata file for this post is gone from disk. FeedVault keeps the post in the index.
+          <Icon name="warn" size={14} /> The metadata file for this post is gone from disk. FeedVlt keeps the post in the index.
         </div>
       )}
 

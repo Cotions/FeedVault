@@ -18,7 +18,7 @@ import sys
 
 EXEC_EVENTS = {"subprocess.Popen", "os.exec", "os.posix_spawn", "os.spawn", "os.system"}
 TOOL_MODULES = {"instaloader", "gallery_dl", "yt_dlp", "pip", "pipx"}
-ENV = "FEEDVAULT_TEST_GUARD"                   # a Guard's settings, as JSON, for the Pythons a test starts
+ENV = "FEEDVLT_TEST_GUARD"                   # a Guard's settings, as JSON, for the Pythons a test starts
 _which = shutil.which
 
 

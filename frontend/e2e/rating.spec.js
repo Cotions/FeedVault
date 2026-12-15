@@ -5,7 +5,7 @@
 // Each test puts every rating and the colors back as they were.
 import { test, expect, idle, checkLayout, dismissToasts, formatFindings, stressData, settle } from "./fixtures.js";
 
-const H = { "X-FeedVault": "1" };
+const H = { "X-FeedVlt": "1" };
 const S = stressData();
 const SIZES = [
   { label: "1024x768", width: 1024, height: 768 },

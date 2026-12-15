@@ -1,6 +1,6 @@
 """Download archives: how gallery-dl and yt-dlp know what they already have.
 
-Both tools skip what their archive lists, and FeedVault keeps the archives in
+Both tools skip what their archive lists, and FeedVlt keeps the archives in
 its data directory, away from the media, so what decides "already
 downloaded" is not which files exist:
 
@@ -8,7 +8,7 @@ downloaded" is not which files exist:
                                                         file: <category><the extractor's archive_fmt>
     yt-dlp      <data_dir>/yt-dlp/archive.txt           one line per video: "<extractor> <id>"
 
-FeedVault writes to them in two cases:
+FeedVlt writes to them in two cases:
 
 - seeding, before a source's first sync: an entry for every post already
   indexed for the source's account, so the first sync does not download them
@@ -20,7 +20,7 @@ FeedVault writes to them in two cases:
   sync never brings it back; restoring it removes the ones trashing added.
 
 gallery-dl opens the database with SQLite's locking, yt-dlp appends to its
-file under flock(); FeedVault does the same, so a sync running meanwhile
+file under flock(); FeedVlt does the same, so a sync running meanwhile
 loses nothing.
 """
 import fcntl
@@ -139,7 +139,7 @@ def _read_formats(exe):
     import jobs
     python = _python_of(exe)
     if python is None:
-        return None, "not a Python install FeedVault can ask"
+        return None, "not a Python install FeedVlt can ask"
     with tempfile.TemporaryDirectory() as cwd:   # nothing to import by accident from where it runs
         try:
             proc = subprocess.Popen([*python, "-c", _FORMATS_CODE], cwd=cwd, stdin=subprocess.DEVNULL,

@@ -8,11 +8,11 @@ registered here once, and gets the same treatment:
 
 - written to ``<data_dir>/userdata/<name>.json`` shortly after it changes
   (``changed(name)``, debounced), as ``{"version": 1, "rows": [...]}``
-- read back on startup when its table is empty, so deleting feedvault.db
+- read back on startup when its table is empty, so deleting feedvlt.db
   loses nothing a rescan cannot find again
 - written at once, not after the delay, when the change left the table
   empty: a file still listing the rows just removed would bring them back
-  at the next start (FeedVault quit or killed within DELAY), since an empty
+  at the next start (FeedVlt quit or killed within DELAY), since an empty
   table is read back
 
 Tags, collections, people and links keep their id in the file and get it
@@ -331,7 +331,7 @@ def changed(name):
     with no further change, or now when the table is empty.
 
     An empty table is read back from its file at the next start, so a file
-    still listing the rows just removed would bring them back if FeedVault
+    still listing the rows just removed would bring them back if FeedVlt
     stopped before the delay ran out. Called after the change is committed
     (in a transaction still open, the emptiness seen might not last: the
     delay then applies)."""

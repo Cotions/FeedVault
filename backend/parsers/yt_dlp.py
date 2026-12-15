@@ -13,7 +13,7 @@ The info JSON is recognized by its keys (``extractor_key``, ``id``,
 writes the playlist's own info JSON (``_type: playlist``) and thumbnail: they
 are claimed and are not a post.
 
-Long YouTube videos belong to ChannelVault: one longer than the config's
+Long YouTube videos belong to VidVlt: one longer than the config's
 ``youtube_max_seconds`` (default 180) is claimed and listed on the Unmatched
 page with that reason, never indexed. The same limit holds for the other
 sites of long videos (LONG_VIDEOS: Twitch, Kick, Bilibili, Vimeo,
@@ -92,7 +92,7 @@ def archive_line(platform, pid):
 
 
 def youtube_max_seconds(cfg=None):
-    """The longest YouTube video FeedVault indexes, from the config."""
+    """The longest YouTube video FeedVlt indexes, from the config."""
     if cfg is None:
         import config
         cfg = config.load()
@@ -297,7 +297,7 @@ def parse_dir(root, dirpath, names):
             duration = d.get("duration")
             if isinstance(duration, (int, float)) and duration > max_seconds:
                 shown = os.path.join(dirpath, media_files[0]) if media_files else path
-                why = "left to ChannelVault" if platform == "youtube" else "not indexed"
+                why = "left to VidVlt" if platform == "youtube" else "not indexed"
                 result.skipped.append((shown, f"{_NAMES[platform]} video longer than "
                                               f"{_minutes(max_seconds)}: {why}"))
                 continue

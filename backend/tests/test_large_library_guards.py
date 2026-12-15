@@ -1,4 +1,4 @@
-"""Cheap guards for what keeps FeedVault usable on a large library on a slow
+"""Cheap guards for what keeps FeedVlt usable on a large library on a slow
 filesystem (a FUSE mount, where every stat is a round trip): a folder is
 read with no stat per file beyond its posts' own, a delete or a restore
 resolves each folder once, the index keeps what those rely on, the

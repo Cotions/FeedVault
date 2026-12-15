@@ -96,10 +96,10 @@ function RootsEditor({ saved, onSaved, msg, setMsg, onDirty }) {
     <div className="card">
       <div className="card-title-row">
         <div className="card-title">Media roots</div>
-        <HelpTip text="Point FeedVault at wherever your download tool writes; subfolders are scanned too. Scanning never modifies them; only deleting from FeedVault moves files, into the trash." />
+        <HelpTip text="Point FeedVlt at wherever your download tool writes; subfolders are scanned too. Scanning never modifies them; only deleting from FeedVlt moves files, into the trash." />
       </div>
       {roots.length === 0 ? (
-        <div className="roots-empty">No media roots yet. Add the folders your download tool writes to below: FeedVault reads them, subfolders too, and never changes them.</div>
+        <div className="roots-empty">No media roots yet. Add the folders your download tool writes to below: FeedVlt reads them, subfolders too, and never changes them.</div>
       ) : (
         <ul className="roots-list">
           {roots.map(r => (
@@ -202,7 +202,7 @@ function LastScan() {
   );
 }
 
-/* A command to run yourself (an install or an update FeedVault cannot do),
+/* A command to run yourself (an install or an update FeedVlt cannot do),
    with a copy button. Never run from here. */
 function CopyCommand({ command }) {
   const toast = useToast();
@@ -370,7 +370,7 @@ function DownloaderRow({ info, saved, test, update, onSaved, shownLog, showLog, 
           {info.found && !info.update.possible && (
             <div className="kv-row">
               <span className="kv-key">update</span>
-              {/* Why FeedVault cannot run it is the same long line for each
+              {/* Why FeedVlt cannot run it is the same long line for each
                   tool: in the title once a command is there to copy. */}
               <span className="kv-val dl-update" title={info.update.command ? info.update.reason : undefined}>
                 {info.update.command ? <CopyCommand command={info.update.command} /> : <span className="dim">{info.update.reason}</span>}
@@ -486,7 +486,7 @@ function DownloadersCard({ saved, onSaved, onDirty, logins = {} }) {
   );
 }
 
-/* Settings → Tools: the one page FeedVault fetches itself, off by
+/* Settings → Tools: the one page FeedVlt fetches itself, off by
    default (backend/biofetch.py, docs/API.md "Link-in-bio import"). */
 function BioImportCard({ on, onSaved }) {
   const [busy, setBusy] = useState(false);
@@ -515,7 +515,7 @@ function BioImportCard({ on, onSaved }) {
     <div className="card" id="bio-import" ref={ref}>
       <div className="card-title">Link-in-bio import</div>
       <p className="page-lede">
-        On a person&rsquo;s page, FeedVault fetches their link-in-bio page (Linktree and the like) once per click and
+        On a person&rsquo;s page, FeedVlt fetches their link-in-bio page (Linktree and the like) once per click and
         adds the accounts and links it lists; nothing else is fetched.
       </p>
       <label className="dl-toggle">
@@ -529,7 +529,7 @@ function BioImportCard({ on, onSaved }) {
 
 /* Settings → Tools → Open links in (docs/API.md "Opening a link
    elsewhere"): where a click on a saved link opens it. This browser (a
-   plain link, as always), or a browser FeedVault starts on it, one of its
+   plain link, as always), or a browser FeedVlt starts on it, one of its
    profiles, a private window. Only the installed browsers are offered
    (GET /api/open/browsers); a saved one that is gone since stays shown,
    marked, and opening a link then says so. Saved at once, like the
@@ -577,7 +577,7 @@ function OpenLinksCard({ saved, onSaved }) {
       <div className="card-title">Open links in</div>
       <p className="page-lede">
         Where a click on a saved link opens it (on Links, a person&rsquo;s page and in search). This browser opens a
-        new tab here. Another browser, one of its profiles, or a private window: FeedVault starts that browser on
+        new tab here. Another browser, one of its profiles, or a private window: FeedVlt starts that browser on
         the link. Ctrl-click or a middle click still opens a tab here, and each link&rsquo;s Open in&hellip; button
         opens it elsewhere once.
       </p>
@@ -624,7 +624,7 @@ function OpenLinksCard({ saved, onSaved }) {
 
 /* Settings → Sync → Profile only (#218): the platforms whose sources are
    shown as theirs and never downloaded, unless a source's own Download
-   says always. One switch per platform FeedVault knows (routed, or of a
+   says always. One switch per platform FeedVlt knows (routed, or of a
    source), and a field for another (a site no downloader takes yet).
    Saved at once, like the switches above. */
 const PLATFORM_NAME = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
@@ -727,7 +727,7 @@ function SchedulesCard({ paused, onSaved }) {
 
 /* Settings → Sync: desktop notifications, off by default. The browser is
    asked for permission only here, when the switch is turned on. With no
-   tab showing them, FeedVault uses notify-send when it is installed. */
+   tab showing them, FeedVlt uses notify-send when it is installed. */
 function DesktopCard({ on, onSaved }) {
   const { started } = useJobs();               // the poll learns the setting now
   const [busy, setBusy] = useState(false);
@@ -756,7 +756,7 @@ function DesktopCard({ on, onSaved }) {
     <div className="card">
       <div className="card-title">Desktop notifications</div>
       <p className="page-lede">
-        A sync that brings new posts or fails pops up on your desktop: from an open FeedVault tab, or from
+        A sync that brings new posts or fails pops up on your desktop: from an open FeedVlt tab, or from
         notify-send with none open.
       </p>
       <label className="dl-toggle">
@@ -764,7 +764,7 @@ function DesktopCard({ on, onSaved }) {
         <span>Show desktop notifications</span>
       </label>
       {on && permission === "denied" && (
-        <div className="msg err" role="status">This browser blocked them for FeedVault: allow them in its site settings. notify-send still works with no tab open.</div>
+        <div className="msg err" role="status">This browser blocked them for FeedVlt: allow them in its site settings. notify-send still works with no tab open.</div>
       )}
       {on && permission === "unsupported" && (
         <div className="dim">This browser has no desktop notifications: notify-send shows them with no tab open.</div>
@@ -774,7 +774,7 @@ function DesktopCard({ on, onSaved }) {
   );
 }
 
-/* How instaloader reaches Instagram when FeedVault syncs a source. FeedVault
+/* How instaloader reaches Instagram when FeedVlt syncs a source. FeedVlt
    only passes a browser's name, a browser profile's folder or a user name on;
    instaloader does the rest. */
 function InstaloaderCard({ saved, onSaved, onDirty }) {
@@ -816,7 +816,7 @@ function InstaloaderCard({ saved, onSaved, onDirty }) {
     <div className="card">
       <div className="card-title">Instagram sync (instaloader)</div>
       <p className="page-lede">
-        How instaloader signs in when you click Sync on a source. FeedVault only passes on the browser's
+        How instaloader signs in when you click Sync on a source. FeedVlt only passes on the browser's
         name, the folder of the browser profile you pick, or your user name: it never sees, reads or stores
         your cookies, password or session file.
       </p>
@@ -845,7 +845,7 @@ function InstaloaderCard({ saved, onSaved, onDirty }) {
             <input type="radio" name="insta-mode" value="login" checked={mode === "login"} onChange={() => setMode("login")} />
             <span>
               <b>Use a saved instaloader session</b>
-              <span className="creator-sub">Run <code>instaloader --login your_name</code> once in a terminal; instaloader keeps its own session file and syncs reuse it (<code>--login</code>). FeedVault never asks for a password: without that file, syncs fail with &ldquo;login needed&rdquo;.</span>
+              <span className="creator-sub">Run <code>instaloader --login your_name</code> once in a terminal; instaloader keeps its own session file and syncs reuse it (<code>--login</code>). FeedVlt never asks for a password: without that file, syncs fail with &ldquo;login needed&rdquo;.</span>
             </span>
           </label>
           {mode === "login" && (
@@ -875,7 +875,7 @@ function InstaloaderCard({ saved, onSaved, onDirty }) {
 const METADATA_MODES = {
   instaloader: [
     ["full", "Full", "Instagram's whole answer beside each post, compressed (.json.xz)."],
-    ["slim", "Slim", "The same, slimmed to what FeedVault reads (a few hundred bytes) as each sync or save ends."],
+    ["slim", "Slim", "The same, slimmed to what FeedVlt reads (a few hundred bytes) as each sync or save ends."],
     ["none", "None", "Media only, named with the date and shortcode (no .json.xz, no caption .txt). Lost: captions, "
       + "hashtags, counts, location, the numeric account id (the folder is the account), stories show as posts."],
   ],
@@ -899,7 +899,7 @@ const METADATA_MODES = {
    first job counts them and changes nothing, the dialog says what goes
    for good, a second job does it. Both are read from the shared jobs
    poll, so they survive leaving the page. ``current``: {tool: mode}. */
-/* ``ffmpeg``: whether FeedVault finds one: yt-dlp's none embeds with it. */
+/* ``ffmpeg``: whether FeedVlt finds one: yt-dlp's none embeds with it. */
 function MetadataCard({ current, ffmpeg = true, onSaved }) {
   const { list, started } = useJobs();
   const [busy,   setBusy]   = useState(false);
@@ -1024,7 +1024,7 @@ function MetadataCard({ current, ffmpeg = true, onSaved }) {
           {found?.failures ? ` ${plural(found.failures, "file")} could not be read and will be left as ${found.failures === 1 ? "it is" : "they are"}.` : ""}
         </p>
         <p>
-          Each is rewritten compressed, holding only what FeedVault reads: the post&rsquo;s id, date, author, caption,
+          Each is rewritten compressed, holding only what FeedVlt reads: the post&rsquo;s id, date, author, caption,
           counts and location, or a profile&rsquo;s bio and links. The rest of what Instagram sent is removed: picture
           and video addresses, a carousel&rsquo;s items, tagged accounts, comment previews, the iPhone copy of it all.
         </p>
@@ -1373,7 +1373,7 @@ const PAUSE_TEXT = {
   "yt-dlp": "seconds, so TikTok and YouTube do not see profiles fetched back to back",
 };
 
-/* How gallery-dl or yt-dlp reaches the sites when FeedVault syncs a source:
+/* How gallery-dl or yt-dlp reaches the sites when FeedVlt syncs a source:
    anonymously, or with a browser's cookies, which the tool reads itself; and
    the pause between two of its syncs. yt-dlp's card also has the YouTube
    length limit. */
@@ -1427,7 +1427,7 @@ function CookiesCard({ tool, saved, maxSeconds, onSaved, msg, setMsg, onDirty })
     <div className="card">
       <div className="card-title">{title}</div>
       <p className="page-lede">
-        How {tool} signs in when you click Sync on a source. FeedVault only passes on the browser&rsquo;s
+        How {tool} signs in when you click Sync on a source. FeedVlt only passes on the browser&rsquo;s
         name and the folder of the browser profile you pick: it never sees, reads or stores your cookies or
         credentials.
       </p>
@@ -1448,7 +1448,7 @@ function CookiesCard({ tool, saved, maxSeconds, onSaved, msg, setMsg, onDirty })
               <span className="creator-sub">
                 {tool} reads the cookies of the browser where you are logged in to {sites} (<code>--cookies-from-browser</code>).
                 Close that browser first if it fails.
-                {youtube && <> yt-dlp copies the cookies it used into each video&rsquo;s <code>.info.json</code>; FeedVault
+                {youtube && <> yt-dlp copies the cookies it used into each video&rsquo;s <code>.info.json</code>; FeedVlt
                   removes them from the files right after each sync.</>}
               </span>
             </span>
@@ -1470,7 +1470,7 @@ function CookiesCard({ tool, saved, maxSeconds, onSaved, msg, setMsg, onDirty })
             <b>Ignore my {tool} config</b>
             <span className="creator-sub">
               Syncs skip your own {tool} config files (<code>{IGNORE_FLAG[tool]}</code>). A config can change where files
-              go or how they are named, turn off the metadata FeedVault reads, or run commands after each download. Off by
+              go or how they are named, turn off the metadata FeedVlt reads, or run commands after each download. Off by
               default: logins and cookies kept there are skipped too.
             </span>
           </span>
@@ -1480,7 +1480,7 @@ function CookiesCard({ tool, saved, maxSeconds, onSaved, msg, setMsg, onDirty })
             <span>Longest YouTube video</span>
             <input type="text" inputMode="numeric" className="insta-input" aria-label="Longest YouTube video in seconds"
                    value={longest} onChange={e => { setLongest(e.target.value); setMsg(null); }} />
-            <span className="dim">seconds; longer ones are not downloaded nor indexed (left to ChannelVault)</span>
+            <span className="dim">seconds; longer ones are not downloaded nor indexed (left to VidVlt)</span>
           </label>
         )}
         <div>
@@ -1495,7 +1495,7 @@ function CookiesCard({ tool, saved, maxSeconds, onSaved, msg, setMsg, onDirty })
   );
 }
 
-/* Info JSONs written before FeedVault removed the cookies after each sync:
+/* Info JSONs written before FeedVlt removed the cookies after each sync:
    counted first (a dry run), then cleaned once confirmed. */
 function InfoJsonCookies() {
   const [found,   setFound]   = useState(null);   // the dry run's answer, while the dialog is open
@@ -1537,7 +1537,7 @@ function InfoJsonCookies() {
   return (
     <div className="info-cookies">
       <p className="page-lede">
-        Videos synced with cookies before FeedVault did this still have them in their <code>.info.json</code>.
+        Videos synced with cookies before FeedVlt did this still have them in their <code>.info.json</code>.
         This looks through every yt-dlp info JSON under your media roots and counts those first.
       </p>
       <div className="settings-actions">
@@ -1947,7 +1947,7 @@ export default function Settings({ onQuit }) {
             <div className="settings-quit-wrap">
               {quitAsk ? (
                 <div className="settings-quit-ask">
-                  <span>Stop FeedVault?</span>
+                  <span>Stop FeedVlt?</span>
                   <button type="button" className="btn-secondary" onClick={() => setQuitAsk(false)}>Cancel</button>
                   <button type="button" ref={quitRef} className="btn-danger" onClick={onQuit}>Quit</button>
                 </div>
@@ -2039,13 +2039,13 @@ export default function Settings({ onQuit }) {
                 <div className="card">
                   <div className="card-title">Browser userscript</div>
                   <p className="page-lede">
-                    Adds a small movable FeedVault bubble on Instagram, X and TikTok (Save post, Add
+                    Adds a small movable FeedVlt bubble on Instagram, X and TikTok (Save post, Add
                     profile, Sync now), a Save on grid tiles, and marks the posts you already have. It needs <a href="https://www.tampermonkey.net/" className="text-link" target="_blank" rel="noopener noreferrer">Tampermonkey</a> or <a href="https://violentmonkey.github.io/" className="text-link" target="_blank" rel="noopener noreferrer">Violentmonkey</a> in your browser.
-                    Installed from here, it talks to this instance, and replaces a FeedVault userscript
+                    Installed from here, it talks to this instance, and replaces a FeedVlt userscript
                     installed from another port.
                   </p>
                   {/* A server route, not a dashboard page: a plain link, which the extension takes over. */}
-                  <a href="/userscript/feedvault.user.js" className="btn-secondary" target="_blank" rel="noopener noreferrer">
+                  <a href="/userscript/feedvlt.user.js" className="btn-secondary" target="_blank" rel="noopener noreferrer">
                     <Icon name="download" size={14} />Install the browser userscript
                   </a>
                 </div>

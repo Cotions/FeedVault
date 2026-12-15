@@ -367,7 +367,7 @@ def test_mixed_folder_trash_and_restore_take_both_files(env, client):
     r = post(client, "/api/delete", {"posts": all_ids})
     assert sorted(r["posts"]) == all_ids and r["errors"] == [] and r["files"] == len(before)
     assert os.listdir(folder) == []
-    assert sorted(os.listdir(env["media"] / ".feedvault-trash" / "carol.cooks")) == before
+    assert sorted(os.listdir(env["media"] / ".feedvlt-trash" / "carol.cooks")) == before
     assert ids(client) == [] and scan(env)["added"] == 0
     r = post(client, "/api/trash/restore", {"posts": all_ids})
     assert sorted(r["posts"]) == all_ids and r["errors"] == []
@@ -914,7 +914,7 @@ def test_symlinks_are_never_followed(env, client, runner, tmp_path):
 def test_a_media_root_that_is_a_link_is_the_users_choice_and_the_trash_is_left(env, client, runner, tmp_path):
     real = tmp_path / "disk"
     base = write_post(real / "carol.cooks", "LINKED00001", TS, CAROL, "image")
-    trashed = write_post(real / ".feedvault-trash" / "carol.cooks", "TRASHED0001", TS + DAY, CAROL, "image")
+    trashed = write_post(real / ".feedvlt-trash" / "carol.cooks", "TRASHED0001", TS + DAY, CAROL, "image")
     hidden = write_post(real / ".hidden", "HIDDEN00001", TS + 2 * DAY, CAROL, "image")
     os.symlink(real, tmp_path / "link")
     set_config(media_roots=[str(tmp_path / "link")])
@@ -1030,12 +1030,12 @@ def test_a_job_kind_that_runs_in_the_app(env, runner):
         return "done", {"got": params.get("how")}, "all done"
 
     jobs.register("test-inside", label="inside", params={"how": {"type": "text", "required": False}}, group="test",
-                  build=lambda p: {"tool": "feedvault", "args": ["test-inside"]}, run=work)
+                  build=lambda p: {"tool": "feedvlt", "args": ["test-inside"]}, run=work)
     try:
         job = ended(jobs.submit("test-inside", {"how": "fine"})["id"])
         assert (job["state"], job["result"], job["message"]) == ("done", {"got": "fine"}, "all done")
-        assert job["argv"] == ["feedvault", "test-inside"]
-        assert [ln["text"] for ln in jobs.log(job["id"])["lines"]] == ["[feedvault] working"]
+        assert job["argv"] == ["feedvlt", "test-inside"]
+        assert [ln["text"] for ln in jobs.log(job["id"])["lines"]] == ["[feedvlt] working"]
         job = ended(jobs.submit("test-inside", {"how": "raise"})["id"])
         assert (job["state"], job["message"]) == ("failed", "it broke")
         job = jobs.submit("test-inside", {"how": "wait"})
@@ -1046,7 +1046,7 @@ def test_a_job_kind_that_runs_in_the_app(env, runner):
         reached.clear()
         job = jobs.submit("test-inside", {"how": "wait"})
         assert reached.wait(10)
-        jobs.shutdown()                                           # FeedVault closing: told, and waited for
+        jobs.shutdown()                                           # FeedVlt closing: told, and waited for
         job = jobs.get(job["id"])
         assert job["state"] == "interrupted"
     finally:

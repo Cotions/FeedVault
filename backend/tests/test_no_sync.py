@@ -1,4 +1,4 @@
-"""Don't sync (#189, nosync.py): a person or an account FeedVault never
+"""Don't sync (#189, nosync.py): a person or an account FeedVlt never
 downloads from. No source suggestion, no new source, no Sync, no Sync all,
 no schedule; a source it has already is kept; the library is unchanged.
 No tool runs here: jobs.submit is a recorder."""

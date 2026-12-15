@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Starts the FeedVault MCP server on stdio. The first run makes mcp/venv and
+# Starts the FeedVlt MCP server on stdio. The first run makes mcp/venv and
 # installs mcp/requirements.txt into it (the backend's venv is not touched).
-# FEEDVAULT_URL: FeedVault's address, http on a loopback host only
+# FEEDVLT_URL: FeedVlt's address, http on a loopback host only
 # (default http://127.0.0.1:3380).
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

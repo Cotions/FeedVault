@@ -1,7 +1,7 @@
 """Browser profiles: which of a browser's profiles a cookies session names.
 
 A cookies session may carry ``"profile"`` (sources.clean_session). Without
-it the tool picks a profile on its own; with it FeedVault finds that
+it the tool picks a profile on its own; with it FeedVlt finds that
 profile's folder when the command is built and hands the folder on:
 
 - Firefox: the profile's name as in Firefox's ``profiles.ini`` (``Name=``

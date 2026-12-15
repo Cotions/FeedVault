@@ -27,9 +27,9 @@ import sources
 import userdata
 
 # Folders that never hold posts but may hold images (icons in packages).
-# (Dot-folders, including FeedVault's own .feedvault-trash, are skipped too.)
+# (Dot-folders, including FeedVlt's own .feedvlt-trash, are skipped too.)
 _SKIP_DIRS = {"venv", "node_modules", "__pycache__", "site-packages"}
-TRASH_NAME = ".feedvault-trash"                # trash.py's trash folder, in each root
+TRASH_NAME = ".feedvlt-trash"                # trash.py's trash folder, in each root
 LEADS_OUT = "a symlink that leads out of the media roots (or into a trash): not indexed"
 
 _lock = threading.Lock()
@@ -282,7 +282,7 @@ def _scan(roots):
         restored = _finish_restores(roots)
         # Building the index, or a root's part of it, from nothing: what it
         # finds is not new. Noted in the database until the build ends, so the
-        # scan after one that was cut short (FeedVault killed, the machine off)
+        # scan after one that was cut short (FeedVlt killed, the machine off)
         # goes on building it, instead of finding the rest new.
         fresh = {root: nothing_under(conn, root) or _building(conn, root) for root in roots}
         with conn:
@@ -744,7 +744,7 @@ def _mark_missing(conn, seen_meta, roots=()):
 
     A post whose metadata file is in a trash folder, moved there as this
     post's (its manifest line says so), is dropped from the index instead,
-    as the deletion would have done: FeedVault was stopped halfway through
+    as the deletion would have done: FeedVlt was stopped halfway through
     one, after the files moved but before the index was told."""
     newly, trashed = 0, []
     unseen = [r for r in conn.execute("SELECT id, meta_path, missing FROM posts").fetchall()

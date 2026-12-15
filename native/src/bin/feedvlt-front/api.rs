@@ -13,7 +13,7 @@
 //!
 //! Anything this side is not sure of goes to the backend as before:
 //! another method, a request the backend's checks would refuse (a foreign
-//! Host or Origin, no X-FeedVault), a header beyond If-None-Match and a
+//! Host or Origin, no X-FeedVlt), a header beyond If-None-Match and a
 //! plain Accept-Encoding, odd parameters (api_posts::filters), and any
 //! error. The cache never outlives a write (api_db.rs).
 
@@ -228,7 +228,7 @@ fn asked(req: &Request<Incoming>) -> Option<(Option<String>, bool)> {
         return None;
     }
     // Present and not empty, once (app._origin_guard).
-    if one(req, "x-feedvault").ok()?.map_or(true, str::is_empty) {
+    if one(req, "x-feedvlt").ok()?.map_or(true, str::is_empty) {
         return None;
     }
     if werk::foreign_origin(one(req, "origin").ok()?, one(req, "sec-fetch-site").ok()?) {

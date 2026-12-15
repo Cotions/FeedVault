@@ -378,7 +378,7 @@ mod tests {
 
     #[test]
     fn trash_messages() {
-        let line = r#"{"trash": {"roots": ["/a"], "manifests": [["/a/.feedvault-trash/.manifest.jsonl", [1700000000123456789, 10, 42]], ["/b/m", null]], "files": 3, "bytes": 99}}"#;
+        let line = r#"{"trash": {"roots": ["/a"], "manifests": [["/a/.feedvlt-trash/.manifest.jsonl", [1700000000123456789, 10, 42]], ["/b/m", null]], "files": 3, "bytes": 99}}"#;
         let t = parse_trash(&serde_json::from_str::<serde_json::Value>(line).unwrap()["trash"]).unwrap();
         assert_eq!(t.roots, vec!["/a".to_string()]);
         assert_eq!(t.manifests[0].1, Some((1700000000123456789, 10, 42)));

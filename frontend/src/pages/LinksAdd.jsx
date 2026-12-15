@@ -40,7 +40,7 @@ export default function LinksAdd() {
 
   useEffect(() => {
     const was = document.title;
-    document.title = "Add a link · FeedVault";
+    document.title = "Add a link · FeedVlt";
     return () => { document.title = was; };
   }, []);
 

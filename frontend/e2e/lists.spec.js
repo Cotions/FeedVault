@@ -84,7 +84,7 @@ test.describe("Unmatched, 3,000 files", () => {
 test.describe("Unmatched, 500 files in runs of different lengths", () => {
   // As a large vault lists them: copies with long paths and long reasons
   // first, then loose files with short ones, then long videos.
-  const root = "/tmp/feedvault-vault-of-some-length/vault/media";
+  const root = "/tmp/feedvlt-vault-of-some-length/vault/media";
   const file = i => i < 160 ? {
     path: `${root}/gallery-dl/twitter/fog_meadow${i}/18000000000000${String(i).padStart(5, "0")}_1.jpg.json`,
     reason: `duplicate of twitter:18000000000000${String(i).padStart(5, "0")} (${root}/gallery-dl/twitter/bridge_glaze${i}/18000000000000${String(i).padStart(5, "0")}.json)`,
@@ -92,7 +92,7 @@ test.describe("Unmatched, 500 files in runs of different lengths", () => {
     path: `${root}/loose files/IMG_${String(i).padStart(5, "0")}.png`, reason: "no metadata file for this media",
   } : {
     path: `${root}/youtube/willow_meadow${i}/@willow_meadow${i}-20171008-L00000${i}.webm`,
-    reason: "YouTube video longer than 3 min: left to ChannelVault",
+    reason: "YouTube video longer than 3 min: left to VidVlt",
   };
   test.beforeEach(async ({ page }) => {
     await page.route(onPath("/api/unmatched"), route => route.fulfill({

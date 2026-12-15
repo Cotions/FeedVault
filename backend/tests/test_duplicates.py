@@ -565,7 +565,7 @@ def test_resolve_keep_post_trashes_the_copy_and_restores(env, client):
     assert r["ok"] and r["resolved"] == [g["id"]] and r["skipped"] == [] and r["errors"] == []
     assert r["posts"] == [] and r["copies"] == [g["members"][1]["copy_id"]]
     assert r["files"] == len(copy_files) and os.listdir(env["media"] / "alicee") == []
-    assert sorted(os.listdir(env["media"] / ".feedvault-trash" / "alicee")) == copy_files
+    assert sorted(os.listdir(env["media"] / ".feedvlt-trash" / "alicee")) == copy_files
     assert listing(client)["total"] == 0 and copies() == [] and db.unmatched(db.connect()) == []
     assert client.get("/api/posts/instagram/P1", headers=H).status_code == 200
     # the Trash page lists the copy on its own, and restores it as a copy

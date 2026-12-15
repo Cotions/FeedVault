@@ -226,7 +226,7 @@ def test_the_route_needs_the_header_and_sends_no_path(env, client):
     delete(client, "instagram:P1", page="review")
     assert client.get("/api/trash/history").status_code == 403
     text = client.get("/api/trash/history", headers=H).get_data(as_text=True)
-    assert str(env["media"]) not in text and str(env["tmp"]) not in text and ".feedvault-trash" not in text
+    assert str(env["media"]) not in text and str(env["tmp"]) not in text and ".feedvlt-trash" not in text
     assert not any(c in line for line in open(log_path()) for c in (str(env["media"]), "alice/"))
 
 

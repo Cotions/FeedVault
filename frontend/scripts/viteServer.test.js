@@ -1,5 +1,5 @@
 // The Vite dev server (#73): no CORS for other localhost pages, no other port;
-// its proxy follows FEEDVAULT_PORT (#100).
+// its proxy follows FEEDVLT_PORT (#100).
 // Only this Vite server is asked, for its own files: never /api, so nothing
 // reaches the backend it proxies to.
 import { test } from "node:test";
@@ -38,7 +38,7 @@ test("a page on another localhost port gets no CORS answer", async () => {
     const preflight = await fetch(`http://127.0.0.1:${port}/@vite/client`, {
       method: "OPTIONS",
       headers: { Origin: origin, "Access-Control-Request-Method": "GET",
-                 "Access-Control-Request-Headers": "x-feedvault" },
+                 "Access-Control-Request-Headers": "x-feedvlt" },
     });
     assert.equal(preflight.headers.get("access-control-allow-origin"), null);
     assert.equal(preflight.headers.get("access-control-allow-headers"), null);
@@ -60,35 +60,35 @@ test("a port in use stops the dev server instead of picking another", async () =
   }
 });
 
-// The proxy goes to the backend's port, FEEDVAULT_PORT (#100), never to 3380
+// The proxy goes to the backend's port, FEEDVLT_PORT (#100), never to 3380
 // when another port is set. The config is only loaded: nothing listens or
 // sends a request.
 async function proxyTargets(port) {
-  const saved = process.env.FEEDVAULT_PORT;
-  if (port === undefined) delete process.env.FEEDVAULT_PORT;
-  else process.env.FEEDVAULT_PORT = port;
+  const saved = process.env.FEEDVLT_PORT;
+  if (port === undefined) delete process.env.FEEDVLT_PORT;
+  else process.env.FEEDVLT_PORT = port;
   try {
     const loaded = await loadConfigFromFile({ command: "serve", mode: "development" }, undefined, root, "silent");
     return Object.values(loaded.config.server.proxy).map(p => p.target);
   } finally {
-    if (saved === undefined) delete process.env.FEEDVAULT_PORT;
-    else process.env.FEEDVAULT_PORT = saved;
+    if (saved === undefined) delete process.env.FEEDVLT_PORT;
+    else process.env.FEEDVLT_PORT = saved;
   }
 }
 
-test("every proxy goes to FEEDVAULT_PORT when it is set", async () => {
+test("every proxy goes to FEEDVLT_PORT when it is set", async () => {
   const targets = await proxyTargets("4000");
   assert.equal(targets.length, 4);
   for (const target of targets) assert.equal(target, "http://127.0.0.1:4000");
 });
 
-test("every proxy goes to 3380 when FEEDVAULT_PORT is unset", async () => {
+test("every proxy goes to 3380 when FEEDVLT_PORT is unset", async () => {
   for (const target of await proxyTargets(undefined)) assert.equal(target, "http://127.0.0.1:3380");
 });
 
-test("an invalid FEEDVAULT_PORT stops the config instead of falling back to 3380", async () => {
+test("an invalid FEEDVLT_PORT stops the config instead of falling back to 3380", async () => {
   for (const bad of ["", "abc", "0", "65536", "99999", "-1", "4000x", " 4000", "4000.5", "1e3", "123456"]) {
-    await assert.rejects(proxyTargets(bad), /FEEDVAULT_PORT must be a port number from 1 to 65535/, bad);
+    await assert.rejects(proxyTargets(bad), /FEEDVLT_PORT must be a port number from 1 to 65535/, bad);
   }
 });
 

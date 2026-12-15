@@ -176,7 +176,7 @@ def app_bio_off():
 
 def test_header_and_host_still_required(on):
     r = on.post("/api/links/import", json={"page_url": PAGE, "links": SENT}, headers={"Origin": "https://linktr.ee"})
-    assert r.status_code == 403 and r.get_json()["error"] == "missing X-FeedVault header"
+    assert r.status_code == 403 and r.get_json()["error"] == "missing X-FeedVlt header"
     r = on.post("/api/links/import", json={"page_url": PAGE, "links": SENT}, headers={**IG, "Host": "evil.example"})
     assert r.status_code == 403 and r.get_json()["error"] == "forbidden host"
     assert on.get("/api/links/people", headers={"Origin": "https://linktr.ee"}).status_code == 403

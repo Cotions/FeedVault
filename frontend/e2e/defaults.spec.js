@@ -8,7 +8,7 @@
 // presets; nothing is synced.
 import { test, expect, idle, checkLayout, formatFindings, menuItem, pickPreset, presetButton } from "./fixtures.js";
 
-const H = { "X-FeedVault": "1" };
+const H = { "X-FeedVlt": "1" };
 const NAME = "E2E videos weekly";
 
 const twitter = async request => (await (await request.get("/api/config", { headers: H })).json())

@@ -1,7 +1,7 @@
 # yt-dlp fixtures
 
 Info JSON as yt-dlp 2026.08.19 writes it, one folder per case, files named
-with FeedVault's sync template `%(uploader_id)s-%(upload_date)s-%(id)s.%(ext)s`.
+with FeedVlt's sync template `%(uploader_id)s-%(upload_date)s-%(id)s.%(ext)s`.
 Tests copy a folder and create a tiny video and thumbnail next to each JSON
 (`fakes.yt_dlp_case`); no downloaded media is committed.
 
@@ -21,5 +21,5 @@ cleared and counters replaced. Key sets, value types, dates, `duration`,
 | `youtube/short` | the first item of a channel's Shorts tab (`media_type: short`, 5 s) and the tab's own playlist info JSON (`_type: playlist`, `YoutubeTab`, `NA` for its date) | `.webp`, the playlist's `.jpg` |
 | `youtube/video` | a regular 19 s video: `uploader_id` is the `@handle`, `channel_id` the `UC…` id | `.webp` |
 
-Long videos (the ChannelVault rule) are the `youtube/video` JSON with a
+Long videos (the VidVlt rule) are the `youtube/video` JSON with a
 larger `duration`, set in the test.

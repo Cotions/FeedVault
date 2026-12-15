@@ -1,4 +1,4 @@
-"""The frozen app (bundle.sh, packaging/feedvault.spec): what the backend
+"""The frozen app (bundle.sh, packaging/feedvlt.spec): what the backend
 finds in the bundle rather than the repo, and the environment it leaves to
 the programs it starts. Nothing here builds or runs a binary:
 scripts/smoke_test.sh does that, in CI."""
@@ -44,26 +44,26 @@ def test_frozen_dashboard_and_userscript_are_served_from_the_bundle(frozen, clie
     (frozen / "static" / "index.html").write_text("<!doctype html>bundled")
     (frozen / "static" / "assets" / "font.woff2").write_bytes(b"wOF2")
     (frozen / "userscript").mkdir()
-    (frozen / "userscript" / "feedvault.user.js").write_text(
-        '// @updateURL    http://localhost:3380/userscript/feedvault.user.js\n'
+    (frozen / "userscript" / "feedvlt.user.js").write_text(
+        '// @updateURL    http://localhost:3380/userscript/feedvlt.user.js\n'
         'const API_BASE = "http://localhost:3380";\n')
     monkeypatch.setattr(config, "PORT", 3392)
     assert client.get("/").data == b"<!doctype html>bundled"
     assert client.get("/people/1").data == b"<!doctype html>bundled"
     assert client.get("/assets/font.woff2").data == b"wOF2"
-    text = client.get("/userscript/feedvault.user.js").get_data(as_text=True)
-    assert text == ('// @updateURL    http://localhost:3392/userscript/feedvault.user.js\n'
+    text = client.get("/userscript/feedvlt.user.js").get_data(as_text=True)
+    assert text == ('// @updateURL    http://localhost:3392/userscript/feedvlt.user.js\n'
                     'const API_BASE = "http://localhost:3392";\n')
 
 
 def test_frozen_without_its_userscript_is_a_404(frozen, client):
-    assert client.get("/userscript/feedvault.user.js").status_code == 404
+    assert client.get("/userscript/feedvlt.user.js").status_code == 404
 
 
 def test_the_spec_bundles_what_the_backend_looks_for():
     """Every folder asked of the bundle (config.bundled, static_dir) is one
     of the spec's datas."""
-    with open(os.path.join(REPO, "packaging", "feedvault.spec"), encoding="utf-8") as f:
+    with open(os.path.join(REPO, "packaging", "feedvlt.spec"), encoding="utf-8") as f:
         dests = set(re.findall(r'^    \(.*, "([a-z]+)"\),$', f.read(), re.M))
     asked = {"static"}
     for name in sorted(os.listdir(os.path.join(REPO, "backend"))):

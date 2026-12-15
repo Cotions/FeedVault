@@ -76,7 +76,7 @@ export default function Unmatched() {
     <PageFrame>
       <PageHeader
         title="Unmatched"
-        help="Files inside your media roots that no parser could attach to a post. FeedVault never guesses where they belong, and never moves or deletes them: they are listed here so nothing goes missing silently."
+        help="Files inside your media roots that no parser could attach to a post. FeedVlt never guesses where they belong, and never moves or deletes them: they are listed here so nothing goes missing silently."
         sub={!data ? "…" : all.length === 0 ? null : query.trim() ? `${fmtInt(rows.length)} of ${files(all.length)} · ${fmtBytes(bytes)}`
           : `${files(all.length)} · ${fmtBytes(bytes)}`}
         actions={all.length > 8 && (
@@ -98,7 +98,7 @@ export default function Unmatched() {
         ) : all.length === 0 ? (
           <div className="empty">
             Every file is attached to a post. A file in your media roots that no parser can attach to a post
-            shows up here: FeedVault never guesses where it belongs, and never moves or deletes it.
+            shows up here: FeedVlt never guesses where it belongs, and never moves or deletes it.
           </div>
         ) : rows.length === 0 ? (
           <div className="empty">No file matches.</div>

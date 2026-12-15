@@ -4,7 +4,7 @@ The scan held db.write_lock for its whole run, so a Trash click during a big
 rescan waited for it, and failed after 30 s. It now holds the lock folder by
 folder; these check that a delete, a restore or a copy's delete made between
 two folders goes through at once, that the index the scan leaves is the one
-a scan after them would leave, and that a FeedVault killed mid-scan, after
+a scan after them would leave, and that a FeedVlt killed mid-scan, after
 such a delete, loses nothing.
 """
 import json

@@ -174,10 +174,10 @@ export function LinkForm({
 
 /* The "Download" checkbox of every form that adds links (a link's form,
    the quick-add, Import many): ticked, what is added is a download, to do.
-   FeedVault never downloads it: another app does. */
+   FeedVlt never downloads it: another app does. */
 export function DownloadCheck({ checked, onChange, disabled = false }) {
   return (
-    <label className="link-dl-check" title="A link to download with another app: it goes to Downloads, to do. FeedVault never downloads it.">
+    <label className="link-dl-check" title="A link to download with another app: it goes to Downloads, to do. FeedVlt never downloads it.">
       <input type="checkbox" checked={checked} disabled={disabled} aria-label="Download later" onChange={e => onChange(e.target.checked)} />
       <span>Download later</span>
       <span className="link-dl-check-hint dim">(with another app)</span>
@@ -243,7 +243,7 @@ const PEOPLE_SHOWN = 2;
    person's page, whose groups say it). Downloaded, the row is dimmed and
    says "Downloaded"; still to do, it says "To download" only where
    downloads are mixed with other links (``mixed``: Unsorted, a search).
-   FeedVault never downloads it: the states are the user's notes for
+   FeedVlt never downloads it: the states are the user's notes for
    another app.
 
    On the Links page: ``select`` ({ checked, onClick(event) }, in select
@@ -252,7 +252,7 @@ const PEOPLE_SHOWN = 2;
 
    Where it opens (docs/API.md "Opening a link elsewhere"): with a default
    set in Settings (Open links in), a plain left click on the title (Enter
-   too) asks FeedVault to start that browser on it (POST /api/open, the
+   too) asks FeedVlt to start that browser on it (POST /api/open, the
    saved default) in place of following it; a middle click, Ctrl/Cmd- or
    Shift-click stay the browser's own (a tab or a window here). The menu's
    "Open in" group (when another browser is installed) offers each
@@ -323,7 +323,7 @@ export function LinkRow({
     },
     onDownload && (state === "none"
       ? { label: "Move to Downloads", icon: "download", disabled: busy, onSelect: () => onDownload(l, true),
-          title: "A link to download with another app: FeedVault only keeps the note" }
+          title: "A link to download with another app: FeedVlt only keeps the note" }
       : { label: "Not a download", icon: "link", disabled: busy, onSelect: () => onDownload(l, false),
           title: "Back among the other links" }),
     onDone && state === "todo" && { label: "Mark downloaded", icon: "check", disabled: busy, onSelect: () => onDone(l, true) },
@@ -388,7 +388,7 @@ export function LinkRow({
             </span>
           )}
           {todoHere && (
-            <span className="chip link-dl-mark" title="To download, with another app: FeedVault never downloads it">
+            <span className="chip link-dl-mark" title="To download, with another app: FeedVlt never downloads it">
               <Icon name="download" size={11} />To download
             </span>
           )}

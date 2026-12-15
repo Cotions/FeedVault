@@ -1,6 +1,6 @@
 """Downloaders: is each tool there, which version, how it was installed.
 
-For instaloader, gallery-dl, yt-dlp and ffmpeg: the executable FeedVault
+For instaloader, gallery-dl, yt-dlp and ffmpeg: the executable FeedVlt
 would run (jobs.tool_path: the path set in Settings, else PATH), its version
 (its own ``--version``, argv only, a short timeout) and how it is installed,
 read from where the file really is (symlinks followed, as pipx links its
@@ -206,7 +206,7 @@ def fetch_latest(name):
     PACKAGES' values. The answer must come within PYPI_TIMEOUT, be at most
     PYPI_MAX bytes of JSON, and its ``info.version`` look like a version."""
     request = urllib.request.Request(PYPI_URL.format(name), headers={
-        "Accept": "application/json", "User-Agent": f"FeedVault/{config.__version__}"})
+        "Accept": "application/json", "User-Agent": f"FeedVlt/{config.__version__}"})
     deadline = time.monotonic() + PYPI_TIMEOUT
     chunks, size = [], 0
     try:
@@ -476,7 +476,7 @@ def cookies_message(info):
     lacks = f"instaloader cannot read a browser's cookies: its {COOKIES_MODULE} module is not installed"
     if info["install"] in ("venv", "pipx"):
         return f"{lacks}. Run: {cookies_command(info)}"
-    return (f"{lacks}, and FeedVault cannot add it to this install. Run: {cookies_command(info)} "
+    return (f"{lacks}, and FeedVlt cannot add it to this install. Run: {cookies_command(info)} "
             "and set its path in Settings → Downloaders")
 
 
@@ -511,7 +511,7 @@ def update_plan(info):
     if kind == "missing":
         return {"argv": None, "command": install_hint(tool), "reason": f"{tool} is not installed"}
     return {"argv": None, "command": install_hint(tool),
-            "reason": f"{tool} is not in a virtualenv FeedVault can update: update it the way it was installed "
+            "reason": f"{tool} is not in a virtualenv FeedVlt can update: update it the way it was installed "
                       "(your package manager, pip), or install a copy with pipx and set its path here"}
 
 
@@ -522,7 +522,7 @@ def _build_update(params):
     info = detect_install(tool)
     plan = update_plan(info)
     if plan["argv"] is None:
-        raise jobs.BadRequest(f"{tool} cannot be updated from FeedVault: {plan['reason']}; run {plan['command']}")
+        raise jobs.BadRequest(f"{tool} cannot be updated from FeedVlt: {plan['reason']}; run {plan['command']}")
     return {"tool": plan["argv"][0], "args": plan["argv"][1:]}
 
 

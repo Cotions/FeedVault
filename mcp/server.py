@@ -1,8 +1,8 @@
-"""FeedVault MCP server (stdio).
+"""FeedVlt MCP server (stdio).
 
-Wraps FeedVault's local HTTP API (docs/API.md) so an AI agent can search the
+Wraps FeedVlt's local HTTP API (docs/API.md) so an AI agent can search the
 library, read people, and save and sort links. It only ever talks to
-FeedVault on this machine: FEEDVAULT_URL (default http://127.0.0.1:3380)
+FeedVlt on this machine: FEEDVLT_URL (default http://127.0.0.1:3380)
 must be http:// on a loopback host, or the server refuses to start.
 
 No tool deletes anything, touches the trash, settings or scripts.
@@ -37,27 +37,27 @@ WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint
 
 
 def base_url(value: str | None = None) -> str:
-    """FEEDVAULT_URL checked: http on a loopback host, no path. Else ValueError."""
-    raw = (value if value is not None else os.environ.get("FEEDVAULT_URL", "")).strip() or DEFAULT_URL
+    """FEEDVLT_URL checked: http on a loopback host, no path. Else ValueError."""
+    raw = (value if value is not None else os.environ.get("FEEDVLT_URL", "")).strip() or DEFAULT_URL
     u = urllib.parse.urlsplit(raw)
     if u.scheme != "http":
-        raise ValueError(f"FEEDVAULT_URL must be http://, got {raw!r}")
+        raise ValueError(f"FEEDVLT_URL must be http://, got {raw!r}")
     if u.username or u.password:
-        raise ValueError("FEEDVAULT_URL must not carry a user name or password")
+        raise ValueError("FEEDVLT_URL must not carry a user name or password")
     if u.path not in ("", "/") or u.query or u.fragment:
-        raise ValueError("FEEDVAULT_URL must be only a scheme, host and port")
+        raise ValueError("FEEDVLT_URL must be only a scheme, host and port")
     host = u.hostname or ""
     if host != "localhost":
         try:
             ip = ipaddress.ip_address(host)
         except ValueError:
-            raise ValueError(f"FEEDVAULT_URL must be a loopback host (localhost, 127.0.0.1, ::1), got {host!r}") from None
+            raise ValueError(f"FEEDVLT_URL must be a loopback host (localhost, 127.0.0.1, ::1), got {host!r}") from None
         if not ip.is_loopback:
-            raise ValueError(f"FEEDVAULT_URL must be a loopback host, got {host!r}")
+            raise ValueError(f"FEEDVLT_URL must be a loopback host, got {host!r}")
     try:
         port = u.port
     except ValueError:
-        raise ValueError(f"FEEDVAULT_URL has a bad port: {raw!r}") from None
+        raise ValueError(f"FEEDVLT_URL has a bad port: {raw!r}") from None
     netloc = f"[{host}]" if ":" in host else host
     return f"http://{netloc}:{port or 80}"
 
@@ -68,7 +68,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 # No proxy (an http_proxy in the environment must not see the requests) and
-# no redirects: every request goes straight to FeedVault on this machine.
+# no redirects: every request goes straight to FeedVlt on this machine.
 _opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
 
 
@@ -77,18 +77,18 @@ class ApiError(Exception):
         self.status = status
         self.body = body
         msg = body.get("error") if isinstance(body, dict) else None
-        super().__init__(f"FeedVault answered {status}: {msg or body}")
+        super().__init__(f"FeedVlt answered {status}: {msg or body}")
 
 
 def api(method: str, path: str, params: dict | None = None, body: Any = None) -> Any:
-    """One request to FeedVault's API; the JSON answer, or ApiError for >= 400."""
+    """One request to FeedVlt's API; the JSON answer, or ApiError for >= 400."""
     base = base_url()
     if params:
         clean = {k: v for k, v in params.items() if v is not None and v != ""}
         if clean:
             path += "?" + urllib.parse.urlencode(clean)
     data = None
-    headers = {"X-FeedVault": "1", "Accept": "application/json"}
+    headers = {"X-FeedVlt": "1", "Accept": "application/json"}
     if body is not None:
         data = json.dumps(body).encode()
         headers["Content-Type"] = "application/json"
@@ -101,7 +101,7 @@ def api(method: str, path: str, params: dict | None = None, body: Any = None) ->
         raw = e.read()
         status = e.code
     except urllib.error.URLError as e:
-        raise ToolError(f"FeedVault is not reachable at {base} ({e.reason}). Is it running?") from None
+        raise ToolError(f"FeedVlt is not reachable at {base} ({e.reason}). Is it running?") from None
     try:
         out = json.loads(raw) if raw else None
     except ValueError:
@@ -215,9 +215,9 @@ def person_id(person: int | str) -> int:
 # Tools
 
 mcp = MCPServer(
-    "feedvault",
+    "feedvlt",
     instructions=(
-        "FeedVault is the user's local archive of downloaded social media posts, "
+        "FeedVlt is the user's local archive of downloaded social media posts, "
         "with people (creators, each with accounts on several platforms) and saved links. "
         "Ids from list_people and list_links are what the other tools take."
     ),
@@ -284,7 +284,7 @@ def list_links(person: int | str | None = None, q: str = "", site: str = "", dow
 
 @mcp.tool(annotations=WRITE)
 def add_links(urls: list[str], person: int | str | None = None, download: bool = False) -> dict:
-    """Save links (bookmarks; FeedVault never fetches them), to a person (id or name) or to no one (unsorted).
+    """Save links (bookmarks; FeedVlt never fetches them), to a person (id or name) or to no one (unsorted).
     download: mark them to download by another app. A URL saved already is reported with whose it is, unchanged."""
     if not urls:
         raise ToolError("urls is empty")
@@ -545,9 +545,9 @@ def set_background(background_id: str) -> dict:
 
 def main() -> None:
     try:
-        base_url()  # refuse a non-loopback FEEDVAULT_URL before serving anything
+        base_url()  # refuse a non-loopback FEEDVLT_URL before serving anything
     except ValueError as e:
-        raise SystemExit(f"feedvault-mcp: {e}") from None
+        raise SystemExit(f"feedvlt-mcp: {e}") from None
     mcp.run("stdio")
 
 

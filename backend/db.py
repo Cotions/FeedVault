@@ -92,7 +92,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS posts_fts USING fts5(
 
 
 class SchemaTooNew(RuntimeError):
-    """The database was written by a newer FeedVault than this one."""
+    """The database was written by a newer FeedVlt than this one."""
 
 
 def _statements(sql):
@@ -354,7 +354,7 @@ def _migrate_12(conn):
 def _migrate_13(conn):
     """A running job's process (jobs.py): pid, start time in clock ticks since
     boot (field 22 of /proc/<pid>/stat) and executable, so the next start
-    can stop a process a killed FeedVault left behind, and nothing else."""
+    can stop a process a killed FeedVlt left behind, and nothing else."""
     for column in ("pid INTEGER", "pid_start INTEGER", "pid_exe TEXT"):
         conn.execute(f"ALTER TABLE jobs ADD COLUMN {column}")
 
@@ -780,7 +780,7 @@ def _migrate_31(conn):
 def _migrate_32(conn):
     """A link may be marked "to download" (links.py: the Links page's To
     download tab, filled while the Unsorted queue is sorted out):
-    ``download_at``, when it was marked, NULL for not marked. FeedVault never
+    ``download_at``, when it was marked, NULL for not marked. FeedVlt never
     downloads from a link (another app does): the mark is only the user's
     note of it, apart from its people. Every link starts unmarked. User
     data, exported with the link in links.json."""
@@ -806,7 +806,7 @@ def _migrate_34(conn):
     downloaded, "so we know what was downloaded". ``downloaded_at``: when the
     user said it was, NULL for not yet (and on a link that is not a
     download: ``download_at`` NULL). Every link marked to download so far
-    stays to do. FeedVault still never downloads from a link. User data,
+    stays to do. FeedVlt still never downloads from a link. User data,
     exported with the link in links.json."""
     conn.execute("ALTER TABLE links ADD COLUMN downloaded_at INTEGER")
 
@@ -1393,8 +1393,8 @@ def migrate(path):
         current = schema_version(conn)
         if current > target:
             raise SchemaTooNew(
-                f"{path} is at schema version {current}, but this FeedVault only knows "
-                f"up to {target}. It was opened by a newer FeedVault; update this one, "
+                f"{path} is at schema version {current}, but this FeedVlt only knows "
+                f"up to {target}. It was opened by a newer FeedVlt; update this one, "
                 f"or restore a backup ({os.path.basename(path)}.bak-v*).")
         if current == 1 and conn.execute("PRAGMA user_version").fetchone()[0] == 0:
             # Made before migrations. Older builds re-ran the v1 script on

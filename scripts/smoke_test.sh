@@ -1,7 +1,7 @@
 #!/bin/bash
-# FeedVault — start a built binary on a demo vault and check it serves.
+# FeedVlt — start a built binary on a demo vault and check it serves.
 #
-#   scripts/smoke_test.sh ./dist/feedvault
+#   scripts/smoke_test.sh ./dist/feedvlt
 #
 # Run by CI on every push and by the release workflow before it publishes.
 # The binary gets an invented vault (scripts/make_demo.py), a HOME and XDG
@@ -12,7 +12,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-BIN="${1:?usage: scripts/smoke_test.sh <path to the feedvault binary>}"
+BIN="${1:?usage: scripts/smoke_test.sh <path to the feedvlt binary>}"
 PORT="${SMOKE_PORT:-3392}"
 PY="${SMOKE_PYTHON:-$ROOT/backend/venv/bin/python}"
 
@@ -44,7 +44,7 @@ ENV=(env -i "HOME=$WORK/home" "XDG_CONFIG_HOME=$WORK/home/.config" "XDG_DATA_HOM
      "LANG=C.UTF-8")
 
 # The one program on its PATH: it says what LD_LIBRARY_PATH a program
-# started by FeedVault gets (the bundle's own folder must not be in it).
+# started by FeedVlt gets (the bundle's own folder must not be in it).
 cat > "$WORK/path/ffmpeg" <<EOF
 #!/bin/sh
 printf '%s\n' "\${LD_LIBRARY_PATH-unset}" > '$WORK/ld_library_path'
@@ -68,25 +68,25 @@ bad() { printf '\033[1;31m✗\033[0m %s\n' "$*"; fail=1; }
 
 echo "-- version"
 version="$("${ENV[@]}" "$BIN" --version)"
-if [[ "$version" == "FeedVault "?* ]] && { [ -z "${SMOKE_VERSION:-}" ] || [ "$version" = "FeedVault $SMOKE_VERSION" ]; }; then
+if [[ "$version" == "FeedVlt "?* ]] && { [ -z "${SMOKE_VERSION:-}" ] || [ "$version" = "FeedVlt $SMOKE_VERSION" ]; }; then
   ok "--version → $version"
 else
-  bad "--version → '$version' (want FeedVault ${SMOKE_VERSION:-<a version>})"
+  bad "--version → '$version' (want FeedVlt ${SMOKE_VERSION:-<a version>})"
 fi
 
-"${ENV[@]}" "FEEDVAULT_CONFIG=$WORK/demo/config.json" "FEEDVAULT_PORT=$PORT" "FEEDVAULT_NO_BROWSER=1" \
+"${ENV[@]}" "FEEDVLT_CONFIG=$WORK/demo/config.json" "FEEDVLT_PORT=$PORT" "FEEDVLT_NO_BROWSER=1" \
   "$BIN" > "$WORK/log" 2>&1 &
 PID=$!
 
 BASE="http://127.0.0.1:$PORT"
-H='X-FeedVault: 1'
+H='X-FeedVlt: 1'
 up=0
 for _ in $(seq 1 60); do
   kill -0 "$PID" 2>/dev/null || break
   if curl -sf -o /dev/null -H "$H" "$BASE/api/stats"; then up=1; break; fi
   sleep 0.5
 done
-if [ "$up" != 1 ]; then cat "$WORK/log"; die "FeedVault did not come up on port $PORT"; fi
+if [ "$up" != 1 ]; then cat "$WORK/log"; die "FeedVlt did not come up on port $PORT"; fi
 
 # expect <code> <content type prefix or -> <path> [curl args...]
 expect() {
@@ -115,7 +115,7 @@ expect 200 font/woff2 "${font:-/assets/missing.woff2}"
 [ "$(head -c 4 "$WORK/body")" = wOF2 ] && ok "$font is a WOFF2 file" || bad "$font is not a WOFF2 file"
 
 echo "-- userscript, on this port"
-expect 200 text/javascript /userscript/feedvault.user.js
+expect 200 text/javascript /userscript/feedvlt.user.js
 grep -q "const API_BASE = \"http://localhost:$PORT\"" "$WORK/body" \
   && ok "the userscript talks to port $PORT" || bad "the userscript does not name port $PORT"
 

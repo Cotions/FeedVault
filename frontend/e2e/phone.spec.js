@@ -130,7 +130,7 @@ test("Overview › Per creator: one card per row, none scrolls sideways", async 
 });
 
 test("a person's rating on a phone (390 and 375 wide): the stars fit, a tap rates", async ({ page, request }) => {
-  const H = { "X-FeedVault": "1" };
+  const H = { "X-FeedVlt": "1" };
   const S = stressData();
   try {
     await request.post(`/api/people/${S.person}`, { headers: H, data: { rating: 7 } });

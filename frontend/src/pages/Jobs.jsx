@@ -81,7 +81,7 @@ export function JobLog({ jobId }) {
         {lines.length === 0 ? (
           <span className="dim">No output yet.</span>
         ) : lines.map(l => (
-          <span key={l.n} className={l.text.startsWith("[feedvault]") ? "job-log-own" : undefined}>{l.text}{"\n"}</span>
+          <span key={l.n} className={l.text.startsWith("[feedvlt]") ? "job-log-own" : undefined}>{l.text}{"\n"}</span>
         ))}
       </pre>
     </>

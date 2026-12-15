@@ -42,7 +42,7 @@ const SUGGESTIONS_SHOWN = 4;
 /* How people are shown, kept in this browser: "portraits" (the default, a
    grid of 2:3 pictures as Stash shows performers) or "compact" (rows).
    Accounts linked to nobody are rows either way. */
-const VIEW_KEY = "feedvault.creators.view";
+const VIEW_KEY = "feedvlt.creators.view";
 const VIEWS = [["portraits", "Portraits"], ["compact", "Compact"]];
 function storedView() {
   try {
@@ -58,7 +58,7 @@ function defaultView(people) {
 }
 /* The people's order, kept in this browser too: by name (the default), or
    by rating, the highest first and the unrated last. */
-const SORT_KEY = "feedvault.creators.sort";
+const SORT_KEY = "feedvlt.creators.sort";
 function storedSort() {
   try { return localStorage.getItem(SORT_KEY) === "rating" ? "rating" : "name"; } catch { return "name"; }
 }
@@ -245,7 +245,7 @@ function CardAccounts({ accounts }) {
   );
 }
 
-/* A person's numbers, as ChannelVault's artist cards show them: the post
+/* A person's numbers, as VidVlt's artist cards show them: the post
    count big, in the accent, its unit in small caps; under a hairline, a
    mono line of their rating and the size of their posts ("★4½ · 195.7 MB").
    The rating's star takes its band's color (--rating-color) when the card
@@ -506,7 +506,7 @@ function AlsoLinkField({ accounts, chosen, onToggle, legend = "Also link" }) {
 
 // "Sync these?": profile folders already downloaded with instaloader, offered
 // as sources. Nothing is added until the user says so.
-const MANAGE_KEY = "feedvault.creatorsSources";
+const MANAGE_KEY = "feedvlt.creatorsSources";
 
 /* A folder as the part that tells it apart: under a media root, the path
    in it ("pixel_bakery/"), else the whole path, cut from its start in CSS

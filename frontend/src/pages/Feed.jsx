@@ -610,7 +610,7 @@ export default function Feed() {
               <span className="feed-empty-mark"><Icon name="feed" size={30} /></span>
               <h3>No posts yet</h3>
               <p>
-                FeedVault catalogs posts that a downloader already saved to disk. To fill it:
+                FeedVlt catalogs posts that a downloader already saved to disk. To fill it:
               </p>
               <ol>
                 <li>

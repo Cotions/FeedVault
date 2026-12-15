@@ -1,15 +1,15 @@
-# FeedVault MCP server
+# FeedVlt MCP server
 
 A small [MCP](https://modelcontextprotocol.io) server that lets an AI agent
-(Claude Code, Claude Desktop, any MCP client) work with your FeedVault
+(Claude Code, Claude Desktop, any MCP client) work with your FeedVlt
 library: search posts, read people and their accounts, save links and sort
 them to the right person, add a profile, start a sync.
 
-It runs on your machine over stdio and only wraps FeedVault's own HTTP API
-(`docs/API.md`). It talks to FeedVault on this machine only: `FEEDVAULT_URL`
+It runs on your machine over stdio and only wraps FeedVlt's own HTTP API
+(`docs/API.md`). It talks to FeedVlt on this machine only: `FEEDVLT_URL`
 (default `http://127.0.0.1:3380`) must be `http://` on a loopback host
 (`localhost`, `127.0.0.1`, `[::1]`), or it refuses to start. It uses no proxy
-and follows no redirect. FeedVault must be running; the server never starts
+and follows no redirect. FeedVlt must be running; the server never starts
 it.
 
 There are no tools to delete anything, to empty or restore the trash, to
@@ -25,13 +25,13 @@ backend's dependencies are not touched. It installs again when
 ### Claude Code
 
 ```sh
-claude mcp add feedvault -- /path/to/FeedVault/mcp/run.sh
+claude mcp add feedvlt -- /path/to/FeedVlt/mcp/run.sh
 ```
 
 Add `--scope user` to have it in every project. Another port:
 
 ```sh
-claude mcp add feedvault -e FEEDVAULT_URL=http://127.0.0.1:3390 -- /path/to/FeedVault/mcp/run.sh
+claude mcp add feedvlt -e FEEDVLT_URL=http://127.0.0.1:3390 -- /path/to/FeedVlt/mcp/run.sh
 ```
 
 ### Other clients
@@ -42,9 +42,9 @@ Claude Desktop's `claude_desktop_config.json`, or a project's `.mcp.json`:
 ```json
 {
   "mcpServers": {
-    "feedvault": {
-      "command": "/path/to/FeedVault/mcp/run.sh",
-      "env": { "FEEDVAULT_URL": "http://127.0.0.1:3380" }
+    "feedvlt": {
+      "command": "/path/to/FeedVlt/mcp/run.sh",
+      "env": { "FEEDVLT_URL": "http://127.0.0.1:3380" }
     }
   }
 }
@@ -83,7 +83,7 @@ person, it takes an id or an exact name or alias (any case).
 
 ## Without the MCP server
 
-The `feedvault-sort-links` Claude Code skill does not need this server: it
+The `feedvlt-sort-links` Claude Code skill does not need this server: it
 calls the same API with `curl`, and still works on its own. With the server
 installed, an agent can sort links through `list_links`, `list_people` and
 `assign_links` instead.
@@ -100,6 +100,6 @@ mcp/venv/bin/pip install -r mcp/requirements-dev.txt
 cd mcp && venv/bin/python -m pytest -q tests
 ```
 
-They run each tool against a fake FeedVault on `127.0.0.1` (a free port) and
-check the request it sends, and the loopback-only guard. No real FeedVault,
+They run each tool against a fake FeedVlt on `127.0.0.1` (a free port) and
+check the request it sends, and the loopback-only guard. No real FeedVlt,
 nothing beyond this machine. CI runs them in the `mcp` job.

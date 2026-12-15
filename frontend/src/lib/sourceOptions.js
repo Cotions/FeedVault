@@ -54,7 +54,7 @@ export const FIRST_POSTS_MAX = 10000;
 // what "none" gives up, per tool.
 export const METADATA = [
   ["full", "full", "the tool's own metadata files beside each post"],
-  ["slim", "slim", "instaloader's, slimmed to what FeedVault reads"],
+  ["slim", "slim", "instaloader's, slimmed to what FeedVlt reads"],
   ["none", "none", "no files beside the media: posts are read from their file names"],
 ];
 export const METADATA_LOST = {

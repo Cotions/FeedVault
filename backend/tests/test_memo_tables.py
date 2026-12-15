@@ -10,7 +10,7 @@ import pytest
 import db
 from test_perf import Statements, index, write_posts
 
-H = {"X-FeedVault": "1"}
+H = {"X-FeedVlt": "1"}
 HISTORY = "FROM account_names ORDER BY 1, 2, 3, 4"  # db._history's query
 BYTES = "FROM account_bytes"                   # db._account_bytes'
 SIZES = "FROM storage_sums"                    # db._storage's (sizes, no decisions)

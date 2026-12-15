@@ -253,7 +253,7 @@ export default function ProfileSettings({ onDirty }) {
         onCancel={() => setRemoving(null)}
       >
         <p>
-          FeedVault forgets this library. <strong>Its files stay on disk</strong>, untouched: its media, and its
+          FeedVlt forgets this library. <strong>Its files stay on disk</strong>, untouched: its media, and its
           data directory <code>{removing?.data_directory}</code> with its database, tags and people.
           A new library on that data directory brings it all back.
         </p>

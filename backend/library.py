@@ -65,7 +65,7 @@ def alone(own=1, timeout=None):
         if not _gate.wait_for(lambda: _inside <= own, WAIT if timeout is None else timeout):
             _switching = False
             _gate.notify_all()
-            raise Busy("FeedVault is still answering another request; try again in a moment")
+            raise Busy("FeedVlt is still answering another request; try again in a moment")
     try:
         yield
     finally:

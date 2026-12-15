@@ -155,7 +155,7 @@ def test_probe_runs_without_the_lock(env, monkeypatch):
 
 
 def test_a_stop_before_the_probe_is_probed_on_the_next_scan(env, monkeypatch):
-    """Indexed, then FeedVault stopped before the probe wrote: the post is
+    """Indexed, then FeedVlt stopped before the probe wrote: the post is
     kept marked (no size), and the next scan reads it again and probes it."""
     held = []
     probing(monkeypatch, held)

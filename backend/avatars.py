@@ -180,7 +180,7 @@ def make(data_dir, src, crop=None):
     except (Image.DecompressionBombError, Image.DecompressionBombWarning):
         raise Refused(f"the picture is too large (at most {MAX_PIXELS // 1_000_000} million pixels)")
     except (OSError, ValueError, SyntaxError):
-        raise Refused("that is not a picture FeedVault can read (JPEG, PNG, WebP, GIF or AVIF)")
+        raise Refused("that is not a picture FeedVlt can read (JPEG, PNG, WebP, GIF or AVIF)")
     left, top, bw, bh = _portrait(img.width, img.height, crop)
     img = img.crop((left, top, left + bw, top + bh))
     big, card = _sized(img, WIDTH), _sized(img, CARD)

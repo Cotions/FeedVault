@@ -6,7 +6,7 @@
 import { test, expect, openPage, idle, menuItem } from "./fixtures.js";
 import { STRESS_POST } from "./stress.js";
 
-const H = { "X-FeedVault": "1" };
+const H = { "X-FeedVlt": "1" };
 
 // The copies group of STRESSpost01, through the instance's own API.
 async function stressGroup(page) {

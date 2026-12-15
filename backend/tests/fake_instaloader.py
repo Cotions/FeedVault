@@ -19,7 +19,7 @@ post has its own "owner": {"username", "id", "full_name"?}), "stories" ([{"id", 
 
 It behaves like instaloader 4.15 for one profile target (or one post,
 ``-<shortcode>``) with the flags
-FeedVault passes: it honours --latest-stamps (post-timestamp,
+FeedVlt passes: it honours --latest-stamps (post-timestamp,
 reels-timestamp, tagged-timestamp and story-timestamp of the target's
 section, written back as instaloader does; highlights have none; a
 target no profile has whose stamped profile-id one has is a renamed
@@ -218,7 +218,7 @@ def fail(kind, target):
     elif kind == "crash":
         raise RuntimeError("fake crash")
     elif kind == "leak":
-        # Made-up secrets in an error line: FeedVault must never store or show them.
+        # Made-up secrets in an error line: FeedVlt must never store or show them.
         print(f"Loaded session from /home/someone/.config/instaloader/session-{target}.")
         errors.append(f"{target}: JSON Query to api/v1/users: 400 Bad Request - cookie sessionid=FAKE-SECRET-1; "
                       "csrftoken=FAKE-SECRET-2 [Cookie: ds_user_id=FAKE-SECRET-3] "

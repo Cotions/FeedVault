@@ -4,7 +4,7 @@
 // so the demo vault's files stay as every other spec expects them.
 import { test, expect, idle } from "./fixtures.js";
 
-const H = { "X-FeedVault": "1" };
+const H = { "X-FeedVlt": "1" };
 
 async function openCard(page) {
   // Its anchor opens the "More sync settings" fold it sits in.
@@ -50,7 +50,7 @@ test("Settings: slimming the metadata on disk counts first, then asks, then says
       if (body.kind !== "slim-metadata" || body.params.mode !== "apply") return route.fallback();
       ended = {
         id: 999999, kind: "slim-metadata", label: "Slim instaloader metadata", params: { mode: "apply" },
-        argv: ["feedvault", "slim-metadata", "apply"], cwd: null, group: "instaloader", state: "done",
+        argv: ["feedvlt", "slim-metadata", "apply"], cwd: null, group: "instaloader", state: "done",
         created_at: 1727500000, started_at: 1727500000, ended_at: 1727500002, exit_code: null, rescan: null,
         result: { mode: "apply", checked: 14, clean: 0, files: 12, bytes_before: 48211, bytes_after: 8112, failures: 3,
                   failed: [{ path: "/media/instagram/a-folder-with-a-very-long-name-that-goes-on-and-on/2024-06-01_12-00-00_UTC.json", error: "Permission denied" },

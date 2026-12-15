@@ -1,20 +1,20 @@
 [package]
-name = "feedvault-native"
+name = "feedvlt-native"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "FeedVault's native part: the front server (media, proxy to the Python backend) and the dHash near-match library"
+description = "FeedVlt's native part: the front server (media, proxy to the Python backend) and the dHash near-match library"
 
 # The library is loaded by the Python backend through ctypes (backend/native.py):
 # a plain C ABI, no Python headers or build tool needed.
 [lib]
-name = "feedvault_native"
+name = "feedvlt_native"
 crate-type = ["cdylib", "rlib"]
 path = "src/lib.rs"
 
 [[bin]]
-name = "feedvault-front"
-path = "src/bin/feedvault-front/main.rs"
+name = "feedvlt-front"
+path = "src/bin/feedvlt-front/main.rs"
 
 [dependencies]
 bytes = "1"

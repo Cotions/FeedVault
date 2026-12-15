@@ -176,7 +176,7 @@ def test_yt_dlp_argv(env, fake, client):
     assert sync._build_yt_dlp({"source": str(s["id"])})["args"] == [
         "--write-info-json", "--write-thumbnail", "--download-archive", f"{data}/yt-dlp/archive.txt",
         "-o", os.path.join(s["folder"], "%(uploader_id)s-%(upload_date)s-%(id)s.%(ext)s"), "--", TT]
-    # YouTube: the ChannelVault rule as a filter, from the setting.
+    # YouTube: the VidVlt rule as a filter, from the setting.
     set_config(youtube_max_seconds=90)
     y = add(client, YT)
     args = sync._build_yt_dlp({"source": str(y["id"])})["args"]
@@ -679,7 +679,7 @@ def test_first_sync_says_when_formats_are_from_the_table(env, fake, client):
     conn.commit()
     log = [ln["text"] for ln in jobs.log(run_sync(client, s["id"])["id"])["lines"]]
     assert any("gallery-dl's own archive formats could not be read" in t and "twitter" in t for t in log)
-    assert "[feedvault] 1 nosuchsite file not seeded (no archive format known for nosuchsite, or its metadata " \
+    assert "[feedvlt] 1 nosuchsite file not seeded (no archive format known for nosuchsite, or its metadata " \
         "lacks a key the format needs), so this sync may download it again" in log
 
 
@@ -814,7 +814,7 @@ def test_instaloader_posts_add_nothing(env, fake, client):
     scanner.scan(env["roots"])
     post(client, "/api/delete", {"posts": ["instagram:AAA111"]})
     assert not os.path.exists(env["tmp"] / "data" / "gallery-dl") and not os.path.exists(env["tmp"] / "data" / "yt-dlp")
-    lines = [json.loads(ln) for ln in open(env["media"] / ".feedvault-trash" / ".manifest.jsonl")]
+    lines = [json.loads(ln) for ln in open(env["media"] / ".feedvlt-trash" / ".manifest.jsonl")]
     assert all("archive" not in ln for ln in lines)
 
 
@@ -870,7 +870,7 @@ def test_one_delete_writes_each_archive_and_manifest_once(env, fake, client, mon
     assert archive_entries(env, "yt-dlp") == {"twitter 1800000000000000001", "twitter 1800000000000000002",
                                               "twitter 1800000000000000003", "tiktok 7300000000000000001",
                                               "tiktok 7300000000000000002", "tiktok 7300000000000000003"}
-    lines = [json.loads(ln) for ln in open(env["media"] / ".feedvault-trash" / ".manifest.jsonl")]
+    lines = [json.loads(ln) for ln in open(env["media"] / ".feedvlt-trash" / ".manifest.jsonl")]
     kept = {}
     for ln in lines:
         kept.setdefault(ln["post"], ln.get("archive"))
@@ -984,7 +984,7 @@ def test_files_without_metadata_point_at_the_users_config(env, fake, client):
     assert (job["state"], job["message"]) == ("done", "1 new post")
     # Files already there before the sync are not counted again.
     assert sync._unread("gallery-dl", {"unread": 0}) == "" and sync._unread("instaloader", {"unread": 3}) == ""
-    assert sync._unread("yt-dlp", {"unread": 1}) == "; 1 file it wrote could not be read (no metadata FeedVault " \
+    assert sync._unread("yt-dlp", {"unread": 1}) == "; 1 file it wrote could not be read (no metadata FeedVlt " \
                                                     "knows beside it)"
 
 
@@ -1123,10 +1123,10 @@ def test_sync_with_cookies_cleans_the_info_jsons_it_wrote(env, fake, client):
     assert d["http_headers"] == {"User-Agent": "Mozilla/5.0", "Accept": "*/*"} and len(d["formats"]) == 2
     assert d["formats"][1]["url"].endswith("h264_720p.mp4") and d["title"] == "clip 1"
     log = [ln["text"] for ln in jobs.log(job["id"])["lines"]]
-    assert "[feedvault] cookies removed from 1 info JSON" in log
+    assert "[feedvlt] cookies removed from 1 info JSON" in log
     # Cleaned before the rescan: the post is indexed from the cleaned file.
-    assert log.index("[feedvault] cookies removed from 1 info JSON") < next(
-        i for i, t in enumerate(log) if t.startswith("[feedvault] indexing"))
+    assert log.index("[feedvlt] cookies removed from 1 info JSON") < next(
+        i for i, t in enumerate(log) if t.startswith("[feedvlt] indexing"))
     assert secret_in(before) and os.stat(before).st_mtime == 1_600_000_000 and secret_in(elsewhere)
     assert secret_in(ahead)
 
@@ -1135,16 +1135,16 @@ def test_sync_without_cookies_rewrites_nothing(env, fake, client):
     fake.put(TT, tt_account(1))
     s = add(client, TT)
     job = run_sync(client, s["id"])
-    assert not any("[feedvault] cookies" in ln["text"] for ln in jobs.log(job["id"])["lines"])
+    assert not any("[feedvlt] cookies" in ln["text"] for ln in jobs.log(job["id"])["lines"])
 
 
 def test_cookies_from_the_users_own_yt_dlp_config_are_removed_too(env, fake, client):
-    # No cookies setting in FeedVault, but yt-dlp's own config passes some.
+    # No cookies setting in FeedVlt, but yt-dlp's own config passes some.
     fake.put(TT, tt_account(1), config_cookies=True)
     s = add(client, TT)
     job = run_sync(client, s["id"])
     assert "--cookies-from-browser" not in job["argv"]
-    assert "[feedvault] cookies removed from 1 info JSON" in [ln["text"] for ln in jobs.log(job["id"])["lines"]]
+    assert "[feedvlt] cookies removed from 1 info JSON" in [ln["text"] for ln in jobs.log(job["id"])["lines"]]
     assert not any(secret_in(os.path.join(s["folder"], n)) for n in os.listdir(s["folder"]) if n.endswith(".json"))
 
 
@@ -1157,13 +1157,13 @@ def test_cookie_cleaning_failure_does_not_fail_the_sync(env, fake, client, monke
     job = run_sync(client, s["id"])
     assert (job["state"], job["message"]) == ("done", "1 new post")
     # The log is scrubbed: this test's folder names cookies, so its path is a private one there.
-    assert any(ln["text"].startswith("[feedvault] could not remove the cookies from ")
+    assert any(ln["text"].startswith("[feedvlt] could not remove the cookies from ")
                and ln["text"].endswith(" Permission denied") for ln in jobs.log(job["id"])["lines"])
 
 
 def test_settings_action_counts_then_cleans_inside_the_roots(env, fake, client, tmp_path):
     dirty = with_cookies(json.load(open(TT_INFO, encoding="utf-8")))
-    paths = [env["media"] / "tiktok" / "a" / "1.info.json", env["media"] / ".feedvault-trash" / "2.info.json"]
+    paths = [env["media"] / "tiktok" / "a" / "1.info.json", env["media"] / ".feedvlt-trash" / "2.info.json"]
     for p in paths:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(dirty))

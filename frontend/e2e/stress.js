@@ -1,6 +1,6 @@
 // Worst cases for the layout checks (layout.spec.js), on top of what
 // make_demo.py --stress writes: through the throwaway instance's own API
-// (with its X-FeedVault header), never another server. STRESSpost01 gets
+// (with its X-FeedVlt header), never another server. STRESSpost01 gets
 // 15 tags, long ones among them, and goes in a collection with a long name;
 // its creator gets a person with a long name, the longest gender, long
 // labels and a country, and saved links with a long title, address and
@@ -37,7 +37,7 @@ export const STRESS_ABOUT = {
 async function call(base, method, url, body) {
   const r = await fetch(base + url, {
     method,
-    headers: { "X-FeedVault": "1", ...(body ? { "Content-Type": "application/json" } : {}) },
+    headers: { "X-FeedVlt": "1", ...(body ? { "Content-Type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(10_000),
   });

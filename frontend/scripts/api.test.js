@@ -96,7 +96,7 @@ test("the page's profile is sent once known, and a switch elsewhere restarts the
   const sent = [];
   let answer = () => new Response("{}", { headers: { "content-type": "application/json" } });
   globalThis.fetch = async (url, opts) => {
-    sent.push([opts.method, url, opts.headers["X-FeedVault-Profile"]]);
+    sent.push([opts.method, url, opts.headers["X-FeedVlt-Profile"]]);
     return answer(url);
   };
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });

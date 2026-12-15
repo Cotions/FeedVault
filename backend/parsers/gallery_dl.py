@@ -957,7 +957,7 @@ def parse_dir(root, dirpath, names):
 # (people.refresh_aliases links it to the account's id where the folder has
 # posts with metadata too).
 
-# Only gallery-dl's categories (the platforms FeedVault syncs with it, and
+# Only gallery-dl's categories (the platforms FeedVlt syncs with it, and
 # others a route may send to it), each with its post ids' own shape: a name
 # of someone's own that happens to fit ("holiday 2024 1.jpg", "twitter cat
 # 2.png") stays theirs, on the Unmatched page. A category whose ids have no

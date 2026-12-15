@@ -89,7 +89,7 @@ def _build(params):
 
 
 def _clear(stage):
-    """Remove the saving folder: FeedVault's own, in the data directory."""
+    """Remove the saving folder: FeedVlt's own, in the data directory."""
     shutil.rmtree(stage, ignore_errors=True)
 
 
@@ -546,12 +546,12 @@ jobs.register(BATCH, label="Save posts", params={"shortcodes": {"type": "text", 
 # ---------------------------------------------------------------------------
 
 def have(conn, shortcode):
-    """{id, path} of the post when FeedVault has it, else None."""
+    """{id, path} of the post when FeedVlt has it, else None."""
     return have_id(conn, f"instagram:{shortcode}")
 
 
 def have_id(conn, pid):
-    """have() for a FeedVault post id (``<platform>:<id>``)."""
+    """have() for a FeedVlt post id (``<platform>:<id>``)."""
     if not db.saved_ids(conn, [pid]):
         return None
     platform, _, code = pid.partition(":")

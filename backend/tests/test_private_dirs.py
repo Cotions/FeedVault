@@ -1,5 +1,5 @@
-"""FeedVault's own folders under a umask of 002 (#75): made 0700 whatever the
-umask, tightened on start when they are FeedVault's and too open, and a
+"""FeedVlt's own folders under a umask of 002 (#75): made 0700 whatever the
+umask, tightened on start when they are FeedVlt's and too open, and a
 refusal says the chmod to run. The conftest ``umask`` fixture pins 022:
 each test here sets 002 itself."""
 import json
@@ -44,12 +44,12 @@ def test_make_private_dir_makes_each_missing_folder_0700_and_leaves_the_rest(tmp
 
 
 def test_a_fresh_config_folder_lists_scripts_with_no_chmod(env, client, tmp_path, monkeypatch, umask002):
-    monkeypatch.setenv("FEEDVAULT_CONFIG", str(tmp_path / "fresh" / "feedvault" / "config.json"))
+    monkeypatch.setenv("FEEDVLT_CONFIG", str(tmp_path / "fresh" / "feedvlt" / "config.json"))
     config.save(config.load())
-    assert mode(tmp_path / "fresh" / "feedvault") == 0o700
+    assert mode(tmp_path / "fresh" / "feedvlt") == 0o700
     # The Scripts page makes the folder, so the first script is listed as it is.
     body = client.get("/api/scripts", headers=H).get_json()
-    folder = tmp_path / "fresh" / "feedvault" / "scripts"
+    folder = tmp_path / "fresh" / "feedvlt" / "scripts"
     assert body["dir"] == str(folder) and body["dir_refused"] is None
     assert mode(folder) == 0o700
     (folder / "mine.json").write_text(json.dumps(COMMAND))
@@ -59,7 +59,7 @@ def test_a_fresh_config_folder_lists_scripts_with_no_chmod(env, client, tmp_path
 
 def test_the_data_directory_and_its_folders_are_private(env, tmp_path, umask002):
     data = tmp_path / "fresh-data"
-    db.init(str(data / "feedvault.db"))
+    db.init(str(data / "feedvlt.db"))
     assert mode(data) == 0o700
     src = env["media"] / "a.png"
     from PIL import Image
@@ -79,32 +79,32 @@ def test_the_data_directory_and_its_folders_are_private(env, tmp_path, umask002)
     assert spec["cwd"] == str(data / "scripts") and mode(data / "scripts") == 0o700
 
 
-def test_feedvaults_own_folders_are_tightened_on_start(env, tmp_path, monkeypatch, capsys, umask002):
+def test_feedvlts_own_folders_are_tightened_on_start(env, tmp_path, monkeypatch, capsys, umask002):
     home = tmp_path / "xdg"
-    (home / "feedvault" / "scripts").mkdir(parents=True)  # as FeedVault made them under 002
-    for d in (home, home / "feedvault", home / "feedvault" / "scripts"):
+    (home / "feedvlt" / "scripts").mkdir(parents=True)  # as FeedVlt made them under 002
+    for d in (home, home / "feedvlt", home / "feedvlt" / "scripts"):
         d.chmod(0o775)
-    monkeypatch.delenv("FEEDVAULT_CONFIG")
+    monkeypatch.delenv("FEEDVLT_CONFIG")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home))
     assert "writable by group or others" in scripts.listing()["dir_refused"]
     changed = scripts.tighten()
-    assert changed == [(str(home / "feedvault"), 0o775), (str(home / "feedvault" / "scripts"), 0o775)]
-    assert mode(home / "feedvault") == 0o755 and mode(home / "feedvault" / "scripts") == 0o755
+    assert changed == [(str(home / "feedvlt"), 0o775), (str(home / "feedvlt" / "scripts"), 0o775)]
+    assert mode(home / "feedvlt") == 0o755 and mode(home / "feedvlt" / "scripts") == 0o755
     assert mode(home) == 0o775                      # above them: never touched
     out = capsys.readouterr().out
-    assert f"[scripts] {home / 'feedvault'} was writable by group or others (775): now 755" in out
+    assert f"[scripts] {home / 'feedvlt'} was writable by group or others (775): now 755" in out
     home.chmod(0o755)
     assert scripts.listing()["dir_refused"] is None
     assert scripts.tighten() == []                  # nothing left to do: no line
 
 
-def test_a_folder_that_is_not_feedvaults_is_not_tightened(env, tmp_path, monkeypatch, umask002):
+def test_a_folder_that_is_not_feedvlts_is_not_tightened(env, tmp_path, monkeypatch, umask002):
     # A config file set elsewhere: its folder may be the user's own, shared.
     mine = tmp_path / "users-folder"
     (mine / "scripts").mkdir(parents=True)
     mine.chmod(0o775)
     (mine / "scripts").chmod(0o775)
-    monkeypatch.setenv("FEEDVAULT_CONFIG", str(mine / "config.json"))
+    monkeypatch.setenv("FEEDVLT_CONFIG", str(mine / "config.json"))
     assert scripts.tighten() == [(str(mine / "scripts"), 0o775)]
     assert mode(mine) == 0o775
     # Still refused, with the exact command to run.
@@ -137,7 +137,7 @@ def test_a_refusal_says_the_chmod_to_run(env, client, tmp_path, umask002):
     got = {s["id"]: s["refused"] for s in client.get("/api/scripts", headers=H).get_json()["scripts"]}
     assert got["open"] == f"writable by group or others (chmod go-w '{folder / 'open.json'}')"
     assert got["noexec"] == f"not executable (chmod u+x '{folder / 'noexec.sh'}')"
-    # A tool path in Settings, in a folder FeedVault did not make (~/.local/bin, say).
+    # A tool path in Settings, in a folder FeedVlt did not make (~/.local/bin, say).
     bin_dir = tmp_path / "it's bin"
     bin_dir.mkdir()                                # 0775 under 002
     tool = bin_dir / "yt-dlp"
@@ -148,12 +148,12 @@ def test_a_refusal_says_the_chmod_to_run(env, client, tmp_path, umask002):
                           f"(chmod go-w '{tmp_path}/it'\\''s bin')")
 
 
-def test_a_folder_that_cannot_be_chmodded_does_not_stop_feedvault(env, tmp_path, monkeypatch, umask002):
+def test_a_folder_that_cannot_be_chmodded_does_not_stop_feedvlt(env, tmp_path, monkeypatch, umask002):
     """Review: a read-only mount, CIFS: start goes on, the folder is made all the same."""
     mine = tmp_path / "ro"
     (mine / "scripts").mkdir(parents=True)
     (mine / "scripts").chmod(0o775)
-    monkeypatch.setenv("FEEDVAULT_CONFIG", str(mine / "config.json"))
+    monkeypatch.setenv("FEEDVLT_CONFIG", str(mine / "config.json"))
 
     def refused(fd, mode):
         raise OSError(30, "Read-only file system")

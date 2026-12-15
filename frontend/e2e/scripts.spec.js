@@ -11,7 +11,7 @@ import path from "node:path";
 import { test, expect, idle, menuItem } from "./fixtures.js";
 import { findPython, protectedDirs } from "./harness.js";
 
-const H = { "X-FeedVault": "1" };
+const H = { "X-FeedVlt": "1" };
 
 // The instance's scripts folder, refused unless it is in the e2e run's tmp dir.
 async function scriptsDir(request) {
@@ -19,7 +19,7 @@ async function scriptsDir(request) {
   const real = fs.realpathSync(dir);
   const tmp = fs.realpathSync(os.tmpdir());
   const rel = path.relative(tmp, real);
-  if (!dir || rel.startsWith("..") || path.isAbsolute(rel) || !rel.split(path.sep)[0].startsWith("feedvault-e2e-")) {
+  if (!dir || rel.startsWith("..") || path.isAbsolute(rel) || !rel.split(path.sep)[0].startsWith("feedvlt-e2e-")) {
     throw new Error(`e2e: the scripts folder ${dir} is not the throwaway instance's`);
   }
   for (const p of protectedDirs()) {

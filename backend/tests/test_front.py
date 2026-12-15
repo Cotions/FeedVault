@@ -1,10 +1,10 @@
-"""The front server (native/, feedvault-front) in front of the Flask app,
+"""The front server (native/, feedvlt-front) in front of the Flask app,
 both real, on loopback ports of their own: every answer through it is the
 one Flask gives directly, whether the front served the file itself or
 handed the request on. Status, body and headers, request by request, for
 the media routes (ranges, conditional requests, every check that keeps a
 path in the media roots) and for the API (gzip, ETag, 304, the
-X-FeedVault and Host rules)."""
+X-FeedVlt and Host rules)."""
 import http.client
 import os
 import shutil
@@ -27,7 +27,7 @@ ALICE = owner("alice", 111, "Alice")
 TS = 1717243200
 # Headers that differ between two answers by nature: the moment, the
 # server's name, and each connection's own.
-IGNORED = {"date", "expires", "server", "connection", "keep-alive", "transfer-encoding", "x-feedvault-front"}
+IGNORED = {"date", "expires", "server", "connection", "keep-alive", "transfer-encoding", "x-feedvlt-front"}
 
 
 @pytest.fixture
@@ -35,8 +35,8 @@ def front(env, monkeypatch, tool_guard):
     """Flask on a loopback port, the front on another: {front, flask,
     handle, media ids}."""
     exe = native.path(native.FRONT)
-    tool_guard.allow(exe, "FeedVault's own front server (native/), built from this repo")
-    monkeypatch.setenv("FEEDVAULT_FRONT_TRACE", "1")
+    tool_guard.allow(exe, "FeedVlt's own front server (native/), built from this repo")
+    monkeypatch.setenv("FEEDVLT_FRONT_TRACE", "1")
     monkeypatch.setattr(config, "_library_listeners", [])
     media = env["media"]
     ids = {}
@@ -76,7 +76,7 @@ def front(env, monkeypatch, tool_guard):
     os.symlink(outside / "secret.jpg", os.path.join(media, "alice", "link.jpg"))
     point("symlink_out", os.path.join(media, "alice", "link.jpg"))
     point("outside", str(outside / "secret.jpg"))
-    trash = os.path.join(media, ".feedvault-trash", "x")
+    trash = os.path.join(media, ".feedvlt-trash", "x")
     os.makedirs(trash)
     shutil.copyfile(img, os.path.join(trash, "gone.jpg"))
     point("trashed", os.path.join(trash, "gone.jpg"))
@@ -118,7 +118,7 @@ def same(f, method, path, headers=None):
     # The Host each server sees names its own port, as a browser's would.
     a = ask(f["front"], method, path, hdrs)
     b = ask(f["flask"], method, path, hdrs)
-    side = a[1].get("x-feedvault-front")
+    side = a[1].get("x-feedvlt-front")
     assert a[0] == b[0], (path, headers, a[0], b[0], a[2][:200], b[2][:200])
     assert a[2] == b[2], (path, headers)
     ha = {k: v for k, v in a[1].items() if k not in IGNORED}
@@ -235,19 +235,19 @@ def test_other_methods_go_to_the_backend(front):
 
 
 def test_the_api_is_flasks(front):
-    gz = {"Accept-Encoding": "gzip", "X-FeedVault": "1"}
+    gz = {"Accept-Encoding": "gzip", "X-FeedVlt": "1"}
     status, headers, body, side = same(front, "GET", "/api/posts?limit=50", gz)
     assert status == 200 and side == "native"                          # answered by the front (api.rs)
     # A small body is not gzipped: the rule is the backend's either way.
     etag = headers["etag"]
     status, _, body, _ = same(front, "GET", "/api/posts?limit=50", {**gz, "If-None-Match": etag})
     assert status == 304 and body == b""
-    assert same(front, "GET", "/api/stats")[0] == 403                     # no X-FeedVault
-    assert same(front, "GET", "/api/stats", {"X-FeedVault": "1", "Host": "evil.example"})[0] == 403
-    assert same(front, "GET", "/api/stats", {"X-FeedVault": "1", "Origin": "https://elsewhere.example"})[0] == 403
+    assert same(front, "GET", "/api/stats")[0] == 403                     # no X-FeedVlt
+    assert same(front, "GET", "/api/stats", {"X-FeedVlt": "1", "Host": "evil.example"})[0] == 403
+    assert same(front, "GET", "/api/stats", {"X-FeedVlt": "1", "Origin": "https://elsewhere.example"})[0] == 403
     status, _, _, _ = same(front, "GET", "/", {})
     assert status == 200
-    status, headers, _, _ = same(front, "GET", "/userscript/feedvault.user.js")
+    status, headers, _, _ = same(front, "GET", "/userscript/feedvlt.user.js")
     assert status == 200
 
 
@@ -255,7 +255,7 @@ def test_a_request_body_and_a_streamed_answer_go_through(front):
     conn = http.client.HTTPConnection("127.0.0.1", front["front"], timeout=10)
     body = b'{"tag": "x"}'
     conn.request("POST", "/api/tags", body=body, headers={
-        "Host": f"localhost:{front['front']}", "X-FeedVault": "1", "Content-Type": "application/json"})
+        "Host": f"localhost:{front['front']}", "X-FeedVlt": "1", "Content-Type": "application/json"})
     r = conn.getresponse()
     r.read()
     assert r.status < 500
@@ -279,7 +279,7 @@ def test_the_front_follows_the_library(front, tmp_path):
     # own: a request sent the same instant may still find the old one, so
     # wait for it to switch before comparing with Flask.
     for _ in range(100):
-        if ask(front["front"], "GET", f"/media/{img}")[1].get("x-feedvault-front") == "proxy":
+        if ask(front["front"], "GET", f"/media/{img}")[1].get("x-feedvlt-front") == "proxy":
             break
         time.sleep(0.02)
     status, _, _, side = same(front, "GET", f"/media/{img}")
@@ -317,9 +317,9 @@ def test_headers_the_backend_checks_reach_it_unchanged(front):
     or whose target is absolute-form with another host: the backend reached
     through the front refuses it, as it does reached directly."""
     img = front["ids"]["img"]
-    named = ("GET {path} HTTP/1.1\r\nHost: localhost\r\nX-FeedVault: 1\r\nOrigin: https://elsewhere.example\r\n"
+    named = ("GET {path} HTTP/1.1\r\nHost: localhost\r\nX-FeedVlt: 1\r\nOrigin: https://elsewhere.example\r\n"
              "Sec-Fetch-Site: cross-site\r\nConnection: close, origin, sec-fetch-site\r\n\r\n")
-    absolute = "GET http://evil.example{path} HTTP/1.1\r\nHost: localhost\r\nX-FeedVault: 1\r\nConnection: close\r\n\r\n"
+    absolute = "GET http://evil.example{path} HTTP/1.1\r\nHost: localhost\r\nX-FeedVlt: 1\r\nConnection: close\r\n\r\n"
     for request in (named, absolute):
         for path in ("/api/stats", f"/media/{img}"):
             direct = raw(front["flask"], request.format(path=path))
@@ -340,14 +340,14 @@ def test_a_library_message_it_cannot_read_serves_nothing_here(front):
     state = native.library_state()
     front["handle"].publish({**state, "roots": ["/nowhere/\udc80"]})
     for _ in range(100):
-        side = ask(front["front"], "GET", f"/media/{img}")[1].get("x-feedvault-front")
+        side = ask(front["front"], "GET", f"/media/{img}")[1].get("x-feedvlt-front")
         if side == "proxy":
             break
         time.sleep(0.02)
     assert side == "proxy"
     front["handle"].publish(state)
     for _ in range(100):
-        side = ask(front["front"], "GET", f"/media/{img}")[1].get("x-feedvault-front")
+        side = ask(front["front"], "GET", f"/media/{img}")[1].get("x-feedvlt-front")
         if side == "native":
             break
         time.sleep(0.02)
@@ -540,8 +540,8 @@ def _fill_people(conn, accounts):
 
 def _serve(env, monkeypatch, tool_guard):
     exe = native.path(native.FRONT)
-    tool_guard.allow(exe, "FeedVault's own front server (native/), built from this repo")
-    monkeypatch.setenv("FEEDVAULT_FRONT_TRACE", "1")
+    tool_guard.allow(exe, "FeedVlt's own front server (native/), built from this repo")
+    monkeypatch.setenv("FEEDVLT_FRONT_TRACE", "1")
     monkeypatch.setattr(config, "_library_listeners", [])
     server = make_server("127.0.0.1", 0, app_module.app, threaded=True)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -571,8 +571,8 @@ def api_front(request, env, monkeypatch, tool_guard):
     f["server"].shutdown()
 
 
-API = {"X-FeedVault": "1"}
-GZ = {"X-FeedVault": "1", "Accept-Encoding": "gzip"}
+API = {"X-FeedVlt": "1"}
+GZ = {"X-FeedVlt": "1", "Accept-Encoding": "gzip"}
 
 
 def native_same(f, path, headers=API, side="native"):
@@ -670,7 +670,7 @@ def test_validators_and_what_goes_to_the_backend(api_front):
             assert status == 304 and body2 == b""
         assert native_same(f, path, {**API, "If-None-Match": '"other"'})[0] == 200
         # What the front leaves to the backend: answered there, the same way.
-        for headers in ({}, {"X-FeedVault": ""}, {**API, "Host": "evil.example"},
+        for headers in ({}, {"X-FeedVlt": ""}, {**API, "Host": "evil.example"},
                         {**API, "Origin": "https://elsewhere.example"}, {**API, "Sec-Fetch-Site": "cross-site"},
                         {**API, "If-Modified-Since": "Thu, 01 Jan 1970 00:00:00 GMT"}, {**API, "Range": "bytes=0-1"},
                         {**API, "Accept-Encoding": "gzip;level=9"}, {**API, "If-Match": "*"}):
@@ -830,7 +830,7 @@ def test_an_empty_library_is_flasks(env, monkeypatch, tool_guard):
 
 
 def test_the_front_follows_ffmpeg_found_while_running(env, monkeypatch, tool_guard, ffmpeg):
-    """An ffmpeg installed (or removed) while FeedVault runs: a video's
+    """An ffmpeg installed (or removed) while FeedVlt runs: a video's
     cover URL changes on the front as in the backend, without a restart.
     The fake ffmpeg is never run: only its presence is read."""
     import thumbs

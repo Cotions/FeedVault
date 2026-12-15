@@ -54,7 +54,7 @@ function writeLocal(next) {
 
 export async function refreshProfileEffects() {
   try {
-    const res = await fetch("/api/profile-effects", { headers: { "X-FeedVault": "1" } });
+    const res = await fetch("/api/profile-effects", { headers: { "X-FeedVlt": "1" } });
     if (!res.ok) return read();
     const data = await res.json();
     if (data && typeof data === "object") writeLocal(data);
@@ -101,7 +101,7 @@ export function getEffectById(id, prefs = read()) {
 function pushPrefs(patch) {
   fetch("/api/profile-effects", {
     method: "PUT",
-    headers: { "Content-Type": "application/json", "X-FeedVault": "1" },
+    headers: { "Content-Type": "application/json", "X-FeedVlt": "1" },
     body: JSON.stringify(patch),
   })
     .then(r => (r.ok ? r.json() : null))
@@ -148,7 +148,7 @@ export async function saveCustomEffect(effect) {
   try {
     const res = await fetch("/api/profile-effects/custom", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-FeedVault": "1" },
+      headers: { "Content-Type": "application/json", "X-FeedVlt": "1" },
       body: JSON.stringify(optimistic),
     });
     if (res.ok) {
@@ -175,7 +175,7 @@ export async function deleteCustomEffect(id) {
   try {
     const res = await fetch(`/api/profile-effects/custom/${encodeURIComponent(id)}`, {
       method: "DELETE",
-      headers: { "X-FeedVault": "1" },
+      headers: { "X-FeedVlt": "1" },
     });
     if (res.ok) {
       const data = await res.json();
@@ -231,7 +231,7 @@ export async function saveCustomBackground(bg, { activate = false } = {}) {
   try {
     const res = await fetch("/api/profile-effects/backgrounds", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-FeedVault": "1" },
+      headers: { "Content-Type": "application/json", "X-FeedVlt": "1" },
       body: JSON.stringify({ ...optimistic, activate }),
     });
     if (res.ok) {
@@ -254,7 +254,7 @@ export async function deleteCustomBackground(id) {
   try {
     const res = await fetch(`/api/profile-effects/backgrounds/${encodeURIComponent(id)}`, {
       method: "DELETE",
-      headers: { "X-FeedVault": "1" },
+      headers: { "X-FeedVlt": "1" },
     });
     if (res.ok) {
       const data = await res.json();

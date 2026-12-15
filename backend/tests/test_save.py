@@ -92,7 +92,7 @@ def test_forged_origin_gets_no_cors(env, client, fake):
     sends the request."""
     origin = {"Origin": "https://www.instagram.com"}
     pre = client.options("/api/save", headers={**origin, "Access-Control-Request-Method": "POST",
-                                                "Access-Control-Request-Headers": "x-feedvault, content-type"})
+                                                "Access-Control-Request-Headers": "x-feedvlt, content-type"})
     assert not [k for k in pre.headers.keys() if k.lower().startswith("access-control-")]
     r = client.post("/api/save", json={"platform": "instagram", "shortcode": CODE}, headers={**H, **origin})
     assert not [k for k in r.headers.keys() if k.lower().startswith("access-control-")]
@@ -723,7 +723,7 @@ def test_batch_where_nothing_is_saved_fails_with_the_reason(env, client, fake):
     assert not os.path.exists(save.batch_staging([CODE, TWO]))
 
 
-def test_batch_skips_what_feedvault_has_and_what_is_queued(env, client, fake):
+def test_batch_skips_what_feedvlt_has_and_what_is_queued(env, client, fake):
     carol_archive(env)
     fake.set(three(), gate=env["tmp"] / "gate")
     single = save_post(client, TWO)["job"]

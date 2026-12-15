@@ -501,7 +501,7 @@ def test_a_source_with_a_script_stays_refused_to_the_page(env, client, fake, pro
                    status=403)["ok"] is False
     as_page(client, "POST", f"/api/sources/{src['id']}", H, {"options": {"script": script}})
     r = as_page(client, "POST", f"/api/sources/{src['id']}/sync", headers, status=403)
-    assert "only FeedVault's own dashboard" in r["error"]
+    assert "only FeedVlt's own dashboard" in r["error"]
     # It sees that only the dashboard syncs it, not which script.
     seen = as_page(client, "GET", f"/api/sources/{src['id']}", headers)
     assert seen["options"]["script"] is None and seen["dashboard_only"] is True

@@ -28,7 +28,7 @@ export function restoreNotes(r) {
   }
   const unknown = r?.decision_unknown?.length ?? 0;
   if (unknown) {
-    notes.push(`Earlier review decision not known for ${plural(unknown, "post")} (trashed by an older FeedVault).`);
+    notes.push(`Earlier review decision not known for ${plural(unknown, "post")} (trashed by an older FeedVlt).`);
   }
   return notes.length ? ` ${notes.join(" ")}` : "";
 }

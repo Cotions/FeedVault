@@ -12,16 +12,16 @@ sessions at once), different groups in parallel, at most MAX_RUNNING in all.
 Each job runs in a session of its own, so cancelling (SIGTERM, then SIGKILL)
 reaches everything it started. When a job that downloads into a media root
 exits cleanly, that folder is indexed and the job reports its new posts.
-A kind may instead be work FeedVault does itself, in the job's thread (its
+A kind may instead be work FeedVlt does itself, in the job's thread (its
 ``run``): queued, locked, logged, cancelled and listed as the others are.
 
 Jobs are kept in the ``jobs`` table: the queue, and the last HISTORY_KEPT
 ended jobs with the tail of their output. Output is untrusted text: each
 line is scrubbed (health.scrub: no cookie, token or session path) as it is
 read, before it is kept, shown or stored; only a kind's hooks see it as the
-tool printed it (they parse it), and what they return is theirs to scrub. Jobs a stopped FeedVault left
+tool printed it (they parse it), and what they return is theirs to scrub. Jobs a stopped FeedVlt left
 queued or running are marked interrupted on the next start (recover), and a
-process a killed FeedVault left running is stopped, when its pid, start time
+process a killed FeedVlt left running is stopped, when its pid, start time
 and executable all still match.
 """
 import collections
@@ -51,7 +51,7 @@ KILL_AFTER = 10                                # seconds from SIGTERM to SIGKILL
 LOG_PAGE = 1000                                # lines per log request
 
 STATES = ("queued", "running", "done", "failed", "cancelled", "interrupted")
-INTERRUPTED = "FeedVault stopped while it ran"
+INTERRUPTED = "FeedVlt stopped while it ran"
 
 
 class BadRequest(ValueError):
@@ -93,7 +93,7 @@ def register(name, *, label, params, build, group, summarize=None, start=None, o
                unless it says "required": False
     build:     checked params -> {"tool": name or absolute path, "args": [...],
                "cwd": folder or None, "rescan": folder or None, "full_scan": bool,
-               "env": the process's whole environment (else FeedVault's own),
+               "env": the process's whole environment (else FeedVlt's own),
                "group": a lock group, instead of ``group``'s,
                "fail": a message: the job fails at once with it, never
                queued nor run (no check, start or pause; its ended hook runs)}
@@ -109,7 +109,7 @@ def register(name, *, label, params, build, group, summarize=None, start=None, o
                one shown), run in the job's thread right before
                the process starts (no other job of its group is running);
                an exception fails the job with its message, Cancelled
-               cancels it; note(text) adds a [feedvault] line to its log
+               cancels it; note(text) adds a [feedvlt] line to its log
     after:     optional, (public job dict, note) -> None, run in the job's
                thread once its process has exited, cancelled or not, before
                the rescan; an exception is noted in its log and changes
@@ -128,11 +128,11 @@ def register(name, *, label, params, build, group, summarize=None, start=None, o
     scrub:     what of the job is scrubbed as its output is (health.scrub)
                wherever it is shown or stored: "argv", "params" (each value)
     run:       optional, (params, note, stopped) -> (state, result, message):
-               FeedVault's own work, done in the job's thread instead of a
+               FeedVlt's own work, done in the job's thread instead of a
                process (build's "tool" and "args" only name it, for
                display; no after, outcome or summarize, and no rescan: it
                indexes what it changes). ``stopped()`` turns true once the
-               job is cancelled or FeedVault is stopping: it returns soon
+               job is cancelled or FeedVlt is stopping: it returns soon
                after, with what it did so far. An exception fails the job
                with its message
     """
@@ -388,7 +388,7 @@ def submit(kind_name, params):
     cwd = spec.get("cwd") or cfg["data_directory"]
     config.make_private_dir(cwd)
     if _closing:
-        raise BadRequest("FeedVault is stopping")
+        raise BadRequest("FeedVlt is stopping")
     now = int(time.time())
     # Written before taking the lock, which every output line needs: a
     # database busy with a scan must not stall running jobs.
@@ -398,7 +398,7 @@ def submit(kind_name, params):
         # Nothing to run: it fails now, with its reason in its log, never
         # queued (no pause waited out, no lock group or slot taken).
         job.state, job.started_at = "running", now
-        _note(job, f"[feedvault] {spec['fail']}")
+        _note(job, f"[feedvlt] {spec['fail']}")
         _finish(job, "failed", message=spec["fail"])
         with _lock:
             return job.public(live=True)
@@ -409,7 +409,7 @@ def submit(kind_name, params):
     if closing:
         job.state, job.ended_at, job.message = "interrupted", now, INTERRUPTED
         _save(job, [])
-        raise BadRequest("FeedVault is stopping")
+        raise BadRequest("FeedVlt is stopping")
     _pump()
     with _lock:
         return job.public()
@@ -476,9 +476,9 @@ def _run(job):
             return
         if kind.check:
             try:
-                script = kind.check(job.params, lambda text: _note(job, f"[feedvault] {text}"))
+                script = kind.check(job.params, lambda text: _note(job, f"[feedvlt] {text}"))
             except Cancelled as e:
-                _note(job, f"[feedvault] {e}")
+                _note(job, f"[feedvlt] {e}")
                 _finish(job, "cancelled", message=str(e))
                 return
             except Exception as e:
@@ -501,12 +501,12 @@ def _run(job):
         if kind.start:
             try:
                 # The list that runs, not the one shown (a profile's folder is hidden there).
-                args = kind.start(job.params, lambda text: _note(job, f"[feedvault] {text}"),
+                args = kind.start(job.params, lambda text: _note(job, f"[feedvlt] {text}"),
                                   [job.tool, *job.args])
                 if args is not None:
                     _set_args(job, args)
             except Cancelled as e:
-                _note(job, f"[feedvault] {e}")
+                _note(job, f"[feedvlt] {e}")
                 _finish(job, "cancelled", message=str(e))
                 return
             except Exception as e:
@@ -544,7 +544,7 @@ def _run(job):
         if failed is not None:
             _finish(job, "failed", message=failed)
             return
-        if proc is None:                       # FeedVault is stopping: it never starts
+        if proc is None:                       # FeedVlt is stopping: it never starts
             _finish(job, "interrupted")
             return
         if stop:
@@ -562,25 +562,25 @@ def _run(job):
         job.exit_code = code
         if kind.after:
             try:
-                kind.after(job.public(live=True), lambda text: _note(job, f"[feedvault] {text}"))
+                kind.after(job.public(live=True), lambda text: _note(job, f"[feedvlt] {text}"))
             except Exception as e:             # the run's files are there: it still ends as it went
-                _note(job, f"[feedvault] after-run step failed: {e}")
+                _note(job, f"[feedvlt] after-run step failed: {e}")
         if job.cancelled:
             _finish(job, "cancelled", message="cancelled")
-        elif job.interrupted:                  # FeedVault is stopping: no indexing on the way out
+        elif job.interrupted:                  # FeedVlt is stopping: no indexing on the way out
             _finish(job, "interrupted")
         elif kind.outcome:
             index = None
             if job.rescan:
-                _note(job, f"[feedvault] indexing {job.rescan}")
+                _note(job, f"[feedvlt] indexing {job.rescan}")
                 index = _index(job)
             state, result, message = kind.outcome(job.params, code, list(job.raw), index,
-                                                  lambda text: _note(job, f"[feedvault] {text}"))
+                                                  lambda text: _note(job, f"[feedvlt] {text}"))
             _finish(job, state, result=result, message=message)
         elif code != 0:
             _finish(job, "failed", message=_last_line(job) or f"exit code {code}")
         elif job.rescan:
-            _note(job, f"[feedvault] indexing {job.rescan}")
+            _note(job, f"[feedvlt] indexing {job.rescan}")
             result = _index(job)
             result.pop("unread")                   # for an outcome hook to read
             result.pop("seen")
@@ -597,10 +597,10 @@ def _run(job):
 
 def _work(job, kind):
     """A kind with ``run``: its work, in this thread. Cancelling or
-    stopping FeedVault only tells it (``stopped``); it ends the job itself,
+    stopping FeedVlt only tells it (``stopped``); it ends the job itself,
     with what it had done by then."""
     try:
-        state, result, message = kind.run(job.params, lambda text: _note(job, f"[feedvault] {text}"),
+        state, result, message = kind.run(job.params, lambda text: _note(job, f"[feedvlt] {text}"),
                                           lambda: job.cancelled or job.interrupted)
     except Exception as e:
         _finish(job, "failed", message=str(e) or type(e).__name__)
@@ -630,7 +630,7 @@ def _interpreter(data):
 def _sealed(script):
     """A memfd holding ``script.data``, sealed (nobody can change it, the
     script itself neither), its offset back at 0."""
-    name = script.path if len(os.fsencode(script.path)) <= 249 else "feedvault-script"
+    name = script.path if len(os.fsencode(script.path)) <= 249 else "feedvlt-script"
     fd = os.memfd_create(name, os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
     try:
         view = memoryview(script.data)
@@ -733,7 +733,7 @@ def _decode(raw):
 
 
 def _note(job, text):
-    """One line of output (or a [feedvault] note): kept scrubbed, one line
+    """One line of output (or a [feedvlt] note): kept scrubbed, one line
     for one line (an empty one stays, empty), and as printed for the hooks."""
     shown = health.scrub(text, LINE_MAX) or ""
     with _lock:
@@ -744,7 +744,7 @@ def _note(job, text):
 
 def _last_line(job):
     with _lock:
-        return next((t for _, t in reversed(job.lines) if t.strip() and not t.startswith("[feedvault]")), None)
+        return next((t for _, t in reversed(job.lines) if t.strip() and not t.startswith("[feedvlt]")), None)
 
 
 def _finish(job, state, result=None, message=None):
@@ -976,7 +976,7 @@ def _prune():
 
 
 def recover():
-    """At startup: jobs a stopped FeedVault left queued or running. A process
+    """At startup: jobs a stopped FeedVlt left queued or running. A process
     one of them left behind is stopped, its whole group, if it is still the
     same process: same pid, start time and executable."""
     conn = db.connect()
@@ -984,7 +984,7 @@ def recover():
     ids = [r["id"] for r in rows]
     left = [r for r in rows if r["pid"] and r["pid_start"] is not None]
     if left and not os.path.isdir(PROC):
-        print(f"[jobs] no {PROC}: processes left running when FeedVault last stopped are not looked for")
+        print(f"[jobs] no {PROC}: processes left running when FeedVlt last stopped are not looked for")
         left = []
     stopped = _stop_leftovers([(r["id"], r["pid"], (r["pid_start"], r["pid_exe"])) for r in left])
     # When it really ended is unknown: ended_at stays NULL.
@@ -992,14 +992,14 @@ def recover():
                      [(INTERRUPTED, i) for i in ids])
     conn.commit()
     for i in stopped:
-        _note_tail(conn, i, f"[feedvault] {LEFT_RUNNING.format(pid=stopped[i])}")
+        _note_tail(conn, i, f"[feedvlt] {LEFT_RUNNING.format(pid=stopped[i])}")
     for i in ids:
         _ended(get(i))
     if ids:
-        print(f"[jobs] {len(ids)} job{'' if len(ids) == 1 else 's'} interrupted when FeedVault last stopped")
+        print(f"[jobs] {len(ids)} job{'' if len(ids) == 1 else 's'} interrupted when FeedVlt last stopped")
 
 
-LEFT_RUNNING = "process {pid} was still running after FeedVault stopped: stopped at the next start"
+LEFT_RUNNING = "process {pid} was still running after FeedVlt stopped: stopped at the next start"
 
 
 def _pin(pid, recorded):
@@ -1053,7 +1053,7 @@ def _stop_leftovers(found):
             continue
         groups[pid] = (fd, recorded)
         stopped[job_id] = pid
-        print(f"[jobs] stopping process {pid} (job #{job_id}), left running when FeedVault last stopped")
+        print(f"[jobs] stopping process {pid} (job #{job_id}), left running when FeedVlt last stopped")
     deadline = time.monotonic() + KILL_AFTER
     while groups and time.monotonic() < deadline:
         for pid, (fd, recorded) in list(groups.items()):

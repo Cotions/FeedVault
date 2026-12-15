@@ -5,7 +5,7 @@ import { useToast } from "../lib/toast";
 import ConfirmDialog from "./ConfirmDialog";
 
 /* The Don't sync switch of a person or an account (docs/API.md "Don't
-   sync"): while on, FeedVault never downloads from it. No source can be
+   sync"): while on, FeedVlt never downloads from it. No source can be
    added for it and one it has is kept but never runs; its posts stay in the
    library. Turning it on for one with sources asks first: the backend says
    how many would stop, and the dialog says what that means.
