@@ -169,3 +169,79 @@ def test_capture_rejects_bad_inputs_and_spoofed_files(env, client):
     # Missing files
     r = _post_capture(client, {"platform": "instagram", "id": "NoFile12345"}, [])
     assert r.status_code == 400
+
+
+def test_capture_poster_that_is_a_video_never_replaces_the_video(env, client):
+    """A poster_<n> is written only when it is an image: one sniffed as a
+    video used to be written over its video's own file and then removed,
+    leaving the post without its video."""
+    owner_dir = os.path.join(env["media"], "instagram", "dave")
+    os.makedirs(owner_dir, exist_ok=True)
+    video = MP4_BYTES + b"the real video"
+    r = _post_capture(
+        client,
+        {"platform": "instagram", "id": "CapPst24680", "author": "dave", "posted_at": 1717329600},
+        [
+            ("file", (io.BytesIO(video), "reel")),
+            ("poster_1", (io.BytesIO(MP4_BYTES + b"not a poster"), "thumb")),
+            ("poster_99", (io.BytesIO(JPEG_BYTES), "stray")),
+        ],
+    )
+    assert r.status_code == 200, r.get_json()
+    mp4s = [n for n in os.listdir(owner_dir) if n.endswith(".mp4")]
+    assert len(mp4s) == 1
+    with open(os.path.join(owner_dir, mp4s[0]), "rb") as f:
+        assert f.read() == video
+    assert not [n for n in os.listdir(owner_dir) if n.endswith(".jpg")]
+
+
+def test_capture_body_and_parts_are_capped_before_anything_is_spooled(env, client, monkeypatch):
+    """Werkzeug spools every part of a multipart body to a temp file before
+    the route runs: the request's size and its number of parts are capped
+    (413, JSON), and nothing is saved."""
+    import save_capture
+    monkeypatch.setattr(save_capture, "MAX_BODY_BYTES", 4096)
+    r = _post_capture(
+        client,
+        {"platform": "instagram", "id": "CapBig13579"},
+        [("file", (io.BytesIO(JPEG_BYTES + b"\0" * 10_000), "big.jpg"))],
+    )
+    assert r.status_code == 413
+    assert r.get_json() == {"ok": False, "error": "the request body is too large"}
+    assert "instagram:CapBig13579" not in save.saved_posts(db.connect())
+
+    monkeypatch.setattr(save_capture, "MAX_BODY_BYTES", 10 * 1024 * 1024)
+    monkeypatch.setattr(save_capture, "MAX_PARTS", 4)
+    r = _post_capture(
+        client,
+        {"platform": "instagram", "id": "CapMany1357"},
+        [("file", (io.BytesIO(JPEG_BYTES), f"{i}.jpg")) for i in range(6)],
+    )
+    assert r.status_code == 413
+    assert "instagram:CapMany1357" not in save.saved_posts(db.connect())
+
+
+def test_every_other_request_body_is_capped(env, client, monkeypatch):
+    """A JSON body (or an avatar) past MAX_BODY is a JSON 413 before a route
+    reads it, never held in memory whole."""
+    import app as app_module
+    assert app_module.app.config["MAX_CONTENT_LENGTH"] == app_module.MAX_BODY == 64 * 1024 * 1024
+    monkeypatch.setitem(app_module.app.config, "MAX_CONTENT_LENGTH", 1024)
+    r = client.post("/api/saved", data=json.dumps({"ids": ["instagram:x" * 200]}),
+                    content_type="application/json", headers=H)
+    assert r.status_code == 413
+    assert r.get_json()["ok"] is False
+
+
+def test_capture_takes_a_body_past_the_global_cap(env, client, monkeypatch):
+    """The 64 MB cap on every other request does not apply to a capture: its
+    own MAX_BODY_BYTES is the limit there."""
+    import app as app_module
+    monkeypatch.setitem(app_module.app.config, "MAX_CONTENT_LENGTH", 1024)
+    r = _post_capture(
+        client,
+        {"platform": "instagram", "id": "CapLarge2468"},
+        [("file", (io.BytesIO(JPEG_BYTES + b"\0" * 10_000), "large.jpg"))],
+    )
+    assert r.status_code == 200, r.get_json()
+    assert "instagram:CapLarge2468" in save.saved_posts(db.connect())
