@@ -8,6 +8,17 @@ import LinksAdd from './pages/LinksAdd.jsx'
 import UnsavedProvider from './components/UnsavedProvider.jsx'
 import { applyTheme, getActiveTheme } from './lib/theme.js'
 
+// Settings this browser kept under the name before the rename (feedvault.*,
+// same origin) move to feedvlt.* once, so the sidebar, sorts and mutes stay.
+try {
+  for (const old of Object.keys(localStorage)) {
+    if (!old.startsWith('feedvault.')) continue
+    const key = 'feedvlt.' + old.slice('feedvault.'.length)
+    if (localStorage.getItem(key) === null) localStorage.setItem(key, localStorage.getItem(old))
+    localStorage.removeItem(old)
+  }
+} catch { /* storage off: nothing to move */ }
+
 // Before the first render, so a non-default theme never flashes green.
 applyTheme(getActiveTheme())
 

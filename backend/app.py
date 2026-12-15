@@ -110,6 +110,10 @@ app.url_map.converters["int"] = IdConverter
 
 ALLOWED_HOSTS = {"localhost", "127.0.0.1", "[::1]"}
 CSRF_HEADER = "X-FeedVlt"
+# The header's name before the rename (FeedVault): a userscript installed then
+# still sends it until it updates. Any custom header needs the same preflight,
+# so taking it too opens nothing.
+LEGACY_CSRF_HEADER = "X-FeedVault"
 
 # (endpoint, method) another site may reach: exactly the userscript's calls
 # (userscript/feedvlt.user.js; test_foreign_origin checks the two agree).
@@ -167,7 +171,7 @@ def _origin_guard():
     if _host_only(request.headers.get("Host")) not in ALLOWED_HOSTS:
         return jsonify({"ok": False, "error": "forbidden host"}), 403
     if request.path.startswith("/api/") and request.method != "OPTIONS" \
-            and not request.headers.get(CSRF_HEADER):
+            and not (request.headers.get(CSRF_HEADER) or request.headers.get(LEGACY_CSRF_HEADER)):
         return jsonify({"ok": False, "error": f"missing {CSRF_HEADER} header"}), 403
     # Default-deny for another site: by the matched endpoint and the method
     # (an unmatched path has no endpoint, so it is refused too).
@@ -3681,6 +3685,8 @@ def _userscript_text(port):
 
 
 @app.get("/userscript/feedvlt.user.js")
+# The address a copy installed before the rename checks for updates.
+@app.get("/userscript/feedvault.user.js")
 def serve_userscript():
     resp = Response(_userscript_text(config.PORT), mimetype="text/javascript",
                     headers={"Cache-Control": "no-cache"})
