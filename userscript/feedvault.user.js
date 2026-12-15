@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FeedVault
 // @namespace    https://github.com/Cotions/feedvault
-// @version      0.12.4
+// @version      0.12.5
 // @description  Marks posts you already have in FeedVault (Instagram, X, TikTok, Reddit, Bluesky, Pixiv, Tumblr, Pinterest, DeviantArt, Imgur, Twitch clips, Bilibili, YouTube Shorts and more), saves the ones you don't, and keeps link-in-bio pages' links in its Links
 // @author       Cotions
 // @match        https://www.instagram.com/*
@@ -885,7 +885,8 @@ function shown(id) {
 
 // ---------------------------------------------------------------------------
 // Passive browser capture: caches post metadata and media URLs from responses
-// the browser already receives while browsing (Instagram, RedGifs). Clicking
+// the browser already receives while browsing (Instagram, RedGifs, X,
+// Bluesky, Reddit's JSON), or reads them from the page (RedGifs, Reddit). Clicking
 // Save uploads the media directly to POST /api/save/capture with zero extra
 // API calls to the site, falling back to POST /api/save (instaloader /
 // gallery-dl) whenever a post is not cached or a fetch fails.
@@ -1006,28 +1007,41 @@ function rgExtractNode(node) {
   });
 }
 
+// A reddit image's own name ("abc123" of i.redd.it/abc123.jpg): gallery-dl's
+// "filename", which its archive entries for reddit are made of.
+const REDDIT_IMG_RE = /^https:\/\/i\.redd\.it\/([A-Za-z0-9_-]{1,128})\.(jpe?g|png|gif|webp)(?:\?.*)?$/i;
+const REDDIT_MIME_EXT = { "image/jpg": "jpg", "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp" };
+
+// A gallery item (media_metadata entry) as gallery-dl downloads it: the
+// original on i.redd.it, named by its media id.
+function redditGalleryItem(mediaId, m) {
+  if (typeof mediaId !== "string" || !/^[A-Za-z0-9]{1,64}$/.test(mediaId) || m?.status === "failed") return null;
+  const ext = REDDIT_MIME_EXT[m?.m];
+  if (ext) return { url: `https://i.redd.it/${mediaId}.${ext}`, kind: "image", poster: null, name: mediaId };
+  return null;
+}
+
 function redditExtractNode(node) {
   if (!node || typeof node !== "object") return;
   const rawId = typeof node.id === "string" ? node.id.toLowerCase() : null;
   if (!rawId || !/^[a-z0-9]{1,12}$/.test(rawId)) return;
-  // Require a submission shape (title or subreddit) so comments/users are ignored.
-  if (typeof node.title !== "string" && typeof node.subreddit !== "string") return;
-  if (node.is_video || node.media?.reddit_video) return; // let gallery-dl mux DASH video+audio
+  // Require a submission shape (title and subreddit) so comments/users are ignored.
+  if (typeof node.title !== "string" || typeof node.subreddit !== "string") return;
+  if (node.is_video || node.media?.reddit_video || node.crosspost_parent) return; // gallery-dl muxes DASH video+audio
 
   const media = [];
-  if (node.is_gallery && Array.isArray(node.gallery_data?.items) && node.media_metadata) {
-    for (const item of node.gallery_data.items) {
-      const m = node.media_metadata[item?.media_id];
-      const rawUrl = m?.s?.u || m?.s?.gif;
-      if (typeof rawUrl === "string" && rawUrl.startsWith("https://")) {
-        media.push({ url: rawUrl.replace(/&amp;/g, "&"), kind: "image", poster: null });
-      }
+  if (node.is_gallery) {
+    const items = node.gallery_data?.items;
+    if (!Array.isArray(items) || !items.length || !node.media_metadata) return;
+    for (const item of items) {
+      const m = redditGalleryItem(item?.media_id, node.media_metadata[item?.media_id]);
+      if (!m) return;                          // all of it, or the tool saves it
+      media.push(m);
     }
   } else {
     const u = node.url_overridden_by_dest || node.url;
-    if (typeof u === "string" && /^https:\/\/i\.redd\.it\/.+\.(?:jpe?g|png|gif|webp)(?:\?.*)?$/i.test(u)) {
-      media.push({ url: u, kind: "image", poster: null });
-    }
+    const m = typeof u === "string" ? u.match(REDDIT_IMG_RE) : null;
+    if (m) media.push({ url: u, kind: "image", poster: null, name: m[1] });
   }
   if (!media.length) return;
   rememberCapture(`reddit:${rawId}`, {
@@ -1036,7 +1050,7 @@ function redditExtractNode(node) {
       id: rawId,
       author: typeof node.author === "string" && node.author !== "[deleted]" ? node.author : null,
       posted_at: Number(node.created_utc) ? Math.floor(Number(node.created_utc)) : null,
-      caption: typeof node.title === "string" ? node.title : "",
+      caption: node.title,
     },
     media,
   });
@@ -1048,6 +1062,8 @@ function twitterExtractNode(node) {
   const legacy = node.legacy;
   const items = legacy?.extended_entities?.media;
   if (!id || !/^[1-9][0-9]{0,19}$/.test(id) || !Array.isArray(items) || !items.length) return;
+  // A retweet carries its original's media: the original is captured under its own id.
+  if (legacy.retweeted_status_result || legacy.retweeted_status_id_str) return;
 
   const media = [];
   for (const m of items) {
@@ -1055,21 +1071,29 @@ function twitterExtractNode(node) {
       const mp4s = (m.video_info?.variants || [])
         .filter((v) => v?.content_type === "video/mp4" && typeof v.url === "string" && v.url.startsWith("https://"))
         .sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
-      if (mp4s.length) {
-        media.push({ url: mp4s[0].url, kind: "video", poster: m.media_url_https || null });
-      }
+      if (!mp4s.length) return;                // all of it, or the tool saves it
+      media.push({ url: mp4s[0].url, kind: "video", poster: m.media_url_https || null });
     } else if (m?.type === "photo" && typeof m.media_url_https === "string" && m.media_url_https.startsWith("https://")) {
       const url = m.media_url_https.includes("?") ? m.media_url_https : `${m.media_url_https}?name=orig`;
       media.push({ url, kind: "image", poster: null });
+    } else {
+      return;
     }
   }
-  if (!media.length) return;
 
   const userRes = node.core?.user_results?.result || {};
   const author = userRes.legacy?.screen_name || userRes.core?.screen_name || null;
   const authorId = typeof userRes.rest_id === "string" ? userRes.rest_id : null;
   const parsedDate = typeof legacy.created_at === "string" ? Date.parse(legacy.created_at) : NaN;
   const postedAt = Number.isFinite(parsedDate) ? Math.floor(parsedDate / 1000) : null;
+  // The whole text of a long post; without the t.co links of its own media,
+  // and with X's HTML escapes undone, as gallery-dl writes "content".
+  const longText = node.note_tweet?.note_tweet_results?.result?.text;
+  let caption = typeof longText === "string" ? longText : (typeof legacy.full_text === "string" ? legacy.full_text : "");
+  for (const m of items) {
+    if (typeof m?.url === "string" && m.url) caption = caption.split(m.url).join("");
+  }
+  caption = caption.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").trim();
   rememberCapture(`twitter:${id}`, {
     meta: {
       platform: "twitter",
@@ -1077,7 +1101,7 @@ function twitterExtractNode(node) {
       author,
       author_id: authorId,
       posted_at: postedAt,
-      caption: typeof legacy.full_text === "string" ? legacy.full_text : "",
+      caption,
       likes: typeof legacy.favorite_count === "number" ? legacy.favorite_count : null,
     },
     media,
@@ -1092,10 +1116,13 @@ function bskyExtractNode(node) {
   if (node.embed?.playlist || node.embed?.media?.playlist) return; // let gallery-dl handle HLS video
   const imgs = node.embed?.images || node.embed?.media?.images;
   if (!Array.isArray(imgs) || !imgs.length) return;
-  const media = imgs
-    .filter((i) => typeof i?.fullsize === "string" && i.fullsize.startsWith("https://"))
-    .map((i) => ({ url: i.fullsize, kind: "image", poster: null }));
-  if (!media.length) return;
+  const media = [];
+  for (const i of imgs) {
+    if (typeof i?.fullsize !== "string" || !i.fullsize.startsWith("https://")) return; // all of it, or the tool saves it
+    // .../feed_fullsize/plain/<did>/<cid>@jpeg: the blob's CID is gallery-dl's "filename".
+    const cid = i.fullsize.match(/\/([a-z0-9]{20,128})(?:@[a-z]+)?$/)?.[1] || null;
+    media.push({ url: i.fullsize, kind: "image", poster: null, name: cid });
+  }
 
   const parsedDate = typeof node.record?.createdAt === "string" ? Date.parse(node.record.createdAt) : NaN;
   const postedAt = Number.isFinite(parsedDate) ? Math.floor(parsedDate / 1000) : null;
@@ -1152,6 +1179,8 @@ const CAPTURERS = {
     },
   },
   redgifs: {
+    urlRe: /api\.redgifs\.com\/v2\//,
+    ingest: (data) => walkJson(data, rgExtractNode),
     fromDom: (postId) => {
       const gid = (postId.split(":")[1] || "").toLowerCase();
       if (!gid) return null;
@@ -1171,7 +1200,14 @@ const CAPTURERS = {
       };
     },
   },
+  twitter: {
+    urlRe: /\/i\/api\/graphql\/|^https:\/\/api\.(?:x|twitter)\.com\/graphql\//,
+    ingest: (data) => walkJson(data, twitterExtractNode),
+  },
   reddit: {
+    // The listing and post JSON (old reddit's and the site's own .json reads).
+    urlRe: /^(?:https:\/\/(?:www|old|new|sh)\.reddit\.com)?\/[^?#]*\.json(?:[?#]|$)/,
+    ingest: (data) => walkJson(data, redditExtractNode),
     fromDom: (postId) => {
       const rid = (postId.split(":")[1] || "").toLowerCase();
       if (!rid) return null;
@@ -1187,15 +1223,20 @@ const CAPTURERS = {
       const postedAt = Number.isFinite(parsedTs) ? Math.floor(parsedTs / 1000) : null;
       const href = postEl.getAttribute("content-href") || "";
       const media = [];
-      if (/^https:\/\/i\.redd\.it\/.+\.(?:jpe?g|png|gif|webp)(?:\?.*)?$/i.test(href)) {
-        media.push({ url: href, kind: "image", poster: null });
-      } else {
-        const seen = new Set();
-        for (const img of postEl.querySelectorAll("gallery-carousel img, [slot='post-media-container'] img")) {
-          const src = img.getAttribute("data-lazy-src") || img.getAttribute("src") || "";
-          if (!/^https:\/\/(?:i|preview)\.redd\.it\//i.test(src) || seen.has(src)) continue;
-          seen.add(src);
-          media.push({ url: src, kind: "image", poster: null });
+      const single = href.match(REDDIT_IMG_RE);
+      const slides = [...postEl.querySelectorAll("gallery-carousel li")];
+      if (single) {
+        media.push({ url: href, kind: "image", poster: null, name: single[1] });
+      } else if (slides.length) {
+        // Every slide's original (i.redd.it/<media id>.<ext>, as gallery-dl
+        // gets it), or none: a gallery half saved would be marked as had.
+        for (const li of slides) {
+          const img = li.querySelector("img");
+          const src = img?.getAttribute("data-lazy-src") || img?.getAttribute("src") || "";
+          const m = src.match(/^https:\/\/(?:i|preview)\.redd\.it\/(?:[^/?#]*-v0-)?([A-Za-z0-9]{1,64})\.(jpe?g|png|gif|webp)(?:[?#].*)?$/i);
+          if (!m) return null;
+          const ext = m[2].toLowerCase() === "jpeg" ? "jpg" : m[2].toLowerCase();
+          media.push({ url: `https://i.redd.it/${m[1]}.${ext}`, kind: "image", poster: null, name: m[1] });
         }
       }
       if (!media.length) return null;
@@ -1300,7 +1341,8 @@ function findCapture(id) {
 //   null      capture failed — caller falls back to POST /api/save
 async function tryCaptureSave(id, entry) {
   const fd = new FormData();
-  fd.append("meta", JSON.stringify(entry.meta));
+  const names = entry.media.map((m) => (typeof m.name === "string" ? m.name : null));
+  fd.append("meta", JSON.stringify(names.some(Boolean) ? { ...entry.meta, media_names: names } : entry.meta));
   let idx = 0;
   for (const item of entry.media) {
     let blob;

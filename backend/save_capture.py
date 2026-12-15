@@ -7,6 +7,10 @@ by the backend; every uploaded file is checked by magic bytes and placed into
 the exact same folder, naming, metadata, archive, and indexing pipeline as
 save.py / save_tools.py.
 
+Instagram posts are written as instaloader writes them; RedGifs, Reddit, X
+and Bluesky posts as gallery-dl does (a ``<file>.<ext>.json`` per file), so
+the same parsers read them.
+
 Unsupported platforms or failed browser captures fall back to POST /api/save
 (instaloader / gallery-dl / yt-dlp) on the client.
 """
@@ -31,7 +35,24 @@ MAX_TAGS = 100
 CHUNK_SIZE = 64 * 1024
 
 _AUTHOR_ID_RE = re.compile(r"[A-Za-z0-9_.:-]{1,80}", re.ASCII)
-_HANDLE_RE = re.compile(r"[A-Za-z0-9._-]{1,253}", re.ASCII)
+_HANDLE_RE = re.compile(r"[A-Za-z0-9._-]{1,64}", re.ASCII)
+# Per-platform author handles and ids. Anything that does not match is
+# dropped (the post is still saved, under no author), never used in a path.
+_REDDIT_HANDLE_RE = re.compile(r"[A-Za-z0-9_-]{1,20}", re.ASCII)
+_X_HANDLE_RE = re.compile(r"[A-Za-z0-9_]{1,20}", re.ASCII)
+_BSKY_DID_RE = re.compile(r"did:(?:plc:[a-z2-7]{24}|web:[a-z0-9.-]{1,253})", re.ASCII)
+_HANDLES = {
+    "reddit": _REDDIT_HANDLE_RE,
+    "twitter": _X_HANDLE_RE,
+}
+_AUTHOR_IDS = {
+    "twitter": save_tools.ID_RE,
+    "bluesky": _BSKY_DID_RE,
+}
+# A media item's own name on the site (a reddit image's, a bluesky blob's
+# CID): gallery-dl's "filename", which its archive entries for those
+# categories are made of, so a later sync skips the captured post.
+_MEDIA_NAME_RE = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}", re.ASCII)
 
 
 class BadCapture(ValueError):
@@ -93,16 +114,31 @@ def _clean_author(platform, value):
         return None
     if platform == "instagram":
         return handle.lower() if sources._HANDLE_RE.fullmatch(handle) else None
-    return handle if _HANDLE_RE.fullmatch(handle) else None
+    if platform == "bluesky":
+        # A domain handle (alice.bsky.social), never a DID: that is author_id.
+        handle = handle.lower()
+        ok = save_tools.BSKY_HANDLE_RE.fullmatch(handle) and not handle.startswith("did:")
+        return handle if ok else None
+    if handle.startswith("."):                 # "..", ".hidden": never a name to make a folder of
+        return None
+    return handle if _HANDLES.get(platform, _HANDLE_RE).fullmatch(handle) else None
 
 
-def _clean_author_id(value):
+def _clean_author_id(platform, value):
     if isinstance(value, int) and not isinstance(value, bool) and value > 0:
         value = str(value)
     if not isinstance(value, str):
         return None
     v = value.strip()
-    return v if _AUTHOR_ID_RE.fullmatch(v) else None
+    return v if _AUTHOR_IDS.get(platform, _AUTHOR_ID_RE).fullmatch(v) else None
+
+
+def _media_names(value):
+    """Optional per-file site names, in upload order; None for any that is
+    missing or not a plain name."""
+    if not isinstance(value, list):
+        return []
+    return [v if isinstance(v, str) and _MEDIA_NAME_RE.fullmatch(v) else None for v in value[:MAX_FILES]]
 
 
 def parse_meta(raw):
@@ -137,18 +173,21 @@ def parse_meta(raw):
         "platform": platform,
         "id": post_id,
         "author": _clean_author(platform, data.get("author")),
-        "author_id": _clean_author_id(data.get("author_id")),
+        "author_id": _clean_author_id(platform, data.get("author_id")),
         "posted_at": posted_at,
         "caption": _opt_str(data.get("caption")),
         "tags": _opt_tags(data.get("tags")),
         "likes": _opt_int(data.get("likes")),
         "views": _opt_int(data.get("views")),
+        "media_names": _media_names(data.get("media_names")),
     }
 
 
-def _write_upload(stream, dst):
+def _write_upload(stream, dst, kinds=None):
     """Stream an uploaded file to ``dst``, checking magic bytes and size limit.
-    Returns (ext, kind, size)."""
+    Returns (ext, kind, size). ``kinds``: the kinds accepted; a file of
+    another kind is not written and None is returned (a poster that is not
+    a picture must never land on its video's name)."""
     head = stream.read(CHUNK_SIZE)
     if not head:
         raise BadCapture("empty media file")
@@ -156,6 +195,8 @@ def _write_upload(stream, dst):
     if sniffed is None:
         raise BadCapture("unsupported media file (expected image or video)")
     ext, kind = sniffed
+    if kinds is not None and kind not in kinds:
+        return None
     final_path = f"{dst}.{ext}"
     total = 0
     try:
@@ -193,12 +234,7 @@ def _stage_and_place_instagram(meta, uploads, posters, cfg, roots):
             saved_items.append((idx, ext, kind))
             poster = posters.get(idx)
             if kind == "video" and poster is not None:
-                p_ext, p_kind, _ = _write_upload(poster.stream, stem)
-                if p_kind != "image":
-                    try:
-                        os.remove(f"{stem}.{p_ext}")
-                    except OSError:
-                        pass
+                _write_upload(poster.stream, stem, kinds=("image",))
 
         is_video = any(k == "video" for _, _, k in saved_items)
         typename = "GraphSidecar" if multi else ("GraphVideo" if is_video else "GraphImage")
@@ -239,21 +275,43 @@ def _stage_and_place_instagram(meta, uploads, posters, cfg, roots):
     return post
 
 
-def _stage_and_place_gallery_dl(platform, meta, uploads, posters, cfg, roots, build_doc):
+def _stage_and_place_gallery_dl(platform, meta, uploads, posters, cfg, roots, build_doc, poster_type=None,
+                                site_names=False):
+    """Write the uploads with gallery-dl-style ``<file>.<ext>.json`` sidecars
+    (``build_doc``) into a private saving folder, then place and index them
+    as save_tools does a gallery-dl save. ``poster_type``: the file "type"
+    the category's parser reads as a video's thumbnail (posters are dropped
+    where it has none). ``site_names``: the sidecars' "filename" is the
+    file's name on the site when meta gives one (media_names). The saving
+    folder is removed whatever happens."""
     pid = meta["id"]
     stage = os.path.join(cfg["data_directory"], "gallery-dl", "saving", f"cap-{platform}-{pid}")
     save._clear(stage)
     config.make_private_dir(stage)
     notes = []
+    names = (meta.get("media_names") or []) if site_names else []
     try:
         multi = len(uploads) > 1
         for idx, upload in enumerate(uploads, 1):
             stem_name = f"{pid}_{idx}" if multi else pid
             stem = os.path.join(stage, stem_name)
-            ext, _, _ = _write_upload(upload.stream, stem)
-            doc = build_doc(meta, stem_name, ext, idx)
+            ext, kind, _ = _write_upload(upload.stream, stem)
+            site_name = names[idx - 1] if idx <= len(names) else None
+            doc = build_doc(meta, site_name or stem_name, ext, idx)
             with open(os.path.join(stage, f"{stem_name}.{ext}.json"), "w", encoding="utf-8") as f:
                 json.dump(doc, f)
+            poster = posters.get(idx)
+            if poster_type and kind == "video" and poster is not None:
+                # Sorts right after its video (same num, longer name).
+                p_stem = f"{stem_name}_poster"
+                written = _write_upload(poster.stream, os.path.join(stage, p_stem), kinds=("image",))
+                if written is None:
+                    continue
+                p_ext = written[0]
+                p_doc = build_doc(meta, p_stem, p_ext, idx)
+                p_doc["type"] = poster_type
+                with open(os.path.join(stage, f"{p_stem}.{p_ext}.json"), "w", encoding="utf-8") as f:
+                    json.dump(p_doc, f)
 
         folder, entries, full_pid = save_tools._place({"platform": platform, "id": pid}, stage, roots, notes.append)
     finally:
@@ -314,6 +372,7 @@ def _twitter_doc(meta, stem, ext, idx):
         "category": "twitter",
         "subcategory": "tweet",
         "tweet_id": meta["id"],
+        "retweet_id": 0,                       # an original tweet, as gallery-dl writes one
         "author": author,
         "content": meta["caption"],
         "date": meta["posted_at"],
@@ -348,14 +407,16 @@ def _bluesky_doc(meta, stem, ext, idx):
     }
 
 
-def _gallery_dl_spec(platform, id_re, build_doc, *, lower=True, single_only=False):
+def _gallery_dl_spec(platform, id_re, build_doc, *, lower=True, single_only=False, poster_type=None,
+                     site_names=False):
     norm = (lambda s: s.lower()) if lower else (lambda s: s)
     return {
         "id_valid": lambda s: isinstance(s, str) and id_re.fullmatch(norm(s)) is not None,
         "normalize_id": norm,
         "have": lambda conn, pid: save.have_id(conn, f"{platform}:{pid}"),
         "place": lambda meta, uploads, posters, cfg, roots: _stage_and_place_gallery_dl(
-            platform, meta, uploads[:1] if single_only else uploads, posters, cfg, roots, build_doc
+            platform, meta, uploads[:1] if single_only else uploads, posters, cfg, roots, build_doc, poster_type,
+            site_names,
         ),
     }
 
@@ -368,9 +429,9 @@ PLATFORMS = {
         "place": _stage_and_place_instagram,
     },
     "redgifs": _gallery_dl_spec("redgifs", save_tools.REDGIFS_ID_RE, _redgifs_doc, single_only=True),
-    "reddit": _gallery_dl_spec("reddit", save_tools.REDDIT_ID_RE, _reddit_doc),
-    "twitter": _gallery_dl_spec("twitter", save_tools.ID_RE, _twitter_doc, lower=False),
-    "bluesky": _gallery_dl_spec("bluesky", save_tools.BSKY_ID_RE, _bluesky_doc),
+    "reddit": _gallery_dl_spec("reddit", save_tools.REDDIT_ID_RE, _reddit_doc, site_names=True),
+    "twitter": _gallery_dl_spec("twitter", save_tools.ID_RE, _twitter_doc, lower=False, poster_type="preview"),
+    "bluesky": _gallery_dl_spec("bluesky", save_tools.BSKY_ID_RE, _bluesky_doc, site_names=True),
 }
 
 

@@ -1604,3 +1604,153 @@ test("Open FeedVault and the other links open FeedVault on a real click only", (
   assert.equal(click(page, "Open FeedVault").defaultPrevented, false);
   assert.equal(opened(page), false);                                   // it opened in a new tab
 });
+
+// ---------------------------------------------------------------------------
+// Browser capture (POST /api/save/capture) for X, Bluesky and Reddit
+// ---------------------------------------------------------------------------
+
+const capturedOf = (page, id) => JSON.parse(page.run(`JSON.stringify(captured.get(${JSON.stringify(id)}) ?? null)`));
+const ingestOn = (page, data) => page.run(`CAPTURERS[SITE.platform].ingest(${JSON.stringify(data)})`);
+
+function tweet(id, extra = {}) {
+  return {
+    __typename: "Tweet",
+    rest_id: id,
+    core: { user_results: { result: { rest_id: "998877", core: { screen_name: "x_user" } } } },
+    legacy: {
+      created_at: "Wed Jun 05 12:00:00 +0000 2024",
+      full_text: "look &amp; see https://t.co/abc",
+      favorite_count: 7,
+      extended_entities: {
+        media: [
+          { type: "photo", url: "https://t.co/abc", media_url_https: "https://pbs.twimg.com/media/AAA.jpg" },
+          {
+            type: "video", url: "https://t.co/abc", media_url_https: "https://pbs.twimg.com/thumb/BBB.jpg",
+            video_info: { variants: [
+              { content_type: "video/mp4", bitrate: 256000, url: "https://video.twimg.com/low.mp4" },
+              { content_type: "application/x-mpegURL", url: "https://video.twimg.com/pl.m3u8" },
+              { content_type: "video/mp4", bitrate: 2176000, url: "https://video.twimg.com/high.mp4" },
+            ] },
+          },
+        ],
+      },
+      ...extra,
+    },
+  };
+}
+
+test("X: a tweet's media and metadata are kept from the site's GraphQL answers, retweets and partial media not", () => {
+  const page = load("https://x.com/x_user/status/1790000000000000123");
+  assert.ok(page.run("CAPTURERS.twitter.urlRe.test('https://x.com/i/api/graphql/abc/TweetDetail?variables=1')"));
+  assert.ok(!page.run("CAPTURERS.twitter.urlRe.test('https://x.com/i/api/1.1/jot/client_event.json')"));
+  ingestOn(page, { data: { threaded_conversation: { instructions: [{ entries: [
+    { content: { itemContent: { tweet_results: { result: tweet("1790000000000000123") } } } },
+    { content: { itemContent: { tweet_results: { result: tweet("1790000000000000124", { retweeted_status_result: {} }) } } } },
+    { content: { itemContent: { tweet_results: { result: tweet("1790000000000000125", {
+      extended_entities: { media: [{ type: "photo", media_url_https: "https://pbs.twimg.com/media/C.jpg" }, { type: "unknown" }] },
+    }) } } } },
+  ] }] } } });
+  const entry = capturedOf(page, "twitter:1790000000000000123");
+  assert.deepEqual(entry.meta, {
+    platform: "twitter", id: "1790000000000000123", author: "x_user", author_id: "998877",
+    posted_at: 1717588800, caption: "look & see", likes: 7,
+  });
+  assert.deepEqual(entry.media.map((m) => [m.url, m.kind, m.poster]), [
+    ["https://pbs.twimg.com/media/AAA.jpg?name=orig", "image", null],
+    ["https://video.twimg.com/high.mp4", "video", "https://pbs.twimg.com/thumb/BBB.jpg"],
+  ]);
+  assert.equal(capturedOf(page, "twitter:1790000000000000124"), null);
+  assert.equal(capturedOf(page, "twitter:1790000000000000125"), null);
+});
+
+test("Bluesky: a post's images, its author's handle and DID, and each blob's CID as its name", () => {
+  const page = load("https://bsky.app/profile/alice.bsky.social/post/3kxyz234567ab");
+  const img = (cid) => ({ fullsize: `https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:abcdefghijklmnopqrstuvwx/${cid}@jpeg` });
+  const cid1 = "bafkreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+  const cid2 = "bafkreibbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+  ingestOn(page, { thread: { post: {
+    uri: "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3kxyz234567ab",
+    author: { did: "did:plc:abcdefghijklmnopqrstuvwx", handle: "alice.bsky.social" },
+    record: { text: "hello sky", createdAt: "2024-06-07T12:00:00.000Z" },
+    embed: { images: [img(cid1), img(cid2)] },
+  }, replies: [{ post: {
+    uri: "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3kxyz234567ac",
+    author: { handle: "bob.bsky.social" }, record: { text: "video" },
+    embed: { playlist: "https://video.bsky.app/x.m3u8" },
+  } }] } });
+  const entry = capturedOf(page, "bluesky:3kxyz234567ab");
+  assert.deepEqual(entry.meta, {
+    platform: "bluesky", id: "3kxyz234567ab", author: "alice.bsky.social",
+    author_id: "did:plc:abcdefghijklmnopqrstuvwx", posted_at: 1717761600, caption: "hello sky",
+  });
+  assert.deepEqual(entry.media.map((m) => m.name), [cid1, cid2]);
+  assert.equal(capturedOf(page, "bluesky:3kxyz234567ac"), null);   // HLS video: the tool saves it
+});
+
+test("Reddit: a gallery from the site's JSON is its originals in order, or nothing when one is missing", () => {
+  const page = load("https://www.reddit.com/r/pics/comments/1abc2de/a_title/");
+  assert.ok(page.run("CAPTURERS.reddit.urlRe.test('https://www.reddit.com/r/pics/comments/1abc2de/.json?raw_json=1')"));
+  const post = (id, extra) => ({ kind: "t3", data: {
+    id, title: "Cool gallery", subreddit: "pics", author: "redditor_99", created_utc: 1717588800, ...extra,
+  } });
+  ingestOn(page, [{ data: { children: [
+    post("1abc2de", {
+      is_gallery: true,
+      gallery_data: { items: [{ media_id: "second1" }, { media_id: "first22" }] },
+      media_metadata: { first22: { m: "image/png" }, second1: { m: "image/jpg" } },
+    }),
+    post("1abc2df", {
+      is_gallery: true,
+      gallery_data: { items: [{ media_id: "okone11" }, { media_id: "gone222" }] },
+      media_metadata: { okone11: { m: "image/jpg" }, gone222: { status: "failed" } },
+    }),
+    post("1abc2dg", { is_video: true, url: "https://v.redd.it/xyz" }),
+    post("1abc2dh", { url_overridden_by_dest: "https://i.redd.it/single9.jpeg" }),
+  ] } }]);
+  const entry = capturedOf(page, "reddit:1abc2de");
+  assert.deepEqual(entry.meta, {
+    platform: "reddit", id: "1abc2de", author: "redditor_99", posted_at: 1717588800, caption: "Cool gallery",
+  });
+  assert.deepEqual(entry.media.map((m) => [m.url, m.name]), [
+    ["https://i.redd.it/second1.jpg", "second1"],
+    ["https://i.redd.it/first22.png", "first22"],
+  ]);
+  assert.equal(capturedOf(page, "reddit:1abc2df"), null);
+  assert.equal(capturedOf(page, "reddit:1abc2dg"), null);
+  assert.deepEqual(capturedOf(page, "reddit:1abc2dh").media.map((m) => m.name), ["single9"]);
+});
+
+test("Save uploads a captured post with its media names, and falls back to /api/save when a file cannot be fetched", async () => {
+  for (const fetchOk of [true, false]) {
+    const page = load("https://x.com/x_user/status/1790000000000000123");
+    page.run(`
+      globalThis.sent = [];
+      globalThis.FormData = class { constructor() { this.parts = []; } append(k, v, n) { this.parts.push([k, typeof v === "string" ? v : n]); } };
+      globalThis.fetch = async (url) => {
+        if (!${fetchOk}) throw new TypeError("blocked");
+        sent.push(url);
+        return { ok: true, blob: async () => ({ size: 10 }) };
+      };
+    `);
+    ingestOn(page, { data: { tweetResult: { result: tweet("1790000000000000123") } } });
+    page.run(`captured.get("twitter:1790000000000000123").media[0].name = "AAA"`);
+    page.run(`startSave("twitter:1790000000000000123")`);
+    await settle();
+    const capture = call(page, "POST", "/api/save/capture");
+    if (!fetchOk) {
+      assert.equal(capture, undefined);
+      assert.deepEqual(JSON.parse(call(page, "POST", "/api/save").data),
+        { url: "https://x.com/x_user/status/1790000000000000123" });
+      continue;
+    }
+    assert.deepEqual(JSON.parse(page.run("JSON.stringify(sent)")), [
+      "https://pbs.twimg.com/media/AAA.jpg?name=orig", "https://video.twimg.com/high.mp4", "https://pbs.twimg.com/thumb/BBB.jpg",
+    ]);
+    const parts = JSON.parse(JSON.stringify(capture.data.parts));   // from the script's realm
+    assert.deepEqual(parts.map((p) => p[0]), ["meta", "file", "file", "poster_2"]);
+    assert.deepEqual(JSON.parse(parts[0][1]).media_names, ["AAA", null]);
+    // FeedVault refuses it: the tool saves it instead.
+    await answer(capture, 400, { ok: false, error: "unsupported media file" });
+    assert.ok(call(page, "POST", "/api/save"));
+  }
+});

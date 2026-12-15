@@ -3623,6 +3623,41 @@ the others.
   or `Saved 2 of 3 posts; 1 not saved`); `failed` when none was, with
   `error` and `message` as a single save's.
 
+### Captured in the browser
+
+`POST /api/save/capture` saves a post whose media the browser has already
+loaded, without running any tool: the userscript keeps what the site's own
+answers said about a post (Instagram, RedGifs, X and Bluesky API answers,
+Reddit's JSON, or the RedGifs and Reddit page), and on Save fetches its
+files and sends them here. When it has no complete capture of the post, a
+file cannot be fetched, or FeedVault refuses the upload, it sends
+`POST /api/save` instead, as before.
+
+- `multipart/form-data`: `meta`, a JSON object; `file`, 1 to 20 media files
+  in the post's order; `poster_<n>`, optionally, a picture for the `n`th
+  file when it is a video (kept for Instagram and X, dropped elsewhere; one
+  that is not a picture is never written).
+- `meta`: `platform` (`instagram`, `redgifs`, `reddit`, `twitter`,
+  `bluesky`) and `id`, the post's id as its link has it, checked as strictly
+  as `POST /api/save` checks one (a 400 otherwise); optional `author`,
+  `author_id`, `posted_at` (Unix seconds), `caption`, `tags`, `likes`,
+  `views`, and, for Reddit and Bluesky, `media_names` (each file's own name
+  on the site, in order: an image's i.redd.it name, a blob's CID). An
+  `author` or `author_id` that is not one the site could have (an X handle
+  of `[A-Za-z0-9_]`, a Bluesky domain handle and a DID, a Reddit name, never
+  one starting with a dot) is dropped and the post saved with no author; a
+  name that is not plain is ignored.
+- Each file is read by its first bytes (JPEG, PNG, WebP, GIF, MP4, WebM),
+  never by its name or type, and at most 250 MB. Anything else is a 400.
+- The files are written to a private folder in the data directory, beside
+  the metadata a download would have written (instaloader's for Instagram,
+  gallery-dl's `<file>.<ext>.json` for the others), and moved, indexed and
+  added to the download archives exactly as a save's: a sync of the
+  account skips them. A refused upload leaves nothing behind.
+- Answers `{ "ok": true, "have": true, "captured": true, "post": … }`;
+  `captured: false` when FeedVault already had the post (nothing is
+  written).
+
 ### How a save runs
 
 Job kind `instaloader-post`, params `{ "shortcode": "…" }`, group
