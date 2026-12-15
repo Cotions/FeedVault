@@ -15,7 +15,14 @@ Prints one JSON object:
   what did not stays cached (db._memo's per-table counts, and the front's);
 - ``busy``: requests per second and p50/p95 of the page loads, 8 threads
   at once (the pages loading in several tabs while the hashing worker or a
-  scan holds Python's lock), with a write every 50 ms.
+  scan holds Python's lock), with a write every 50 ms;
+- ``trash``: p50/p95 of moving 50 posts to the trash and of putting them
+  back (POST /api/delete, POST /api/trash/restore);
+- ``video``: p50/p95/max of a video's range request (the front's), idle and
+  while ``busy`` runs: a stream must not wait on Python.
+
+``--only warm`` (or after_write, busy, trash, video; repeatable) runs those
+alone. scripts/gen_large_vault.py makes a vault the shape of a real one.
 
 The vault must be one make_demo.py made (its .feedvault-demo marker). The
 port must be free and never 3380 or 3389. Nothing leaves this machine.
@@ -80,7 +87,8 @@ def pages(vault):
     platform, post_id = c.execute("SELECT platform, post_id FROM posts ORDER BY posted_at DESC LIMIT 1 OFFSET 7").fetchone()
     platform2, author = c.execute("SELECT platform, author_id FROM posts WHERE author_id IS NOT NULL "
                                   "GROUP BY 1, 2 ORDER BY COUNT(*) DESC LIMIT 1").fetchone()
-    tag = c.execute("SELECT name FROM tags ORDER BY id LIMIT 1").fetchone()[0]
+    tag = (c.execute("SELECT name FROM tags ORDER BY id LIMIT 1").fetchone() or ["none"])[0]
+    source = c.execute("SELECT id FROM sources ORDER BY id DESC LIMIT 1").fetchone()[0]
     c.close()
     return [
         ("feed", "/api/posts?limit=60&offset=0&sort=posted"),
@@ -100,6 +108,20 @@ def pages(vault):
         ("person", f"/api/stats?person={person}"),
         ("creators", "/api/new"),
         ("creators", "/api/stats"),
+        # Answered by the backend (Python).
+        ("profiles", "/api/sources"),
+        ("profiles", f"/api/sources/{source}"),
+        ("profiles", "/api/people/suggestions"),
+        ("search", "/api/posts?limit=60&offset=0&q=moss"),
+        ("search", "/api/posts?limit=60&offset=0&q=harbour%20lantern"),
+        ("trash", "/api/trash/history"),
+        ("trash", "/api/trash/items"),
+        ("trash", "/api/storage"),
+        ("sync", "/api/scan"),
+        ("sync", "/api/jobs"),
+        ("sync", "/api/duplicates/status"),
+        ("links", "/api/links"),
+        ("duplicates", "/api/duplicates"),
     ]
 
 
@@ -166,13 +188,76 @@ def busy(port, paths, post, seconds=10, threads=8):
     return {"requests_per_s": round(len(took) / seconds), "p50": pct(took, 50), "p95": pct(took, 95)}
 
 
+def trash(port, vault, n):
+    """Delete the newest post of the account with the most (its folder the
+    biggest), then put it back (Undo); the same with 50 of its posts; ``n``
+    times each."""
+    c = sqlite3.connect(os.path.join(vault, "data", "feedvault.db"))
+    platform, author = c.execute("SELECT platform, author_id FROM posts WHERE author_id IS NOT NULL "
+                                 "GROUP BY 1, 2 ORDER BY COUNT(*) DESC LIMIT 1").fetchone()
+    ids = [r[0] for r in c.execute("SELECT id FROM posts WHERE platform = ? AND author_id = ? "
+                                   "ORDER BY posted_at DESC LIMIT 50", (platform, author))]
+    c.close()
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=600)
+    took = {}
+    for size in (1, 50):
+        for _ in range(n):
+            for key, path in ((f"delete_{size}", "/api/delete"), (f"restore_{size}", "/api/trash/restore")):
+                t = time.perf_counter()
+                ask(conn, "POST", path, {"posts": ids[:size]})
+                took.setdefault(key, []).append((time.perf_counter() - t) * 1000)
+    return {k: {"p50": pct(v, 50), "p95": pct(v, 95)} for k, v in took.items()}
+
+
+def video(port, vault, paths, post, seconds=10):
+    """A video's range requests, alone and while ``busy`` loads the pages."""
+    c = sqlite3.connect(os.path.join(vault, "data", "feedvault.db"))
+    mid = c.execute("SELECT id FROM media WHERE kind = 'video' ORDER BY id LIMIT 1").fetchone()[0]
+    c.close()
+
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=120)
+    conn.request("GET", f"/media/{mid}", headers={"Host": "localhost"})
+    r = conn.getresponse()
+    r.read()
+    etag = r.getheader("ETag")
+
+    def ranges(stop_after, resume):
+        """Range requests; ``resume``: with If-Range, as a browser resuming
+        a video it holds part of sends them."""
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=120)
+        headers = {"Range": "bytes=0-", "Host": "localhost", **({"If-Range": etag} if resume else {})}
+        took, until = [], time.time() + stop_after
+        while time.time() < until:
+            t = time.perf_counter()
+            conn.request("GET", f"/media/{mid}", headers=headers)
+            r = conn.getresponse()
+            r.read()
+            if r.status != 206:
+                fail(f"/media/{mid}: HTTP {r.status}")
+            took.append((time.perf_counter() - t) * 1000)
+            time.sleep(0.02)
+        return {"p50": pct(took, 50), "p95": pct(took, 95), "max": round(max(took), 2)}
+
+    out = {"idle": ranges(3, False), "idle_if_range": ranges(3, True)}
+    ts = [threading.Thread(target=lambda k=k, resume=resume: out.update({k: ranges(seconds - 1, resume)}),
+                           daemon=True) for k, resume in (("busy", False), ("busy_if_range", True))]
+    for t in ts:
+        t.start()
+    out["busy_pages"] = busy(port, paths, post, seconds)
+    for t in ts:
+        t.join()
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--vault", required=True)
     ap.add_argument("--repo", required=True)
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("-n", type=int, default=50)
+    ap.add_argument("--only", action="append", choices=["warm", "after_write", "busy", "trash", "video"])
     a = ap.parse_args()
+    only = set(a.only or ["warm", "after_write", "busy", "trash", "video"])
     vault, repo = os.path.abspath(a.vault), os.path.abspath(a.repo)
     if not os.path.exists(os.path.join(vault, ".feedvault-demo")):
         fail(f"{vault} is not a demo vault (no .feedvault-demo)")
@@ -190,9 +275,18 @@ def main():
         c = sqlite3.connect(os.path.join(vault, "data", "feedvault.db"))
         post = c.execute("SELECT id FROM posts ORDER BY posted_at LIMIT 1").fetchone()[0]
         c.close()
-        print(json.dumps({"warm": warm(a.port, paths, a.n),
-                          "after_write": after_write(a.port, paths, max(10, a.n // 2), post),
-                          "busy": busy(a.port, paths, post)}, indent=2))
+        out = {}
+        if "warm" in only:
+            out["warm"] = warm(a.port, paths, a.n)
+        if "after_write" in only:
+            out["after_write"] = after_write(a.port, paths, max(10, a.n // 2), post)
+        if "busy" in only:
+            out["busy"] = busy(a.port, paths, post)
+        if "trash" in only:
+            out["trash"] = trash(a.port, vault, max(3, a.n // 10))
+        if "video" in only:
+            out["video"] = video(a.port, vault, paths, post)
+        print(json.dumps(out, indent=2))
     finally:
         proc.terminate()
         try:

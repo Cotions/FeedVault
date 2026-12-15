@@ -25,6 +25,12 @@ import fakes  # noqa: E402
 
 ACCOUNTS = 300
 PEOPLE = 50
+
+# What seed_userdata and trash_some add. make_demo.py --large keeps these;
+# gen_large_vault.py sets others (a real archive's shape: no tags, more
+# people and sources, fewer links).
+SHAPE = {"people": PEOPLE, "tags": True, "collections": 15, "links": 300, "sources": 0, "trash": 300,
+         "restore": 0}
 WORDS = ("moss fog ridge bakery sourdough tram night kiln glaze garden tomato carousel rain tea book station "
          "macro market croissant bowl clay river harbour bridge lantern meadow orchard pebble quilt saffron "
          "thistle umbra velvet willow yarrow zinnia amber birch cedar dune ember fern grove heron iris").split()
@@ -312,7 +318,12 @@ def seed_userdata(data, b):
     people, person_accounts = rows("people"), rows("person_accounts")
     pool = b.accounts[:]
     rng.shuffle(pool)
-    for i in range(PEOPLE):
+    if SHAPE["sources"]:
+        # The first people hold the busiest accounts (the first in
+        # b.accounts): a few people with thousands of posts each.
+        busy = b.accounts[:10]
+        pool = busy + [a for a in pool if a not in busy]
+    for i in range(SHAPE["people"]):
         name = f"Large Person {i:02d}"
         people.append({"name": name, "notes": "", "created_at": at + i})
         for platform, _, uid, _ in pool[i * 3: i * 3 + rng.randint(1, 3)]:
@@ -321,6 +332,55 @@ def seed_userdata(data, b):
     write("person_accounts", person_accounts)
 
     ids = [p[0] for p in b.posts]
+    if SHAPE["sources"]:
+        _sources(rows, write, b, rng, at, {r["platform"] + ":" + r["author_id"]: r["person"]
+                                           for r in person_accounts if r["person"].startswith("Large ")})
+    if SHAPE["tags"]:
+        _tags(rows, write, ids, rng, at)
+    _collections(rows, write, ids, rng, at)
+
+    write("decisions", [{"post_id": pid, "decision": "keep", "at": at} for pid in rng.sample(ids, len(ids) // 3)])
+
+    links = rows("links")
+    for i in range(SHAPE["links"]):
+        person = f"Large Person {i % SHAPE['people']:02d}" if i % 3 == 0 else None
+        links.append({"url": f"https://links-{i}.example/{rng.choice(WORDS)}", "title": f"Link {i}", "notes": "",
+                      "people": [{"name": person, "position": i // SHAPE["people"], "tied_at": at + i}]
+                      if person else [],
+                      "created_at": at + i})
+    write("links", links)
+
+
+def _sources(rows, write, b, rng, at, person_of):
+    """SHAPE["sources"] sources, one per account (the busiest first), as
+    their last sync left them; never scheduled (no sync starts on its own)."""
+    sources = rows("sources")
+    now = at + 30 * 86_400
+    options = {"full_history": False, "session": None, "content": None, "media": "all", "since": None,
+               "first_posts": None, "schedule": "off"}
+    for platform, handle, uid, _ in b.accounts[:SHAPE["sources"]]:
+        if platform == "instagram":
+            tool, target, folder = "instaloader", handle, os.path.join(b.media, "instagram", handle)
+        elif platform == "youtube":
+            tool, target, folder = "yt-dlp", f"https://www.youtube.com/@{handle}", os.path.join(b.media, "youtube",
+                                                                                              handle)
+        else:
+            site = "x.com" if platform == "twitter" else "www.tiktok.com"
+            tool = "gallery-dl"
+            target = f"https://{site}/{'@' if platform == 'tiktok' else ''}{handle}"
+            folder = os.path.join(b.media, "gallery-dl", platform, handle)
+        last = now - rng.randint(3_600, 20 * 86_400)
+        result = {"state": "done", "error": None, "message": f"{rng.randint(0, 9)} new posts", "line": None,
+                  "added": 0, "job": None, "outdated": False, "failures": 0, "health": "ok", "ok_at": last,
+                  "login": {"mode": "none", "found": None, "accepted": None}}
+        sources.append({"tool": tool, "target": target, "platform": platform, "author_id": str(uid),
+                        "person": person_of.get(f"{platform}:{uid}"), "folder": folder,
+                        "options": json.dumps(options), "created_at": at, "last_sync_at": last,
+                        "last_result": json.dumps(result)})
+    write("sources", sources)
+
+
+def _tags(rows, write, ids, rng, at):
     tags, post_tags = rows("tags"), rows("post_tags")
     tags += [{"name": t, "color": None, "created_at": at} for t in TAGS]
     seen = {(r["post_id"], r["tag"]) for r in post_tags}
@@ -332,8 +392,10 @@ def seed_userdata(data, b):
     write("tags", list({t["name"]: t for t in tags}.values()))
     write("post_tags", post_tags)
 
+
+def _collections(rows, write, ids, rng, at):
     collections, collection_posts = rows("collections"), rows("collection_posts")
-    for c in range(15):
+    for c in range(SHAPE["collections"]):
         name = f"Collection {c:02d}"
         collections.append({"name": name, "cover_post": None, "created_at": at, "position": c + 1})
         for pos, pid in enumerate(rng.sample(ids, min(len(ids), rng.randint(20, 400)))):
@@ -341,24 +403,19 @@ def seed_userdata(data, b):
     write("collections", collections)
     write("collection_posts", collection_posts)
 
-    write("decisions", [{"post_id": pid, "decision": "keep", "at": at} for pid in rng.sample(ids, len(ids) // 3)])
 
-    links = rows("links")
-    for i in range(300):
-        person = f"Large Person {i % PEOPLE:02d}" if i % 3 == 0 else None
-        links.append({"url": f"https://links-{i}.example/{rng.choice(WORDS)}", "title": f"Link {i}", "notes": "",
-                      "people": [{"name": person, "position": i // PEOPLE, "tied_at": at + i}] if person else [],
-                      "created_at": at + i})
-    write("links", links)
-
-
-def trash_some(cfg, b, count=300):
+def trash_some(cfg, b, count=None):
     """Once indexed: move ``count`` posts to the trash, as the Delete button
-    does (needs the backend's modules)."""
+    does, in batches of 50 (the trash's History), then put SHAPE["restore"]
+    of those batches back (needs the backend's modules)."""
     import trash
+    count = SHAPE["trash"] if count is None else count
     rng = random.Random(7)
     ids = [p[0] for p in b.posts if not p[0].startswith("youtube:")]
     picked = rng.sample(ids, min(count, len(ids)))
-    for i in range(0, len(picked), 50):
-        trash.delete(picked[i:i + 50], [], cfg["media_roots"], cfg["data_directory"])
-    return len(picked)
+    batches = [picked[i:i + 50] for i in range(0, len(picked), 50)]
+    for batch in batches:
+        trash.delete(batch, [], cfg["media_roots"], cfg["data_directory"])
+    for batch in batches[:SHAPE["restore"]]:
+        trash.restore(batch, cfg["media_roots"], cfg["data_directory"])
+    return len(picked) - 50 * min(SHAPE["restore"], len(batches))

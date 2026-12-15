@@ -148,7 +148,10 @@ CONDITIONS = [
     {"If-Modified-Since": "garbage"},
     {"If-None-Match": '"nope"'},
     {"If-None-Match": "*"},
-    {"If-Range": '"nope"', "Range": "bytes=0-3"},
+    {"If-Range": '"nope"', "Range": "bytes=0-3"},    # no longer the file: the whole of it
+    {"If-Range": "Thu, 01 Jan 1970 00:00:00 GMT", "Range": "bytes=0-3"},
+    {"If-Range": "garbage", "Range": "bytes=0-3"},   # neither a tag nor a date: the backend's
+    {"If-Range": '"nope"'},                          # no Range: ignored
     {"If-Match": '"nope"'},
     {"Origin": "https://elsewhere.example"},         # another site: refused by the backend
     {"Origin": "http://localhost:1"},
@@ -167,6 +170,7 @@ def test_media_answers_are_flasks(front):
                 if not cond or cond.get("Range") in ("bytes=0-", "bytes=2-5", "bytes=-3") \
                         or "If-Modified-Since" in cond and cond["If-Modified-Since"] != "garbage" \
                         or "If-None-Match" in cond or cond.get("Sec-Fetch-Site") == "same-origin" \
+                        or cond.get("If-Range", "garbage") != "garbage" \
                         or cond.get("Origin") == "http://localhost:1":
                     assert side == "native", (key, method, cond)
                     assert status in (200, 206, 304)
@@ -179,6 +183,20 @@ def test_media_answers_are_flasks(front):
                      {"If-None-Match": headers["etag"], "Range": "bytes=0-3"}):
             status, _, _, side = same(front, "GET", f"/media/{ids[key]}", cond)
             assert side == "native" and status in (200, 206, 304), cond
+        # A browser resuming a video it holds part of (If-Range): answered
+        # natively, a 206 while the file is the one it has, else all of it.
+        lm, etag = headers["last-modified"], headers["etag"]
+        for cond, want in (({"If-Range": etag}, 206), ({"If-Range": "W/" + etag}, 206), ({"If-Range": lm}, 206),
+                           ({"If-Range": lm, "If-None-Match": '"x"'}, 200),
+                           ({"If-Range": lm, "If-None-Match": etag}, 206),
+                           ({"If-Range": etag, "If-Modified-Since": "Thu, 01 Jan 1970 00:00:00 GMT"}, 206),
+                           ({"If-Range": '"x"', "If-None-Match": etag}, 304)):
+            for rng in ("bytes=0-3", "bytes=2-", "bytes=-2"):
+                status, _, _, side = same(front, "GET", f"/media/{ids[key]}", {**cond, "Range": rng})
+                assert (side, status) == ("native", want), (key, cond, rng)
+        status, _, _, side = same(front, "GET", f"/media/{ids[key]}",
+                                  {"If-Range": etag, "Range": "bytes=999999999-"})
+        assert status == 416 and side != "native"
 
 
 def test_posters_and_thumbnails(front):

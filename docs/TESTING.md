@@ -300,6 +300,24 @@ backend/venv/bin/python scripts/make_demo.py --large 20000 /tmp/fv-large
 Use a tmp dir of your own, never `~/.cache/feedvault-demo`, and delete it
 afterwards (20,000 posts take about 450 MB with the index).
 
+`scripts/gen_large_vault.py DIR` builds the same kind of vault in the shape
+of a real library (December 2026): 40,000 posts and some 80,000 media
+files, 75 people (the first ones holding the busiest accounts, thousands
+of posts each), 200 sources as their last sync left them (none scheduled),
+76 links, no tags, and a trash with a history (600 posts trashed 50 at a
+time, two batches put back). `--posts`, `--people`, `--sources`, `--links`,
+`--trash`, `--restore` and `--tags` change it. It goes through the
+backend's own migrations and scanner, and takes under a minute and a half.
+
+`scripts/bench_api.py --vault DIR --repo . --port N` times the calls the
+pages make on such a vault, the ones the front answers and the ones Python
+does (Profiles, a person, search, the trash, sync status), cached, right
+after a write and under load; moving a post and 50 posts of the biggest
+folder to the trash and back; and a video's range requests, plain and
+with `If-Range` (a browser resuming a video it holds part of), idle and
+under load. Run it once per checkout (`--repo`) on the same vault to
+compare them.
+
 ### Measuring
 
 ```bash
