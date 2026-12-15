@@ -231,3 +231,17 @@ def test_every_other_request_body_is_capped(env, client, monkeypatch):
                     content_type="application/json", headers=H)
     assert r.status_code == 413
     assert r.get_json()["ok"] is False
+
+
+def test_capture_takes_a_body_past_the_global_cap(env, client, monkeypatch):
+    """The 64 MB cap on every other request does not apply to a capture: its
+    own MAX_BODY_BYTES is the limit there."""
+    import app as app_module
+    monkeypatch.setitem(app_module.app.config, "MAX_CONTENT_LENGTH", 1024)
+    r = _post_capture(
+        client,
+        {"platform": "instagram", "id": "CapLarge2468"},
+        [("file", (io.BytesIO(JPEG_BYTES + b"\0" * 10_000), "large.jpg"))],
+    )
+    assert r.status_code == 200, r.get_json()
+    assert "instagram:CapLarge2468" in save.saved_posts(db.connect())
