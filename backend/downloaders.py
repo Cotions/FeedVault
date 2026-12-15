@@ -168,6 +168,7 @@ def found(refresh=False, cfg=None):
         with _lock:
             if not refresh and _cache["key"] == key:
                 return dict(_cache["tools"]), _cache["checked_at"]
+        jobs.forget_tools()                    # found now, not as a lookup a few seconds old
         out = {}
 
         def one(t):
@@ -544,6 +545,7 @@ def refresh_tool(tool):
     """Find one tool again, the others kept as they are. Nothing to do
     while nothing is cached: the next status() finds every tool."""
     cfg = config.load()
+    jobs.forget_tools()                        # an update may have moved it
     with _finding:                             # a detection running now would overwrite it
         with _lock:
             if _cache["tools"] is None or _cache["key"] != _key(cfg):
