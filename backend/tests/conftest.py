@@ -99,6 +99,10 @@ def tool_guard(tmp_path, tmp_path_factory, monkeypatch):
         return found
 
     import jobs
+    # A test installs a fake in its PATH folder after a lookup: none is reused
+    # (test_large_library_guards turns the cache on to test it).
+    monkeypatch.setattr(jobs, "TOOL_CACHE_SECONDS", 0)
+    jobs.forget_tools()
     tool_path = jobs.tool_path
 
     def guarded_tool_path(name):

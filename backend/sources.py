@@ -1146,15 +1146,16 @@ def profile_only_error(conn, row, accounts=None):
     return (NEEDS_TOOL if row["tool"] == NONE else PROFILE_ONLY).format(who=who)
 
 
-def inside_root(folder, roots):
+def inside_root(folder, roots, real_roots=None):
     """``folder`` normalized, when it resolves (symlinks followed) inside a
     media root or to one, else None. It need not exist yet. Kept unresolved,
-    as the scanner sees it under the root."""
+    as the scanner sees it under the root. ``real_roots``: the roots
+    resolved already (os.path.realpath), by a caller asking for many
+    folders: an lstat per path component each, a round trip on a FUSE mount."""
     if not isinstance(folder, str) or not os.path.isabs(folder) or "\0" in folder:
         return None
     real = os.path.realpath(folder)
-    for r in roots:
-        rr = os.path.realpath(r)
+    for rr in (real_roots if real_roots is not None else map(os.path.realpath, roots)):
         if real == rr or real.startswith(rr.rstrip(os.sep) + os.sep):
             return os.path.normpath(folder)
     return None
@@ -1201,11 +1202,13 @@ def _first_sync_account(conn, row, accounts, cache):
     through every source costs one lookup per folder."""
     if "roots" not in cache:
         cache["roots"] = config.load()["media_roots"]
+    if "real_roots" not in cache:
+        cache["real_roots"] = [os.path.realpath(r) for r in cache["roots"]]
     roots = cache["roots"]
     platform, tool, target = row["platform"], row["tool"], row["target"]
     k = ("first-sync", platform, tool, row["folder"], target)
     if k not in cache:
-        real = inside_root(row["folder"], roots) if row["folder"] else None
+        real = inside_root(row["folder"], roots, cache["real_roots"]) if row["folder"] else None
         key = _folder_account(conn, platform, real, roots, accounts) if real else None
         if key is None:
             key = _handle_account(conn, platform, target if tool == "instaloader" else profile_handle(target),

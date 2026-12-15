@@ -168,21 +168,68 @@ def _check_params(kind, params):
     return out
 
 
+# What tool_lookup found, {name: (key, until, path set in Settings or None,
+# found on PATH or None)}: the Profiles list asks for ffmpeg once per yt-dlp
+# source and a list of covers once per video (thumbs.have_ffmpeg), and each
+# lookup read config.json and looked in every folder of PATH (a stat each).
+# Reused for TOOL_CACHE_SECONDS while PATH and config.json are the same (its
+# stat: an edit by hand counts too); a config write forgets them all
+# (forget_tools), as does finding the tools again in Settings
+# (downloaders.found). A tool installed on PATH or removed meanwhile shows
+# within the TTL. A path set in Settings is still checked on every lookup
+# (config.tool_refused): only finding it is reused.
+TOOL_CACHE_SECONDS = 10
+_tool_cache = {}
+_tool_lock = threading.Lock()
+
+
+def forget_tools():
+    with _tool_lock:
+        _tool_cache.clear()
+
+
+config.on_library_change(forget_tools)
+
+
+def _tool_key():
+    path = config.config_path()
+    try:
+        st = os.stat(path)
+        stamp = (st.st_mtime_ns, st.st_size, st.st_ino)
+    except OSError:
+        stamp = None
+    return os.environ.get("PATH"), path, stamp
+
+
+def _found(name):
+    """(path set in Settings or None, else the first on PATH or None), from _tool_cache when fresh."""
+    key, now = _tool_key(), time.monotonic()
+    with _tool_lock:
+        hit = _tool_cache.get(name)
+    if hit is not None and hit[0] == key and now < hit[1]:
+        return hit[2], hit[3]
+    configured = ((config.load().get("tools") or {}).get(name) or None) if name in TOOLS else None
+    found = None if configured else _which(name)
+    if TOOL_CACHE_SECONDS > 0:
+        with _tool_lock:
+            _tool_cache[name] = (key, now + TOOL_CACHE_SECONDS, configured, found)
+    return configured, found
+
+
 def tool_lookup(name):
     """(the executable to run for a tool, or None; why there is none, or
     None): the path set in Settings when there is one (None when it no
-    longer works or someone else could swap it: config.tool_refused), else
-    the first on PATH."""
-    if name in TOOLS:
-        configured = (config.load().get("tools") or {}).get(name)
-        if configured:
-            if not config.is_executable(configured):
-                return None, f"{name} not found at the path set in Settings ({configured})"
-            refused = config.tool_refused(configured)
-            if refused:
-                return None, f"{name}: the path set in Settings is refused: {refused}"
-            return configured, None
-    found = _which(name)
+    longer works or someone else could swap it: config.tool_refused, checked
+    each time), else the first on PATH (looked for again after a few
+    seconds: _tool_cache)."""
+    configured, found = _found(name)
+    if configured:
+        if not config.is_executable(configured):
+            return None, f"{name} not found at the path set in Settings ({configured})"
+        refused = config.tool_refused(configured)
+        if refused:
+            return None, f"{name}: the path set in Settings is refused: {refused}"
+        return configured, None
     return (found, None) if found else (None, f"{name} not found; set its path in Settings")
 
 

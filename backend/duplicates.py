@@ -71,11 +71,27 @@ def _hash_row(r):
             hashing.from_db(r[7]), r[8] if r[8] and r[8] > 0 else None)
 
 
+# Ids or paths per "IN (...)" query: under SQLite's oldest limit on
+# parameters (999), and few queries even for thousands of members.
+CHUNK = 500
+
+
+def _chunks(values):
+    values = list(values)
+    for n in range(0, len(values), CHUNK):
+        yield values[n:n + CHUNK]
+
+
+def _marks(part):
+    return ", ".join("?" * len(part))
+
+
 class _Hashes:
     """path -> (size, mtime_ns, partial, full, pixels or None, width, height,
     dhash, duration in seconds or None), read from media_hash as asked for, each path once: groups need
     the few files of their members, and reading every row up front took
-    most of a listing's time on a large archive (#perf). A path, once read,
+    most of a listing's time on a large archive (#perf). The members' files
+    are read together first (load), not one query a file. A path, once read,
     keeps its value for the life of the object, so a group and its checks
     (resolve) see the same hashes."""
 
@@ -89,6 +105,14 @@ class _Hashes:
             self._rows[path] = _hash_row(r) if r is not None else None
         h = self._rows[path]
         return default if h is None else h
+
+    def load(self, paths):
+        """Read the rows of ``paths`` not read yet, CHUNK paths a query."""
+        todo = [p for p in dict.fromkeys(paths) if p not in self._rows]
+        for part in _chunks(todo):
+            self._rows.update(dict.fromkeys(part))
+            for r in self._conn.execute(f"SELECT {_HASH_COLUMNS} FROM media_hash WHERE path IN ({_marks(part)})", part):
+                self._rows[r[0]] = _hash_row(r)
 
 
 def _hashes(conn):
@@ -139,10 +163,26 @@ def _member(kind, post_id, meta_path, items, saved_at, kept, **extra):
             "posted_at": None, "match": None, **extra}
 
 
-def _post_member(conn, row, hashes):
-    media = conn.execute("SELECT * FROM media WHERE post_id = ? AND missing = 0 ORDER BY idx",
-                         (row["id"],)).fetchall()
-    summary = db.summary(conn, row)
+def _post_members(conn, ids, hashes):
+    """{post id: its member} of those of ``ids`` in the index (one trashed
+    since is left out), in a few queries per CHUNK posts whatever their
+    number: their rows, files, summaries (db.summaries) and the files'
+    hashes read together. One query or more a post each made a cold load of
+    the Duplicates page some 2,000 queries on a large archive."""
+    rows, media = {}, {}
+    for part in _chunks(sorted(set(ids))):
+        rows.update((r["id"], r) for r in conn.execute(f"{db._SELECT} WHERE p.id IN ({_marks(part)})", part))
+        for m in conn.execute(f"SELECT * FROM media WHERE post_id IN ({_marks(part)}) AND missing = 0 "
+                              "ORDER BY post_id, idx, id", part):
+            media.setdefault(m["post_id"], []).append(m)
+    hashes.load(m["path"] for ms in media.values() for m in ms)
+    summaries = {}
+    for part in _chunks(rows[i] for i in sorted(rows)):
+        summaries.update((s["id"], s) for s in db.summaries(conn, part))
+    return {i: _post_member(row, media.get(i, []), summaries[i], hashes) for i, row in rows.items()}
+
+
+def _post_member(row, media, summary, hashes):
     return _member("post", row["id"], row["meta_path"], _items(media, hashes), row["saved_at"],
                    row["decision"] == "keep", id=row["id"], post=summary, posted_at=row["posted_at"],
                    first_seen=row["first_seen"],
@@ -161,13 +201,14 @@ def _set_match(member, idxs):
         member["thumb_url"] = item["thumb_url"]
 
 
-def _copy_member(copy, post_row, hashes):
-    media = sorted(json.loads(copy["media"]), key=lambda m: m["idx"])
+def _copy_member(copy, media, kept, hashes):
+    """``media``: the copy's files (its media column, decoded); ``kept``: its post's decision is keep."""
+    media = sorted(media, key=lambda m: m["idx"])
     first = media[0] if media else None
     thumb = first and (first["kind"] == "image" or first.get("poster_path") or thumbs.have_ffmpeg())
     return _member("copy", copy["post_id"], copy["meta_path"], _items(media, hashes),
                    int(copy["meta_mtime"] or copy["first_seen"]),
-                   post_row["decision"] == "keep", id=f"copy:{copy['id']}", copy_id=copy["id"], post=None,
+                   kept, id=f"copy:{copy['id']}", copy_id=copy["id"], post=None,
                    first_seen=copy["first_seen"],
                    thumb_url=f"/media/copy/{copy['id']}/thumb" if thumb else None)
 
@@ -301,14 +342,15 @@ def _compare_copies(ref, copy, hashes):
 def _copies_groups(conn, hashes):
     by_post = {}
     for c in conn.execute("SELECT * FROM copies ORDER BY meta_path"):
-        by_post.setdefault(c["post_id"], []).append(c)
+        by_post.setdefault(c["post_id"], []).append((c, json.loads(c["media"])))
+    posts = _post_members(conn, by_post, hashes)
+    hashes.load(m["path"] for cps in by_post.values() for _, media in cps for m in media)
     out = []
     for post_id, cps in by_post.items():
-        row = conn.execute(f"{db._SELECT} WHERE p.id = ?", (post_id,)).fetchone()
-        if row is None:                         # trashed since the scan: the copy becomes the post next scan
+        ref = posts.get(post_id)
+        if ref is None:                         # trashed since the scan: the copy becomes the post next scan
             continue
-        ref = _post_member(conn, row, hashes)
-        members = [ref] + [_copy_member(c, row, hashes) for c in cps]
+        members = [ref] + [_copy_member(c, media, ref["kept"], hashes) for c, media in cps]
         differs, pending = [], False
         for m in members[1:]:
             d, p = _compare_copies(ref, m, hashes)
@@ -389,9 +431,10 @@ def _content_components(conn, hashes=None):
 
 def _content_groups(conn, hashes):
     out = []
-    for ids in _content_components(conn, hashes):
-        rows = [conn.execute(f"{db._SELECT} WHERE p.id = ?", (i,)).fetchone() for i in sorted(ids)]
-        members = [_post_member(conn, r, hashes) for r in rows if r is not None]
+    components = _content_components(conn, hashes)
+    posts = _post_members(conn, (i for ids in components for i in ids), hashes)
+    for ids in components:
+        members = [posts[i] for i in sorted(ids) if i in posts]
         if len(members) < 2:
             continue
         digests = [{(i["size"], i["hash"]) for i in m["items"] if i["hash"]} for m in members]
@@ -490,16 +533,17 @@ def _stars(links):
 
 def _similar_groups(conn, hashes, threshold):
     links = _near_links(conn, hashes, threshold)
+    stars = _stars(links)
+    posts = _post_members(conn, (i for centre, near in stars for i in (centre, *near)), hashes)
     out = []
-    for centre, near in _stars(links):
+    for centre, near in stars:
         ids = {centre, *near}
         matched = {}
         for a, b, _ in links:                      # the pictures that matched, within the group
             if a[0] in ids and b[0] in ids and centre in (a[0], b[0]):
                 matched.setdefault(a[0], set()).add(a[1])
                 matched.setdefault(b[0], set()).add(b[1])
-        rows = [conn.execute(f"{db._SELECT} WHERE p.id = ?", (i,)).fetchone() for i in sorted(ids)]
-        members = [_post_member(conn, r, hashes) for r in rows if r is not None]
+        members = [posts[i] for i in sorted(ids) if i in posts]
         if len(members) < 2:
             continue
         differs = []

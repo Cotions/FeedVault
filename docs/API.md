@@ -4110,7 +4110,10 @@ is refused. This is checked
 again each time the tool is looked for: a set path that stops working, or
 that someone else could swap by now, makes jobs fail with the reason
 ("not found at the path set in Settings", "the path set in Settings is
-refused: …") rather than fall back to `PATH`.
+refused: …") rather than fall back to `PATH`. Where a tool is on `PATH` is
+looked for again after 10 seconds, at once after a config write or a
+`POST /api/downloaders/check`: a tool installed or removed meanwhile shows
+within those seconds.
 
 ### Downloaders
 
