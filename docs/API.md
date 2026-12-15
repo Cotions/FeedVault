@@ -297,7 +297,7 @@ A **full post** (`GET /api/posts/<platform>/<post_id>`) adds:
 | POST | `/api/saved` | body `{ "ids": ["instagram:C8x…"] }` (the first 500 are looked up) → `{ "saved": ["instagram:C8x…"] }` (used by the userscript) |
 | POST | `/api/save` | body `{ "platform": "instagram", "shortcode": "…" }` or `{ "url": "<a post's link>" }` (X, TikTok, Reddit, Bluesky, Pixiv, Tumblr, Pinterest, DeviantArt, Imgur, Behance, Patreon, Unsplash, Twitch clips, Bilibili, Niconico, YouTube Shorts and one more video site): download one post (used by the userscript), see [Save from the browser](#save-from-the-browser-userscript) |
 | POST | `/api/save/batch` | body `{ "posts": [ … ] }`, 1 to 50 posts each as `POST /api/save` takes one: the posts picked on a page, the Instagram ones as one job (used by the userscript), see [Several posts, one job](#several-posts-one-job) |
-| POST | `/api/save/capture` | `multipart/form-data` with JSON `meta`, one or more `file` media uploads, and optional `poster_<n>` thumbnails: saves one browser-captured Instagram or RedGifs post directly without invoking a downloader (used by the userscript). Each file is checked by its first bytes; a `poster_<n>` is kept only when it is an image and `n` is a file's number (1 to 20), else ignored. The whole request is at most 1 GB and 48 parts (each file at most 250 MB), or 413 `{ "ok": false, "error": "the request body is too large" }` before anything is saved |
+| POST | `/api/save/capture` | `multipart/form-data` with JSON `meta`, one or more `file` media uploads, and optional `poster_<n>` thumbnails: saves one browser-captured Instagram, RedGifs, Reddit, X, or Bluesky post directly without invoking a downloader (used by the userscript). Each file is checked by its first bytes; a `poster_<n>` is kept only when it is an image and `n` is a file's number (1 to 20), else ignored. The whole request is at most 1 GB and 48 parts (each file at most 250 MB), or 413 `{ "ok": false, "error": "the request body is too large" }` before anything is saved |
 | POST | `/api/quit` | stops the backend |
 | GET | `/api/profile-effects` | active profile effects & background preferences, custom effects, and custom backgrounds |
 | PUT | `/api/profile-effects` | updates profile effects & background preferences |
@@ -3625,6 +3625,41 @@ the others.
 - State `done` when at least one post was saved (`message` `Saved 3 posts`,
   or `Saved 2 of 3 posts; 1 not saved`); `failed` when none was, with
   `error` and `message` as a single save's.
+
+### Captured in the browser
+
+`POST /api/save/capture` saves a post whose media the browser has already
+loaded, without running any tool: the userscript keeps what the site's own
+answers said about a post (Instagram, RedGifs, X and Bluesky API answers,
+Reddit's JSON, or the RedGifs and Reddit page), and on Save fetches its
+files and sends them here. When it has no complete capture of the post, a
+file cannot be fetched, or FeedVault refuses the upload, it sends
+`POST /api/save` instead, as before.
+
+- `multipart/form-data`: `meta`, a JSON object; `file`, 1 to 20 media files
+  in the post's order; `poster_<n>`, optionally, a picture for the `n`th
+  file when it is a video (kept for Instagram and X, dropped elsewhere; one
+  that is not a picture is never written).
+- `meta`: `platform` (`instagram`, `redgifs`, `reddit`, `twitter`,
+  `bluesky`) and `id`, the post's id as its link has it, checked as strictly
+  as `POST /api/save` checks one (a 400 otherwise); optional `author`,
+  `author_id`, `posted_at` (Unix seconds), `caption`, `tags`, `likes`,
+  `views`, and, for Reddit and Bluesky, `media_names` (each file's own name
+  on the site, in order: an image's i.redd.it name, a blob's CID). An
+  `author` or `author_id` that is not one the site could have (an X handle
+  of `[A-Za-z0-9_]`, a Bluesky domain handle and a DID, a Reddit name, never
+  one starting with a dot) is dropped and the post saved with no author; a
+  name that is not plain is ignored.
+- Each file is read by its first bytes (JPEG, PNG, WebP, GIF, MP4, WebM),
+  never by its name or type, and at most 250 MB. Anything else is a 400.
+- The files are written to a private folder in the data directory, beside
+  the metadata a download would have written (instaloader's for Instagram,
+  gallery-dl's `<file>.<ext>.json` for the others), and moved, indexed and
+  added to the download archives exactly as a save's: a sync of the
+  account skips them. A refused upload leaves nothing behind.
+- Answers `{ "ok": true, "have": true, "captured": true, "post": … }`;
+  `captured: false` when FeedVault already had the post (nothing is
+  written).
 
 ### How a save runs
 

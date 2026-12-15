@@ -2,10 +2,14 @@
 import io
 import json
 import os
+import sqlite3
+
+import pytest
 
 from conftest import H
 import db
 import save
+import save_capture
 
 
 # Minimal valid headers for magic-byte sniffing.
@@ -137,6 +141,230 @@ def test_redgifs_video_capture(env, client):
     assert detail["author"]["handle"] == "creator1"
     assert detail["text"] == "nice clip"
     assert len(detail["media"]) == 1
+
+
+def _media_rows(pid):
+    return [dict(r) for r in db.connect().execute(
+        "SELECT idx, kind, path, poster_path FROM media WHERE post_id = ? ORDER BY idx", (pid,))]
+
+
+def _media_files(pid):
+    return [os.path.basename(m["path"]) for m in _media_rows(pid)]
+
+
+def _archive_entries(env):
+    path = os.path.join(env["tmp"], "data", "gallery-dl", "archive.sqlite3")
+    if not os.path.exists(path):
+        return set()
+    conn = sqlite3.connect(path)
+    try:
+        return {row[0] for row in conn.execute("SELECT entry FROM archive")}
+    finally:
+        conn.close()
+
+
+def _staging_left(env):
+    saving = os.path.join(env["tmp"], "data", "gallery-dl", "saving")
+    return [n for n in os.listdir(saving) if n.startswith("cap-")] if os.path.isdir(saving) else []
+
+
+def test_reddit_gallery_capture(env, client):
+    r = _post_capture(
+        client,
+        {
+            "platform": "reddit",
+            "id": "1ABC2DE",
+            "author": "redditor_99",
+            "posted_at": 1717588800,
+            "caption": "Cool gallery",
+            "media_names": ["firstimg01", "secondimg2"],
+        },
+        [
+            ("file", (io.BytesIO(JPEG_BYTES), "img1")),
+            ("file", (io.BytesIO(PNG_BYTES), "img2")),
+        ],
+        headers={**H, "Origin": "https://www.reddit.com"},
+    )
+    assert r.status_code == 200
+    body = r.get_json()
+    assert body["ok"] is True and body["captured"] is True
+    assert body["post"]["id"] == "reddit:1abc2de"
+
+    detail = client.get("/api/posts/reddit/1abc2de", headers=H).get_json()
+    assert detail["author"]["handle"] == "redditor_99"
+    assert detail["text"] == "Cool gallery"
+    assert detail["posted_at"] == 1717588800
+    assert detail["url"] == "https://www.reddit.com/comments/1abc2de"
+    # Both files, in the order they were sent.
+    assert _media_files("reddit:1abc2de") == ["1abc2de_1.jpg", "1abc2de_2.png"]
+    assert [m["kind"] for m in detail["media"]] == ["image", "image"]
+    # A new account's folder, as a gallery-dl save of it would use.
+    assert os.path.dirname(_media_rows("reddit:1abc2de")[0]["path"]) == os.path.join(env["media"], "reddit", "redditor_99")
+    # gallery-dl's archive entries ("{filename}"): a sync of the account skips it.
+    assert {"redditfirstimg01", "redditsecondimg2"} <= _archive_entries(env)
+    assert _staging_left(env) == []
+
+    # Already saved: answered without writing anything.
+    r2 = _post_capture(
+        client, {"platform": "reddit", "id": "1abc2de"},
+        [("file", (io.BytesIO(JPEG_BYTES), "x"))], headers={**H, "Origin": "https://www.reddit.com"},
+    )
+    assert r2.status_code == 200 and r2.get_json()["captured"] is False
+
+
+def test_twitter_video_capture_with_poster(env, client):
+    r = _post_capture(
+        client,
+        {
+            "platform": "twitter",
+            "id": "1790000000000000123",
+            "author": "@x_user",
+            "author_id": "998877",
+            "posted_at": 1717675200,
+            "caption": "tweet text #Loop",
+            "tags": ["Loop"],
+            "likes": 42,
+            "views": 1000,
+        },
+        [
+            ("file", (io.BytesIO(MP4_BYTES), "clip.mp4")),
+            ("poster_1", (io.BytesIO(JPEG_BYTES), "thumb")),
+        ],
+        headers={**H, "Origin": "https://x.com"},
+    )
+    assert r.status_code == 200
+    assert r.get_json()["post"]["id"] == "twitter:1790000000000000123"
+    tw = client.get("/api/posts/twitter/1790000000000000123", headers=H).get_json()
+    assert tw["author"]["handle"] == "x_user"
+    assert tw["author"]["id"] == "998877"
+    assert tw["text"] == "tweet text #Loop"
+    assert tw["posted_at"] == 1717675200
+    assert tw["stats"]["likes"] == 42 and tw["stats"]["views"] == 1000
+    assert tw["url"] == "https://x.com/x_user/status/1790000000000000123"
+    assert len(tw["media"]) == 1
+    video = _media_rows("twitter:1790000000000000123")[0]
+    assert video["kind"] == "video"
+    assert os.path.basename(video["poster_path"]) == "1790000000000000123_poster.jpg"
+    # The tweet's archive entry ("{tweet_id}_{retweet_id}_{num}").
+    assert "twitter1790000000000000123_0_1" in _archive_entries(env)
+
+
+def test_bluesky_capture_reads_handle_and_did(env, client):
+    r = _post_capture(
+        client,
+        {
+            "platform": "bluesky",
+            "id": "3kxyz234567ab",
+            "author": "Alice.bsky.social",
+            "author_id": "did:plc:abcdefghijklmnopqrstuvwx",
+            "posted_at": 1717761600,
+            "caption": "hello sky",
+            "media_names": ["bafkreiaaaa", "bafkreibbbb"],
+        },
+        [
+            ("file", (io.BytesIO(JPEG_BYTES), "p1")),
+            ("file", (io.BytesIO(PNG_BYTES), "p2")),
+        ],
+        headers={**H, "Origin": "https://bsky.app"},
+    )
+    assert r.status_code == 200
+    assert r.get_json()["post"]["id"] == "bluesky:3kxyz234567ab"
+    bs = client.get("/api/posts/bluesky/3kxyz234567ab", headers=H).get_json()
+    assert bs["author"]["handle"] == "alice.bsky.social"
+    assert bs["author"]["id"] == "did:plc:abcdefghijklmnopqrstuvwx"
+    assert bs["text"] == "hello sky"
+    assert bs["posted_at"] == 1717761600
+    assert bs["url"] == "https://bsky.app/profile/alice.bsky.social/post/3kxyz234567ab"
+    assert _media_files("bluesky:3kxyz234567ab") == ["3kxyz234567ab_1.jpg", "3kxyz234567ab_2.png"]
+    assert {"blueskybafkreiaaaa", "blueskybafkreibbbb"} <= _archive_entries(env)
+
+
+@pytest.mark.parametrize("platform,author,author_id", [
+    ("reddit", "..", None),
+    ("reddit", "../../etc", None),
+    ("twitter", "a/b", "12ab"),
+    ("twitter", "x" * 21, "-1"),
+    ("bluesky", "did:plc:abcdefghijklmnopqrstuvwx", "did:evil:x"),
+    ("bluesky", "../..", "did:plc:short"),
+    ("bluesky", "a" * 254, None),
+    ("redgifs", "..", None),
+])
+def test_capture_drops_unsafe_authors(env, client, platform, author, author_id):
+    meta = save_capture.parse_meta({
+        "platform": platform, "id": VALID_IDS[platform], "author": author, "author_id": author_id,
+        "media_names": ["../evil", ".hidden", "ok_name"],
+    })
+    assert meta["author"] is None
+    assert meta["author_id"] is None
+    assert meta["media_names"] == [None, None, "ok_name"]
+
+
+VALID_IDS = {"reddit": "1abc2de", "twitter": "1790000000000000123", "bluesky": "3kxyz234567ab",
+             "redgifs": "sunnybreezyfox"}
+
+
+@pytest.mark.parametrize("platform", ["reddit", "twitter", "bluesky"])
+@pytest.mark.parametrize("bad_id", ["../x", "1abc/2de", "", "a" * 300, "1abc2de\n"])
+def test_capture_rejects_unsafe_ids(env, client, platform, bad_id):
+    r = _post_capture(client, {"platform": platform, "id": bad_id}, [("file", (io.BytesIO(JPEG_BYTES), "x"))])
+    assert r.status_code == 400
+    assert "invalid" in r.get_json()["error"]
+
+
+@pytest.mark.parametrize("platform", ["reddit", "twitter", "bluesky", "redgifs"])
+def test_failed_capture_leaves_nothing(env, client, platform):
+    # The second file is not media: nothing is placed, indexed or left staged.
+    files = [
+        ("file", (io.BytesIO(MP4_BYTES if platform == "redgifs" else JPEG_BYTES), "a")),
+        ("file", (io.BytesIO(b"<html><script>alert(1)</script></html>" + b" " * 64), "b.jpg")),
+    ]
+    if platform == "redgifs":
+        files = [("file", (io.BytesIO(b"#!/bin/sh\necho hi" + b" " * 64), "v.mp4"))]
+    r = _post_capture(client, {"platform": platform, "id": VALID_IDS[platform], "author": "someone"}, files)
+    assert r.status_code == 400
+    assert "unsupported media" in r.get_json()["error"]
+    assert _staging_left(env) == []
+    assert not any(files for _, _, files in os.walk(env["media"]))
+    pid = f"{platform}:{save_capture.PLATFORMS[platform]['normalize_id'](VALID_IDS[platform])}"
+    assert save.have_id(db.connect(), pid) is None
+
+
+def test_oversized_upload_is_refused_and_cleaned(env, client, monkeypatch):
+    monkeypatch.setattr(save_capture, "MAX_FILE_BYTES", 100)
+    monkeypatch.setattr(save_capture, "CHUNK_SIZE", 32)
+    big = JPEG_BYTES + b"\0" * 500
+    r = _post_capture(client, {"platform": "bluesky", "id": "3kxyz234567ab"}, [("file", (io.BytesIO(big), "big"))])
+    assert r.status_code == 400
+    assert "size limit" in r.get_json()["error"]
+    assert _staging_left(env) == []
+    assert not any(files for _, _, files in os.walk(env["media"]))
+
+
+def test_too_many_files_refused(env, client):
+    files = [("file", (io.BytesIO(JPEG_BYTES), f"f{i}")) for i in range(save_capture.MAX_FILES + 1)]
+    r = _post_capture(client, {"platform": "reddit", "id": "1abc2de"}, files)
+    assert r.status_code == 400
+    assert "at most" in r.get_json()["error"]
+
+
+def test_video_poster_never_replaces_its_video(env, client):
+    # A "poster" that is itself a video is dropped, not written over the video.
+    for platform, pid in (("instagram", "CapVidPoster1"), ("twitter", "1790000000000000999")):
+        r = _post_capture(
+            client,
+            {"platform": platform, "id": pid, "author": "vidowner"},
+            [
+                ("file", (io.BytesIO(MP4_BYTES), "v")),
+                ("poster_1", (io.BytesIO(b"\x1a\x45\xdf\xa3" + b"\0" * 32), "p")),
+            ],
+        )
+        assert r.status_code == 200, r.get_json()
+        detail = client.get(f"/api/posts/{platform}/{pid}", headers=H).get_json()
+        assert len(detail["media"]) == 1
+        video = _media_rows(f"{platform}:{pid}")[0]
+        assert video["kind"] == "video" and not video.get("poster_path")
+        with open(video["path"], "rb") as f:
+            assert f.read() == MP4_BYTES
 
 
 def test_capture_rejects_bad_inputs_and_spoofed_files(env, client):
