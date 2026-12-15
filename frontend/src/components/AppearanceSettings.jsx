@@ -1,18 +1,24 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Icon from "./Icon";
 import EffectStudio from "./EffectStudio";
+import PackImportModal from "./PackImportModal";
 import {
   PRESETS, ROLES, DEFAULT_THEME_ID, PHOSPHOR_PINS, applyTheme, getActiveId, getActiveTheme,
   getCustomThemes, palette, saveCustomThemes, setActiveTheme, themeColors,
 } from "../lib/theme";
 import {
-  useEffectPrefs, getAllEffects, setEffectsEnabled, setFallbackEffect,
+  useEffectPrefs, getAllEffects, getAllBackgrounds, getBackgroundById, getEffectById,
+  setEffectsEnabled, setFallbackEffect,
   saveCustomEffect, deleteCustomEffect,
   setActiveBackground, saveCustomBackground, deleteCustomBackground,
 } from "../lib/profileEffects";
 import {
   BG_STARTER_TEMPLATES, BUILTIN_BACKGROUNDS, BUILTIN_EFFECTS, STARTER_TEMPLATES,
 } from "../lib/effectBuiltins";
+import {
+  downloadPackFile, exportBundlePack, exportEffectPack, exportThemePack,
+  isPresetThemeId, resolveUniqueId,
+} from "../lib/vltPack";
 
 // Which palette variable each pinnable role shows when left on auto.
 const ROLE_VAR = {
@@ -20,7 +26,7 @@ const ROLE_VAR = {
   glowText: "--on-glow", highlight: "--accent-text",
 };
 
-function ThemeCard({ theme, active, onPick, onCopy, onEdit, onDelete }) {
+function ThemeCard({ theme, active, onPick, onCopy, onEdit, onDelete, onExport }) {
   const c = themeColors(theme);
   // The whole card picks the theme on click; the art is the button keyboards
   // and screen readers use, so the action buttons are not nested inside it.
@@ -42,6 +48,11 @@ function ThemeCard({ theme, active, onPick, onCopy, onEdit, onDelete }) {
           <button type="button" className="icon-btn-sm" onClick={onCopy} title="Duplicate as a custom theme" aria-label={`Duplicate ${theme.name}`}>
             <Icon name="copy" size={13} />
           </button>
+          {onExport && (
+            <button type="button" className="icon-btn-sm" onClick={onExport} title="Export theme pack (.json)" aria-label={`Export ${theme.name}`}>
+              <Icon name="download" size={13} />
+            </button>
+          )}
           {onDelete && (
             <button type="button" className="icon-btn-sm danger" onClick={onDelete} title="Delete theme" aria-label={`Delete ${theme.name}`}>
               <Icon name="trash" size={13} />
@@ -211,6 +222,15 @@ function ProfileEffectsCard() {
               >
                 <Icon name="copy" size={13} />
               </button>
+              <button
+                type="button"
+                className="icon-btn-sm"
+                onClick={() => downloadPackFile(exportEffectPack(eff, "profile-effect"))}
+                title="Export effect pack (.json)"
+                aria-label={`Export ${eff.name}`}
+              >
+                <Icon name="download" size={13} />
+              </button>
             </span>
           </div>
         ))}
@@ -249,6 +269,15 @@ function ProfileEffectsCard() {
                     aria-label={`Duplicate ${eff.name}`}
                   >
                     <Icon name="copy" size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn-sm"
+                    onClick={() => downloadPackFile(exportEffectPack(eff, "profile-effect"))}
+                    title="Export effect pack (.json)"
+                    aria-label={`Export ${eff.name}`}
+                  >
+                    <Icon name="download" size={13} />
                   </button>
                   <button
                     type="button"
@@ -334,6 +363,15 @@ function AppBackgroundCard() {
               >
                 <Icon name="copy" size={13} />
               </button>
+              <button
+                type="button"
+                className="icon-btn-sm"
+                onClick={() => downloadPackFile(exportEffectPack(bg, "background"))}
+                title="Export background pack (.json)"
+                aria-label={`Export ${bg.name}`}
+              >
+                <Icon name="download" size={13} />
+              </button>
             </span>
           </div>
         ))}
@@ -361,6 +399,15 @@ function AppBackgroundCard() {
                   </button>
                   <button type="button" className="icon-btn-sm" onClick={() => duplicateBg(bg)} title="Duplicate background" aria-label={`Duplicate ${bg.name}`}>
                     <Icon name="copy" size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn-sm"
+                    onClick={() => downloadPackFile(exportEffectPack(bg, "background"))}
+                    title="Export background pack (.json)"
+                    aria-label={`Export ${bg.name}`}
+                  >
+                    <Icon name="download" size={13} />
                   </button>
                   <button type="button" className="icon-btn-sm danger" onClick={() => deleteCustomBackground(bg.id)} title="Delete background" aria-label={`Delete ${bg.name}`}>
                     <Icon name="trash" size={13} />
@@ -390,10 +437,18 @@ function AppBackgroundCard() {
 
 /* Settings → Appearance: preset and custom accent themes, per browser. */
 export default function AppearanceSettings() {
+  const prefs = useEffectPrefs();
   const [custom,   setCustom]   = useState(getCustomThemes);
   const [activeId, setActiveId] = useState(getActiveId);
   const [editing,  setEditing]  = useState(null);
   const [error,    setError]    = useState(null);
+  const [packModalOpen, setPackModalOpen] = useState(false);
+
+  const existingIds = useMemo(() => ({
+    themes: new Set(custom.map(t => t.id)),
+    backgrounds: new Set((prefs.custom_backgrounds || []).map(b => b.id)),
+    effects: new Set((prefs.custom || []).map(e => e.id)),
+  }), [custom, prefs.custom, prefs.custom_backgrounds]);
 
   function pick(theme) {
     setError(setActiveTheme(theme) ? null : "This browser did not let FeedVlt save the theme; it lasts until the page reloads.");
@@ -428,8 +483,98 @@ export default function AppearanceSettings() {
     if (activeId === theme.id) pick(PRESETS[0]);
   }
 
+  function installThemeItem(item, collisionMode, activate) {
+    const stored = getCustomThemes();
+    const taken = new Set([...PRESETS.map(p => p.id), ...stored.map(t => t.id)]);
+    const id = isPresetThemeId(item.id) || (collisionMode === "copy" && stored.some(t => t.id === item.id))
+      ? resolveUniqueId(item.id, taken)
+      : item.id;
+    const nextTheme = { ...item, id };
+    const list = stored.some(c => c.id === id)
+      ? stored.map(c => (c.id === id ? nextTheme : c))
+      : [...stored, nextTheme];
+    if (!saveCustomThemes(list)) {
+      throw new Error("This browser did not let FeedVlt save the theme (storage full or blocked).");
+    }
+    setCustom(getCustomThemes());
+    if (activate) pick(nextTheme);
+  }
+
+  async function installEffectItem(item, kind, collisionMode, activate) {
+    const existingList = kind === "background" ? getAllBackgrounds(prefs) : getAllEffects(prefs);
+    const builtinIds = new Set((kind === "background" ? BUILTIN_BACKGROUNDS : BUILTIN_EFFECTS).map(x => x.id));
+    const customIds = new Set((kind === "background" ? (prefs.custom_backgrounds || []) : (prefs.custom || [])).map(x => x.id));
+    const taken = new Set(existingList.map(x => x.id));
+    const id = builtinIds.has(item.id) || (collisionMode === "copy" && customIds.has(item.id))
+      ? resolveUniqueId(item.id, taken)
+      : item.id;
+    const draft = { id, name: item.name, hint: item.hint || "", html: item.html || "", css: item.css || "", js: item.js || "" };
+    if (kind === "background") {
+      await saveCustomBackground(draft, { activate });
+    } else {
+      const saved = await saveCustomEffect(draft);
+      if (activate) {
+        setEffectsEnabled(true);
+        setFallbackEffect(saved.id);
+      }
+    }
+  }
+
+  async function handleInstallPack(pack, { collisionMode, activate }) {
+    if (pack.kind === "theme") {
+      installThemeItem({ id: pack.id, name: pack.name, ...pack.payload }, collisionMode, activate);
+    } else if (pack.kind === "profile-effect" || pack.kind === "background") {
+      await installEffectItem({ id: pack.id, name: pack.name, hint: pack.hint, ...pack.payload }, pack.kind, collisionMode, activate);
+    } else if (pack.kind === "bundle") {
+      if (pack.payload.theme) {
+        installThemeItem(pack.payload.theme, collisionMode, activate);
+      }
+      if (pack.payload.background) {
+        await installEffectItem(pack.payload.background, "background", collisionMode, activate);
+      }
+      if (pack.payload.profileEffect) {
+        await installEffectItem(pack.payload.profileEffect, "profile-effect", collisionMode, activate);
+      }
+    }
+  }
+
+  function handleExportBundle() {
+    const activeTheme = getActiveTheme();
+    const activeBg = prefs.background && prefs.background !== "none" ? getBackgroundById(prefs.background, prefs) : null;
+    const activeFx = prefs.enabled && prefs.fallback && prefs.fallback !== "none" ? getEffectById(prefs.fallback, prefs) : null;
+    const bundle = exportBundlePack({
+      name: `${activeTheme.name} Style`,
+      hint: "Exported theme, background, and profile effect bundle",
+      theme: activeTheme,
+      background: activeBg,
+      profileEffect: activeFx,
+    });
+    downloadPackFile(bundle);
+  }
+
   return (
     <>
+    {!editing && (
+      <div className="card pack-bar-card">
+        <div className="pack-bar">
+          <div>
+            <div className="card-title">Style packs &amp; bank</div>
+            <p className="page-lede pack-bar-lede">
+              Import or export portable <code>vlt-pack/v1</code> themes, backgrounds, profile effects, and bundles — or browse a Style Bank repo.
+            </p>
+          </div>
+          <div className="pack-bar-actions">
+            <button type="button" className="btn-secondary" onClick={handleExportBundle}>
+              <Icon name="download" size={14} />Export current style
+            </button>
+            <button type="button" className="btn-primary" onClick={() => setPackModalOpen(true)}>
+              <Icon name="layers" size={14} />Import / Style Bank
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+
     <div className="card">
       <div className="theme-section-head">
         <div className="card-title">Themes</div>
@@ -447,7 +592,14 @@ export default function AppearanceSettings() {
         <>
           <div className="theme-grid">
             {PRESETS.map(t => (
-              <ThemeCard key={t.id} theme={t} active={t.id === activeId} onPick={() => pick(t)} onCopy={() => copyOf(t)} />
+              <ThemeCard
+                key={t.id}
+                theme={t}
+                active={t.id === activeId}
+                onPick={() => pick(t)}
+                onCopy={() => copyOf(t)}
+                onExport={() => downloadPackFile(exportThemePack(t))}
+              />
             ))}
           </div>
 
@@ -463,6 +615,7 @@ export default function AppearanceSettings() {
                     onPick={() => pick(t)}
                     onCopy={() => copyOf(t)}
                     onEdit={() => setEditing(t)}
+                    onExport={() => downloadPackFile(exportThemePack(t))}
                     onDelete={() => remove(t)}
                   />
                 ))}
@@ -478,6 +631,13 @@ export default function AppearanceSettings() {
     </div>
     {!editing && <AppBackgroundCard />}
     {!editing && <ProfileEffectsCard />}
+    {packModalOpen && (
+      <PackImportModal
+        existingIds={existingIds}
+        onInstall={handleInstallPack}
+        onClose={() => setPackModalOpen(false)}
+      />
+    )}
     </>
   );
 }
