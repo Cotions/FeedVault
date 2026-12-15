@@ -1228,6 +1228,20 @@ def _migrate_41(conn):
     conn.execute("CREATE TABLE IF NOT EXISTS post_profiles ("
                  "post_id TEXT PRIMARY KEY REFERENCES posts(id) ON DELETE CASCADE, profile TEXT)")
 
+
+def _migrate_42(conn):
+    """The metadata files a parse skipped on purpose (a long video:
+    parsers' DirResult.skipped_meta), with their size and mtime when read,
+    so a rescan does not read one again while it is unchanged
+    (scanner._skips): the names it claimed, the path shown and the reason
+    on the Unmatched page, and the rule it was skipped by. Only a cache:
+    an empty table (any DB before 42) costs one read of each such file."""
+    conn.execute("CREATE TABLE IF NOT EXISTS skipped_meta ("
+                 "dir TEXT NOT NULL, name TEXT NOT NULL, size INTEGER, mtime REAL, rule TEXT, "
+                 "names TEXT NOT NULL, shown TEXT NOT NULL, reason TEXT NOT NULL, "
+                 "PRIMARY KEY (dir, name)) WITHOUT ROWID")
+
+
 # Ordered: MIGRATIONS[i] takes a database from version i to version i + 1.
 # Append only; never edit one that has shipped.
 MIGRATIONS = [_migrate_1, _migrate_2, _migrate_3, _migrate_4, _migrate_5, _migrate_6, _migrate_7, _migrate_8,
@@ -1236,7 +1250,7 @@ MIGRATIONS = [_migrate_1, _migrate_2, _migrate_3, _migrate_4, _migrate_5, _migra
               _migrate_19, _migrate_20, _migrate_21, _migrate_22, _migrate_23, _migrate_24, _migrate_25,
               _migrate_26, _migrate_27, _migrate_28, _migrate_29, _migrate_30, _migrate_31,
               _migrate_32, _migrate_33, _migrate_34, _migrate_35, _migrate_36,
-              _migrate_37, _migrate_38, _migrate_39, _migrate_40, _migrate_41]
+              _migrate_37, _migrate_38, _migrate_39, _migrate_40, _migrate_41, _migrate_42]
 
 BACKUPS_KEPT = 3
 
@@ -1596,6 +1610,37 @@ def save_copies(conn, found, now, prune):
         keep = set(paths)
         gone = [(r[0],) for r in conn.execute("SELECT meta_path FROM copies") if r[0] not in keep]
         conn.executemany("DELETE FROM copies WHERE meta_path = ?", gone)
+
+
+def skipped_meta_in(conn, dirpath):
+    """The skipped_meta rows of the files in ``dirpath`` (scanner._skips)."""
+    return conn.execute("SELECT name, size, mtime, rule, names, shown, reason FROM skipped_meta WHERE dir = ?",
+                        (dirpath,)).fetchall()
+
+
+def save_skipped_meta(conn, rows, looked=None):
+    """Record the metadata files a parse skipped: ``rows`` is [(dir, name,
+    size, mtime, rule, names (a list), shown, reason)]. ``looked`` (a
+    folder's re-index): {dir: the names looked at, None for all}, whose
+    rows are replaced by those of ``rows``; without it (a full scan),
+    ``rows`` is all there is."""
+    rows = [(*r[:5], json.dumps(r[5]), *r[6:]) for r in rows]
+    if looked is None:
+        # Written apart from what changed: a rescan of an unchanged library
+        # rewrites nothing.
+        want = {r[:2]: r for r in rows}
+        have = {tuple(r[:2]): tuple(r) for r in conn.execute(
+            "SELECT dir, name, size, mtime, rule, names, shown, reason FROM skipped_meta")}
+        conn.executemany("DELETE FROM skipped_meta WHERE dir = ? AND name = ?", [k for k in have if k not in want])
+        rows = [r for k, r in want.items() if have.get(k) != r]
+    else:
+        for d, names in looked.items():
+            if names is None:
+                conn.execute("DELETE FROM skipped_meta WHERE dir = ?", (d,))
+            else:
+                conn.executemany("DELETE FROM skipped_meta WHERE dir = ? AND name = ?", [(d, n) for n in names])
+    conn.executemany("INSERT OR REPLACE INTO skipped_meta(dir, name, size, mtime, rule, names, shown, reason) "
+                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
 
 
 def save_profiles(conn, found, prune):

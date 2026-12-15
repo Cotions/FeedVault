@@ -9,8 +9,10 @@ import shutil
 import pytest
 
 from conftest import H
-from fakes import base_name, gallery_dl_case, owner, post_node, write_meta, write_post, yt_dlp_case
+from fakes import (YT_DLP, base_name, fake_video, gallery_dl_case, owner, png, post_node, write_meta, write_post,
+                   yt_dlp_case)
 
+import config
 import db
 import parsers
 import scanner
@@ -73,6 +75,7 @@ def read_all(env):
     conn = db.connect()
     with conn:
         conn.execute("DELETE FROM post_profiles")
+        conn.execute("DELETE FROM skipped_meta")
     scanner.scan(env["roots"])
     return state()
 
@@ -272,3 +275,106 @@ def test_a_delete_leaves_the_manifest_cache_as_a_read_would(env, client, spy):
     r = client.post("/api/delete", json={"posts": ["instagram:P3"]}, headers=H).get_json()
     assert r["ok"]
     assert {e["post"] for e in trash.items(env["roots"])["entries"]} >= {"instagram:P3", "instagram:P0"}
+
+
+# --- metadata files skipped on purpose (long videos) ------------------------
+
+LONG = "YouTube video longer than 3 min: left to VidVlt"
+
+
+def video(folder, vid, seconds):
+    """A YouTube video of ``seconds`` as yt-dlp writes it (info JSON, video,
+    thumbnail). Returns the info JSON's name."""
+    with open(os.path.join(YT_DLP, "youtube", "video", "@somechannel-20050424-AAAAAAAAAA1.info.json")) as f:
+        data = json.load(f)
+    data.update(id=vid, display_id=vid, duration=seconds, webpage_url=f"https://www.youtube.com/watch?v={vid}")
+    os.makedirs(folder, exist_ok=True)
+    base = os.path.join(folder, f"@somechannel-20050424-{vid}")
+    with open(base + ".info.json", "w") as f:
+        json.dump(data, f)
+    if not os.path.exists(base + ".webm"):
+        fake_video(base + ".webm")
+        png(base + ".webp")
+    return os.path.basename(base) + ".info.json"
+
+
+def skipped_rows():
+    return {r[0]: json.loads(r[1]) for r in db.connect().execute("SELECT name, names FROM skipped_meta")}
+
+
+def test_a_long_video_skipped_is_not_read_again_while_unchanged(env, spy):
+    library(env)
+    yt = env["media"] / "yt"
+    long1, long2 = video(yt, "LONGLONG001", 3000), video(yt, "LONGLONG002", 600)
+    video(yt, "SHORTSHORT1", 60)
+    first = scanner.scan(env["roots"])
+    before = state()
+    assert [r for r in before["unmatched"] if r[1] == LONG] == \
+        [(str(yt / long1.replace(".info.json", ".webm")), LONG), (str(yt / long2.replace(".info.json", ".webm")), LONG)]
+    assert sorted(skipped_rows()) == [long1, long2]
+    read = reads(spy)
+    report = scanner.scan(env["roots"])
+    assert read == []
+    assert report["unmatched"] == first["unmatched"] and not report["errors"]
+    assert state() == before
+    spy.undo()
+    assert state() == read_all(env)
+
+
+def test_a_skipped_file_edited_gone_or_joined_is_read_again(env, spy):
+    yt = env["media"] / "yt"
+    edited, gone, joined = (video(yt, f"LONGLONG00{i}", 3000) for i in range(3))
+    scanner.scan(env["roots"])
+    video(yt, "LONGLONG000", 60)               # now short: a post
+    for n in os.listdir(yt):
+        if n.startswith(gone.replace(".info.json", ".")):
+            os.remove(yt / n)
+    (yt / joined.replace(".info.json", ".en.vtt")).write_text("WEBVTT\n")
+    read = reads(spy)
+    report = scanner.scan(env["roots"])
+    assert set(read) == {edited, joined}
+    assert report["added"] == 1
+    assert [r for r in state()["unmatched"] if r[1] == LONG] == \
+        [(str(yt / joined.replace(".info.json", ".webm")), LONG)]
+    assert skipped_rows() == {joined: sorted([joined, joined.replace(".info.json", ".en.vtt"),
+                                              joined.replace(".info.json", ".webm"),
+                                              joined.replace(".info.json", ".webp")])}
+    read.clear()
+    scanner.scan(env["roots"])
+    assert read == []
+    spy.undo()
+    assert state() == read_all(env)
+
+
+def test_a_new_limit_reads_skipped_files_again(env, spy):
+    yt = env["media"] / "yt"
+    name = video(yt, "LONGLONG001", 300)
+    scanner.scan(env["roots"])
+    assert skipped_rows()
+    cfg = config.load()
+    cfg["youtube_max_seconds"] = 600
+    config.save(cfg)
+    read = reads(spy)
+    report = scanner.scan(env["roots"])
+    assert name in read and report["added"] == 1
+    assert state()["unmatched"] == [] and skipped_rows() == {}
+
+
+def test_a_sync_reindex_does_not_read_skipped_files(env, spy):
+    yt = env["media"] / "yt"
+    long1, long2 = video(yt, "LONGLONG001", 3000), video(yt, "LONGLONG002", 3000)
+    scanner.scan(env["roots"])
+    short = video(yt, "SHORTSHORT1", 60)
+    read = reads(spy)
+    report = scanner.index_dirs(env["roots"], [str(yt)], new=True)
+    assert set(read) == {short} and report["added"] == 1
+    assert sorted(skipped_rows()) == [long1, long2]
+    spy.undo()
+    assert state() == read_all(env)
+    # One gone: its row too (its Unmatched line waits for a full scan, as before).
+    for n in os.listdir(yt):
+        if n.startswith(long2.replace(".info.json", ".")):
+            os.remove(yt / n)
+    read = reads(spy)
+    scanner.index_dirs(env["roots"], [str(yt)])
+    assert read == [] and sorted(skipped_rows()) == [long1]

@@ -100,6 +100,11 @@ def youtube_max_seconds(cfg=None):
     return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else YOUTUBE_MAX_DEFAULT
 
 
+def skip_rule(max_seconds):
+    """A skip's rule (DirResult.skipped_meta) under this limit."""
+    return f"youtube_max_seconds={max_seconds}"
+
+
 def _load(path):
     with open(path, encoding="utf-8") as f:
         return json.load(f)
@@ -298,8 +303,14 @@ def parse_dir(root, dirpath, names):
             if isinstance(duration, (int, float)) and duration > max_seconds:
                 shown = os.path.join(dirpath, media_files[0]) if media_files else path
                 why = "left to VidVlt" if platform == "youtube" else "not indexed"
-                result.skipped.append((shown, f"{_NAMES[platform]} video longer than "
-                                              f"{_minutes(max_seconds)}: {why}"))
+                reason = f"{_NAMES[platform]} video longer than {_minutes(max_seconds)}: {why}"
+                result.skipped.append((shown, reason))
+                if not any(m != n and m.endswith(INFO) for m in mine):
+                    # Not when another video's info JSON is among its files
+                    # (named like it): a rescan that does not read this one
+                    # must still read that one.
+                    result.skipped_meta.append((path, sorted(mine), shown, reason,
+                                                skip_rule(max_seconds)))
                 continue
         result.posts.append(_post(d, dirpath, base, media_files, thumbs, sides))
     return result
