@@ -262,6 +262,27 @@ pub fn parse_etags(value: Option<&str>) -> ETags {
     out
 }
 
+/// Whether a Range request's If-Range still matches the file, as Werkzeug's
+/// is_resource_modified(ignore_if_range=False) has it (send_file then
+/// answers the range; else the whole file): an entity tag (quoted, W/
+/// dropped) compared as text with the file's, or an IMF-fixdate the
+/// Last-Modified is not after, If-None-Match (weak comparison) deciding
+/// instead when there is one. None for any other form (the backend's).
+/// ``etag``: the file's, unquoted; ``if_none_match``: the request's.
+pub fn if_range_unchanged(value: &str, if_none_match: Option<&str>, last_modified: i64, etag: &str) -> Option<bool> {
+    let tag = value.strip_prefix("W/").or_else(|| value.strip_prefix("w/")).unwrap_or(value);
+    if let Some(inner) = tag.strip_prefix('"').and_then(|t| t.strip_suffix('"')) {
+        // Only tags of send_file's own alphabet: nothing Python could read as a date.
+        if inner.is_empty() || !inner.bytes().all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) {
+            return None;
+        }
+        return Some(inner == etag);
+    }
+    let date = parse_imf_date(value)?;
+    let inm = parse_etags(if_none_match);
+    Some(if inm.any() { inm.contains_weak(etag) } else { last_modified <= date })
+}
+
 /// A Range header Werkzeug would satisfy, as (start, stop): only one
 /// range of the simple forms ``bytes=A-B``, ``bytes=A-`` and ``bytes=-N``.
 /// None for anything else (a 416, several ranges, spaces): the backend's.
@@ -340,6 +361,22 @@ mod tests {
         assert_eq!(simple_range("bytes=10-", 10), None);
         assert_eq!(simple_range("bytes=0-1,3-4", 10), None);
         assert_eq!(simple_range("bytes= 0-1", 10), None);
+    }
+
+    #[test]
+    fn if_range_as_werkzeug() {
+        let lm = 1_700_000_000;
+        let date = "Tue, 14 Nov 2023 22:13:20 GMT"; // lm
+        assert_eq!(if_range_unchanged("\"1.5-3-9\"", None, lm, "1.5-3-9"), Some(true));
+        assert_eq!(if_range_unchanged("W/\"1.5-3-9\"", None, lm, "1.5-3-9"), Some(true));
+        assert_eq!(if_range_unchanged("\"1.5-3-8\"", None, lm, "1.5-3-9"), Some(false));
+        assert_eq!(if_range_unchanged(date, None, lm, "e"), Some(true));
+        assert_eq!(if_range_unchanged(date, None, lm + 1, "e"), Some(false));
+        assert_eq!(if_range_unchanged(date, Some("\"x\""), lm, "e"), Some(false));
+        assert_eq!(if_range_unchanged(date, Some("W/\"e\""), lm + 1, "e"), Some(true));
+        for odd in ["", "\"\"", "1.5-3-9", "\"a b\"", "\"a,b\"", "Tue, 14 Nov 2023 22:13:20 +0000"] {
+            assert_eq!(if_range_unchanged(odd, None, lm, "1.5-3-9"), None, "{odd}");
+        }
     }
 
     #[test]

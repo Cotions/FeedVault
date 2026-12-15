@@ -19,6 +19,7 @@ archives (archives.py), so no sync brings it back; the entries it added are
 kept on its manifest lines, and restoring it takes them out again.
 Emptying the trash leaves them: a post deleted for good stays gone.
 """
+import functools
 import hashlib
 import json
 import os
@@ -55,11 +56,48 @@ def trash_dir(root):
     return os.path.join(root, TRASH_NAME)
 
 
+# While a delete or a restore runs, on its thread: {folder: its realpath}.
+_real = threading.local()
+
+
+def _resolving(fn):
+    """Run ``fn`` with _realpath resolving each folder once: a delete or a
+    restore checks every file it moves (os.path.realpath: an lstat per
+    component of the path, a round trip each on a FUSE mount), and moves
+    many files out of a few folders."""
+    @functools.wraps(fn)
+    def run(*args, **kwargs):
+        if getattr(_real, "cache", None) is not None:
+            return fn(*args, **kwargs)         # an outer call's cache
+        _real.cache = {}
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            _real.cache = None
+    return run
+
+
+def _realpath(path):
+    """os.path.realpath(path), its folder resolved once per delete or
+    restore (_resolving): the folder's real path, then the last component,
+    followed when it is a symlink. The same path: what realpath gives for
+    the folder, joined with a name that is not a link, is resolved already."""
+    cache = getattr(_real, "cache", None)
+    head, tail = os.path.split(path)
+    if cache is None or not head or tail in ("", ".", ".."):
+        return os.path.realpath(path)
+    real_head = cache.get(head)
+    if real_head is None:
+        real_head = cache[head] = os.path.realpath(head)
+    full = os.path.join(real_head, tail)
+    return os.path.realpath(full) if os.path.islink(full) else full
+
+
 def _root_for(path, roots):
     """The media root holding ``path``. Refuses anything outside, or already trashed."""
-    real = os.path.realpath(path)
+    real = _realpath(path)
     for root in roots:
-        r = os.path.realpath(root)
+        r = _realpath(root)
         if real.startswith(r.rstrip(os.sep) + os.sep):
             if real.startswith(os.path.join(r, TRASH_NAME) + os.sep):
                 raise TrashError("already in the trash")
@@ -200,6 +238,7 @@ def _move_all(files, roots, post_id, info, report, data_dir):
     return ok
 
 
+@_resolving
 def delete(post_ids, media_ids, roots, data_dir, copy_ids=(), pick=None, source=None, history=True, keys=False):
     """Move posts, media items and extra copies (db.save_copies) to the trash.
 
@@ -1022,8 +1061,8 @@ def _removable(path, root):
     trash folder or inside it, and it is not the manifest. The last component
     is not followed, since os.remove on a symlink removes only the link; a
     trashed symlink to a file outside can then still be purged on its own."""
-    base = os.path.realpath(trash_dir(root))
-    parent = os.path.realpath(os.path.dirname(path))
+    base = _realpath(trash_dir(root))
+    parent = _realpath(os.path.dirname(path))
     if parent != base and not parent.startswith(base + os.sep):
         return False
     return not (parent == base and os.path.basename(path) == MANIFEST)
@@ -1067,6 +1106,7 @@ def thumb(roots, key, data_dir):
 # Restore and purge
 # ---------------------------------------------------------------------------
 
+@_resolving
 def restore(post_ids, roots, data_dir=None, keys=None, source=None):
     """Put files back, then re-index them: each post's most recent deletion
     (``post_ids``), or exactly the entries named by ``keys``. What each

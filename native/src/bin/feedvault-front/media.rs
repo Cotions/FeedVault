@@ -128,6 +128,7 @@ fn one<'a>(h: &'a HeaderMap, name: &str) -> Result<Option<&'a str>, ()> {
 struct Asked {
     head: bool,
     range: Option<String>,
+    if_range: Option<String>,
     if_none_match: Option<String>,
     if_modified_since: Option<i64>,
 }
@@ -151,7 +152,9 @@ fn asked(req: &Request<Incoming>) -> Option<Asked> {
     if werk::foreign_origin(one(h, "origin").ok()?, one(h, "sec-fetch-site").ok()?) {
         return None;
     }
-    for name in ["if-match", "if-unmodified-since", "if-range"] {
+    // If-Range is answered here (werk::if_range_unchanged): a browser
+    // resuming a video it holds part of sends it with every range.
+    for name in ["if-match", "if-unmodified-since"] {
         if h.contains_key(name) {
             return None;
         }
@@ -163,6 +166,7 @@ fn asked(req: &Request<Incoming>) -> Option<Asked> {
     Some(Asked {
         head,
         range: one(h, "range").ok()?.map(str::to_string),
+        if_range: one(h, "if-range").ok()?.map(str::to_string),
         if_none_match: one(h, "if-none-match").ok()?.map(str::to_string),
         if_modified_since: ims,
     })
@@ -319,11 +323,17 @@ async fn respond(f: Opened, ask: Asked) -> Option<Resp> {
     h.insert("cross-origin-resource-policy", HeaderValue::from_static("same-origin"));
     h.insert("x-frame-options", HeaderValue::from_static("DENY"));
 
-    // Werkzeug: a satisfiable range is a 206 whatever the validators say;
-    // else If-None-Match (weak comparison) or If-Modified-Since may make it
-    // a 304.
+    // Werkzeug: a satisfiable range is a 206 whatever the validators say,
+    // unless an If-Range no longer matches (then the whole file); else
+    // If-None-Match (weak comparison) or If-Modified-Since may make it a 304.
+    let range_applies = match (&ask.range, &ask.if_range) {
+        (Some(_), Some(v)) if f.size > 0 => {
+            werk::if_range_unchanged(v, ask.if_none_match.as_deref(), last_modified, &f.etag)?
+        }
+        _ => true,
+    };
     let range = match (&ask.range, f.size) {
-        (Some(r), size) if size > 0 => Some(werk::simple_range(r, size)?),
+        (Some(r), size) if size > 0 && range_applies => Some(werk::simple_range(r, size)?),
         _ => None,
     };
     let (status, start, len) = match range {

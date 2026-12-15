@@ -94,15 +94,18 @@ def in_roots(path, roots):
     return False
 
 
-def _leading_out(roots, dirpath, names):
+def _leading_out(roots, dirpath, names, links=None):
     """(``names`` in ``dirpath`` that stay in the media roots, [(path,
     LEADS_OUT)] for the symlinks among them that lead out of every root or
     into a trash). os.walk never enters a symlinked folder: only files are
-    looked at."""
+    looked at. ``links``: the names that are symlinks, as the listing that
+    gave ``names`` saw them (_files_in), else each name is looked at (an
+    lstat each: on a FUSE mount, as many round trips)."""
     kept, out = [], []
     for n in names:
         path = os.path.join(dirpath, n)
-        if os.path.islink(path) and not in_roots(path, roots):
+        link = n in links if links is not None else os.path.islink(path)
+        if link and not in_roots(path, roots):
             out.append((path, LEADS_OUT))
         else:
             kept.append(n)
@@ -189,22 +192,31 @@ class _Folder:
         self.unmatched, self.copies, self.profiles, self.account_files, self.errors = [], [], [], [], []
 
 
-def _files_in(dirpath):
+def _files_in(dirpath, links=None):
     """The names of the files in ``dirpath`` a scan reads, as os.walk lists
-    them (a symlink to a folder is a folder), or None when it is gone."""
+    them (a symlink to a folder is a folder), or None when it is gone. The
+    symlinks among them go in ``links`` (a set) when given: the listing
+    knows them already (d_type), with no lstat per file."""
     try:
         with os.scandir(dirpath) as it:
-            return [e.name for e in it if not e.name.startswith(".") and not e.is_dir()]
+            names = []
+            for e in it:
+                if not e.name.startswith(".") and not e.is_dir():
+                    names.append(e.name)
+                    if links is not None and e.is_symlink():
+                        links.add(e.name)
+            return names
     except OSError:
         return None
 
 
-def _read_folder(conn, roots, root, dirpath, names, fresh, started, report, seen_meta, later):
+def _read_folder(conn, roots, root, dirpath, names, fresh, started, report, seen_meta, later, links=None):
     """Parse and index one folder's files (under db.write_lock). Returns
     what it found besides the posts, as a _Folder; the posts to read their
-    media files for (_enrich, once the lock is let go) go in ``later``."""
+    media files for (_enrich, once the lock is let go) go in ``later``.
+    ``links``: the symlinks among ``names`` (_files_in)."""
     out = _Folder()
-    names, leading = _leading_out(roots, dirpath, names)
+    names, leading = _leading_out(roots, dirpath, names, links)
     out.unmatched.extend((path, *_size_mtime(path), reason) for path, reason in leading)
     if not names:
         return out
@@ -274,13 +286,13 @@ def _scan(roots):
         """One folder, under db.write_lock, listed again there: a delete may
         have moved files since os.walk listed it. Returns the posts for
         _enrich."""
-        later = []
-        names = _files_in(dirpath)
+        later, links = [], set()
+        names = _files_in(dirpath, links)
         if names is None:
             found.pop(dirpath, None)
             return later
         found[dirpath] = _read_folder(conn, roots, root, dirpath, names, fresh[root], started, report, seen_meta,
-                                      later)
+                                      later, links)
         conn.commit()
         return later
 
@@ -443,10 +455,13 @@ def _index_post(conn, post, now, report, seen_meta, unmatched, copies, first_see
         copies.append((post, mtime))
         return
 
-    # A metadata file that used to describe a different post id.
-    conn.execute("DELETE FROM posts_fts WHERE rowid IN (SELECT n FROM posts WHERE meta_path = ? AND id != ?)",
-                 (post.meta_path, post.id))
-    conn.execute("DELETE FROM posts WHERE meta_path = ? AND id != ?", (post.meta_path, post.id))
+    # A metadata file that used to describe a different post id. Not when
+    # this post's own row has it: meta_path is UNIQUE, no other row can
+    # (a rescan's every unchanged post saved two statements).
+    if not (existing and existing["meta_path"] == post.meta_path):
+        conn.execute("DELETE FROM posts_fts WHERE rowid IN (SELECT n FROM posts WHERE meta_path = ? AND id != ?)",
+                     (post.meta_path, post.id))
+        conn.execute("DELETE FROM posts WHERE meta_path = ? AND id != ?", (post.meta_path, post.id))
 
     seen_meta.add(post.meta_path)
     if existing and existing["meta_path"] == post.meta_path and not existing["missing"] \
@@ -551,6 +566,27 @@ def index_dirs(roots, dirs, new=False, since=None):
     return report
 
 
+def _regular_files(d):
+    """([the names in ``d`` that are files, symlinks followed, as
+    os.path.isfile has it, dot-files left out], {the symlinks among them}),
+    from one listing: d_type answers for all but the symlinks (stat'ed, as
+    isfile would), with no stat or lstat per file."""
+    names, links = [], set()
+    with os.scandir(d) as it:
+        for e in it:
+            if e.name.startswith("."):
+                continue
+            try:
+                if not e.is_file():
+                    continue
+            except OSError:
+                continue
+            names.append(e.name)
+            if e.is_symlink():
+                links.add(e.name)
+    return names, links
+
+
 def index_dirs_locked(roots, dirs, new=False, since=None, later=None):
     """index_dirs, under db.write_lock held by the caller (a restore).
     Returns (report, the user tables changed): the caller hands those to
@@ -564,15 +600,15 @@ def index_dirs_locked(roots, dirs, new=False, since=None, later=None):
     first_seen = now if new else 0
     report = {"added": 0, "updated": 0, "unread": 0}
     unmatched, copies, indexed, profiles, account_files, read = [], [], [], [], [], set()
+    real_roots = [(r, os.path.realpath(r)) for r in roots]
     for d in sorted(set(dirs)):
         real = os.path.realpath(d)
-        root = next((r for r in roots
-                     if real == os.path.realpath(r)
-                     or real.startswith(os.path.realpath(r).rstrip(os.sep) + os.sep)), None)
+        root = next((r for r, rr in real_roots
+                     if real == rr or real.startswith(rr.rstrip(os.sep) + os.sep)), None)
         if root is None or not os.path.isdir(d):
             continue
-        names = [n for n in os.listdir(d) if not n.startswith(".") and os.path.isfile(os.path.join(d, n))]
-        names, out = _leading_out(roots, d, names)
+        names, links = _regular_files(d)
+        names, out = _leading_out(roots, d, names, links)
         unmatched.extend((path, *_size_mtime(path), reason) for path, reason in out)
         result = parsers.parse_dir(root, d, names)
         profiles.extend(result.profiles)
