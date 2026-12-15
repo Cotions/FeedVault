@@ -104,9 +104,11 @@ guard has a `tool_guard.allow(path, why)` escape hatch (see `conftest.py`);
 do not add one to get around a refusal: give the test a fake instead.
 
 Never call `monkeypatch.undo()` in a test: it also undoes the guard's and
-`env`'s patches, so the rest of the test reaches the real HOME, DB and tools.
-Undo only your own with `with monkeypatch.context() as mp:` (`test_guard.py`
-fails on any `monkeypatch.undo(`).
+`env`'s patches (`FEEDVAULT_CONFIG`, `HOME`, `PATH`...), so the rest of the
+test reaches the real config, DB and tools. Undo only your own with
+`with monkeypatch.context() as mp:`, or a `pytest.MonkeyPatch()` of the
+test's own (the `spy` fixture in `test_incremental_index.py`).
+`test_guard.py` fails on any `monkeypatch.undo(`.
 
 `backend/tests/test_api_doc.py` checks that [API.md](API.md) lists every
 route of the app's URL map and nothing else (see the top of API.md for the

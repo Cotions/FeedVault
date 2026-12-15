@@ -1218,6 +1218,16 @@ def _migrate_40(conn):
                          f"UPDATE table_versions SET v = v + 1 WHERE name = '{t}'; END")
 
 
+
+def _migrate_41(conn):
+    """What each post's metadata said about its author when it was read
+    (parsers.Profile, as JSON without its source; NULL: nothing), so a
+    rescan that does not read an unchanged post's metadata file again
+    (scanner._reusable) still has it for the profiles table. A post with
+    no row here was indexed before this: its file is read once more."""
+    conn.execute("CREATE TABLE IF NOT EXISTS post_profiles ("
+                 "post_id TEXT PRIMARY KEY REFERENCES posts(id) ON DELETE CASCADE, profile TEXT)")
+
 # Ordered: MIGRATIONS[i] takes a database from version i to version i + 1.
 # Append only; never edit one that has shipped.
 MIGRATIONS = [_migrate_1, _migrate_2, _migrate_3, _migrate_4, _migrate_5, _migrate_6, _migrate_7, _migrate_8,
@@ -1226,7 +1236,7 @@ MIGRATIONS = [_migrate_1, _migrate_2, _migrate_3, _migrate_4, _migrate_5, _migra
               _migrate_19, _migrate_20, _migrate_21, _migrate_22, _migrate_23, _migrate_24, _migrate_25,
               _migrate_26, _migrate_27, _migrate_28, _migrate_29, _migrate_30, _migrate_31,
               _migrate_32, _migrate_33, _migrate_34, _migrate_35, _migrate_36,
-              _migrate_37, _migrate_38, _migrate_39, _migrate_40]
+              _migrate_37, _migrate_38, _migrate_39, _migrate_40, _migrate_41]
 
 BACKUPS_KEPT = 3
 
@@ -1533,7 +1543,31 @@ def upsert_post(conn, p, meta_mtime, meta_size, now, first_seen=None):
     marks = ", ".join("?" for _ in keep)
     conn.execute(f"DELETE FROM media WHERE post_id = ? AND path NOT IN ({marks or 'NULL'})",
                  (p.id, *keep))
+    save_post_profile(conn, p)
     return "updated" if row else "added"
+
+
+def save_post_profile(conn, p):
+    """Keep what ``p``'s metadata said about its author (post_profiles)."""
+    conn.execute("INSERT OR REPLACE INTO post_profiles(post_id, profile) VALUES (?, ?)",
+                 (p.id, profile_json(p.profile)))
+
+
+def profile_json(profile):
+    """A parsers.Profile as post_profiles keeps it (no source: the post's
+    metadata file, which can move), or None."""
+    if profile is None:
+        return None
+    return json.dumps([profile.platform, profile.author_id, profile.handle, profile.bio, profile.urls, profile.at])
+
+
+def profile_of(text, source):
+    """profile_json's Profile back, read from ``source``; None for none."""
+    if not text:
+        return None
+    import parsers
+    platform, author_id, handle, bio, urls, at = json.loads(text)
+    return parsers.Profile(platform, author_id, handle, bio, urls, at, source)
 
 
 def save_copies(conn, found, now, prune):

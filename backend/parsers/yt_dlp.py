@@ -211,8 +211,8 @@ def _files_of(base, ordered):
     return sorted(media), sorted(thumbs), sorted(sides)
 
 
-def _post(d, dirpath, base, media_files, thumbs, sides):
-    platform = platform_of(d["extractor_key"])
+def _media(dirpath, media_files, thumbs, sides):
+    """(media, kind, side file names) of a post with these files."""
     poster = os.path.join(dirpath, thumbs[0]) if thumbs else None
     if media_files:
         media = [Media(1, "video", os.path.join(dirpath, media_files[0]), poster)]
@@ -224,6 +224,23 @@ def _post(d, dirpath, base, media_files, thumbs, sides):
     others = media_files[1:] + thumbs[1:] + sides
     if poster and not media:
         others.append(thumbs[0])               # a picture no browser shows by its name (.image)
+    return media, kind, others
+
+
+def layout(dirpath, info_name, ordered):
+    """(media, side file paths, names claimed) of the post read from
+    ``info_name`` among ``ordered`` (a folder's names, sorted), as
+    parse_dir makes them, from the names alone: what a rescan checks an
+    unchanged post's files against without reading it (scanner._reusable)."""
+    base = info_name[:-len(INFO)]
+    media_files, thumbs, sides = _files_of(base, ordered)
+    media, _, others = _media(dirpath, media_files, thumbs, sides)
+    return media, [os.path.join(dirpath, n) for n in others], {info_name, *media_files, *thumbs, *sides}
+
+
+def _post(d, dirpath, base, media_files, thumbs, sides):
+    platform = platform_of(d["extractor_key"])
+    media, kind, others = _media(dirpath, media_files, thumbs, sides)
     text = _text(d)
     version = d.get("_version")
     return ParsedPost(
