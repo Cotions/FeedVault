@@ -424,12 +424,15 @@ def _big_trash(env, entries, per=2):
 def test_listing_measures_only_the_page(env, client, monkeypatch):
     import time
     _big_trash(env, 25000)                                             # 50k files
-    calls = []
-    real = os.lstat
+    calls, listed = [], []
+    real, real_scandir = os.lstat, os.scandir
     monkeypatch.setattr(trash.os, "lstat", lambda p, *a, **kw: (calls.append(p), real(p, *a, **kw))[1])
+    monkeypatch.setattr(trash.os, "scandir", lambda p: (listed.append(p), real_scandir(p))[1])
     r = items(client, limit=60)
     assert (r["total"], r["files"], r["trash"]["files"]) == (25000, 50000, 50000)
-    assert len(calls) == 120                                           # the page's files, nothing else
+    # The page's files, nothing else: an lstat each, their folders (1,000
+    # files each) being too big to list for one or two entries.
+    assert len(calls) == 120 and listed == []
     calls.clear()
     times = []
     for _ in range(5):
@@ -437,7 +440,8 @@ def test_listing_measures_only_the_page(env, client, monkeypatch):
         r = items(client, limit=60, author="7", offset=60)
         times.append(time.perf_counter() - t)
     assert r["total"] == 500 and len(r["entries"]) == 60
-    assert len(calls) == 120                                           # that page once, then cached
+    # That page once, then cached: its 120 files are all in one folder, listed.
+    assert calls == [] and listed == [str(trash_root(env) / "author7")]
     # Well under 100 ms on a desktop; the bound is loose for slow CI machines.
     assert sorted(times)[2] < 0.5, times
 
@@ -590,8 +594,11 @@ def test_usage_and_storage_look_at_no_trashed_file(env, client, monkeypatch):
     os.remove(gone)
     assert client.get("/api/trash", headers=H).get_json()["files"] == 50000
     calls.clear()
+    listed = []
+    real_scandir = os.scandir
+    monkeypatch.setattr(trash.os, "scandir", lambda p: (listed.append(p), real_scandir(p))[1])
     assert client.post("/api/trash/check", headers=H).get_json()["files"] == 49999
-    assert len(calls) == 50000
+    assert calls == [gone] and len(listed) == 50                       # a listing per folder; the gone file
     assert client.get("/api/trash", headers=H).get_json()["files"] == 49999
     # Empty trash reports what was on disk.
     stray = trash_root(env) / "by-hand.bin"
