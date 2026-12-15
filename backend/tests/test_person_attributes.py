@@ -18,13 +18,13 @@ def update(client, pid, body, status=200):
 
 def test_a_database_of_version_23_migrates(tmp_path, monkeypatch):
     path = str(tmp_path / "feedvault.db")
-    monkeypatch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:23])
-    db.migrate(path)
-    conn = sqlite3.connect(path)
-    conn.execute("INSERT INTO people(name, notes, created_at) VALUES ('Old', 'kept', 5)")
-    conn.commit()
-    conn.close()
-    monkeypatch.undo()
+    with monkeypatch.context() as mp:
+        mp.setattr(db, "MIGRATIONS", db.MIGRATIONS[:23])
+        db.migrate(path)
+        conn = sqlite3.connect(path)
+        conn.execute("INSERT INTO people(name, notes, created_at) VALUES ('Old', 'kept', 5)")
+        conn.commit()
+        conn.close()
     db.migrate(path)
     assert os.path.exists(path + ".bak-v23")
     conn = sqlite3.connect(path)

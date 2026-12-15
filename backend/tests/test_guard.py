@@ -177,3 +177,17 @@ def test_a_script_run_from_a_memfd_is_checked_as_its_file_is(env, elsewhere, too
     # From a file in the tmp dir, its own #!: runs, /bin/sh as an interpreter only.
     got = run_memfd(env["tmp"] / "ok.sh", b"#!/bin/sh\necho \"ok $0\"\n", "/bin/sh")
     assert got.stdout.startswith("ok /dev/fd/") and tool_guard.violations == []
+
+
+def test_no_test_undoes_the_shared_monkeypatch():
+    """The fixture's undo() undoes every patch made through it, the
+    tool_guard's and env's too (PATH, HOME, temp DB and config): the rest of
+    the test would reach the real ones. Undo only your own patches, with
+    ``with monkeypatch.context() as mp:``."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    call = "monkeypatch" + ".undo("
+    found = []
+    for path in sorted(glob.glob(os.path.join(here, "**", "*.py"), recursive=True)):
+        with open(path, encoding="utf-8") as f:
+            found += [f"{os.path.relpath(path, here)}:{n}" for n, line in enumerate(f, 1) if call in line]
+    assert found == [], found

@@ -852,10 +852,10 @@ def test_stopped_before_the_plain_file_went_the_next_run_removes_it(env, monkeyp
     def remove(path):
         raise Killed()
 
-    monkeypatch.setattr(slim, "_remove", remove)
-    with pytest.raises(Killed):
-        slim.sweep(env["roots"], True)
-    monkeypatch.undo()
+    with monkeypatch.context() as mp:
+        mp.setattr(slim, "_remove", remove)
+        with pytest.raises(Killed):
+            slim.sweep(env["roots"], True)
     assert os.path.isfile(victim) and load(victim) == SAMPLES["GraphImage"]
     assert load(victim + ".xz") == parser.slim(SAMPLES["GraphImage"])
     r = scanner.scan(env["roots"])

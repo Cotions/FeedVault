@@ -103,6 +103,11 @@ A test must never reach a real tool, a real `HOME` or the network. The
 guard has a `tool_guard.allow(path, why)` escape hatch (see `conftest.py`);
 do not add one to get around a refusal: give the test a fake instead.
 
+Never call `monkeypatch.undo()` in a test: it also undoes the guard's and
+`env`'s patches, so the rest of the test reaches the real HOME, DB and tools.
+Undo only your own with `with monkeypatch.context() as mp:` (`test_guard.py`
+fails on any `monkeypatch.undo(`).
+
 `backend/tests/test_api_doc.py` checks that [API.md](API.md) lists every
 route of the app's URL map and nothing else (see the top of API.md for the
 row format it reads).

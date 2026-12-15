@@ -15,14 +15,14 @@ from test_person_attributes import _rebuild, update
 
 def test_a_database_of_version_28_migrates_everyone_unrated(tmp_path, monkeypatch):
     path = str(tmp_path / "feedvault.db")
-    monkeypatch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:28])
-    db.migrate(path)
-    conn = sqlite3.connect(path)
-    conn.execute("INSERT INTO people(name, notes, created_at, gender) VALUES ('Old', 'kept', 5, 'Female')")
-    conn.execute("INSERT INTO people(name, created_at) VALUES ('Other', 6)")
-    conn.commit()
-    conn.close()
-    monkeypatch.undo()
+    with monkeypatch.context() as mp:
+        mp.setattr(db, "MIGRATIONS", db.MIGRATIONS[:28])
+        db.migrate(path)
+        conn = sqlite3.connect(path)
+        conn.execute("INSERT INTO people(name, notes, created_at, gender) VALUES ('Old', 'kept', 5, 'Female')")
+        conn.execute("INSERT INTO people(name, created_at) VALUES ('Other', 6)")
+        conn.commit()
+        conn.close()
     db.migrate(path)
     assert os.path.exists(path + ".bak-v28")
     conn = sqlite3.connect(path)

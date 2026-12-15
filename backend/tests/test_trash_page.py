@@ -558,9 +558,9 @@ def test_a_grown_manifest_is_read_from_where_it_stopped(env, client, monkeypatch
     # Unchanged since: not even opened.
     opened = []
     real_open = open
-    monkeypatch.setattr("builtins.open", lambda p, *a, **k: (opened.append(str(p)), real_open(p, *a, **k))[1])
-    items(client)
-    monkeypatch.undo()
+    with monkeypatch.context() as mp:
+        mp.setattr("builtins.open", lambda p, *a, **k: (opened.append(str(p)), real_open(p, *a, **k))[1])
+        items(client)
     assert not [p for p in opened if p.endswith(".manifest.jsonl")]
 
 
