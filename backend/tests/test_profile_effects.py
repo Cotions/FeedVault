@@ -43,3 +43,18 @@ def test_previews_need_the_header_like_every_api_route(client):
     r = client.get("/api/profile-effects/preview/fx2",
                    headers={**H, "Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"})
     assert r.status_code == 403
+
+
+def test_custom_styles_are_stored_in_shared_vlt_styles_folder(client):
+    import json
+    import os
+    import profile_effects
+
+    r = client.post("/api/profile-effects/custom", headers=H,
+                    json={"id": "shared-fx", "name": "Shared FX", "html": "<i></i>", "css": "", "js": ""})
+    assert r.status_code == 200, r.get_json()
+    shared_path = os.path.join(profile_effects.shared_styles_dir(), "custom_styles.json")
+    assert os.path.isfile(shared_path)
+    with open(shared_path, "r", encoding="utf-8") as f:
+        shared = json.load(f)
+    assert any(e["id"] == "shared-fx" for e in shared["custom"])

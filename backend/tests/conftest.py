@@ -82,7 +82,7 @@ def tool_guard(tmp_path, tmp_path_factory, monkeypatch):
     monkeypatch.setenv("TMPDIR", str(own / "tmp"))
     monkeypatch.setattr(tempfile, "tempdir", str(own / "tmp"))
     import config
-    monkeypatch.setattr(config, "DEFAULT_DATA", str(home / ".local/share/feedvlt"))   # read at import
+    monkeypatch.setattr(config, "DEFAULT_DATA", str(home / ".local/share/vlt/feedvlt"))   # read at import
     # Nothing that points a tool at the user's installs, or a popup at the desktop.
     for var in ("PIPX_HOME", "PIPX_BIN_DIR", "VIRTUAL_ENV", "XDG_RUNTIME_DIR",
                 "DBUS_SESSION_BUS_ADDRESS", "DISPLAY", "WAYLAND_DISPLAY"):

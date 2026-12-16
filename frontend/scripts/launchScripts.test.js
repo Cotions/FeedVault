@@ -130,7 +130,7 @@ function testappData({ mode = "reset", testData, config, copy = true, cwd }) {
                   line(/^CONFIG_HOME=.*$/m), line(/^LIVE_CONFIG=.*$/m), block("test data"),
                   ...(copy ? [block("test copy")] : []), `printf '%s' "$TEST_DATA"`].join("\n");
   const t = config.root;
-  writeFileSync(`${t}/home/.config/feedvlt/config.json`, JSON.stringify(config.json));
+  writeFileSync(`${t}/home/.config/vlt/feedvlt/config.json`, JSON.stringify(config.json));
   const env = { PATH: process.env.PATH, HOME: `${t}/home` };
   if (testData !== undefined) env.FEEDVLT_TEST_DATA = testData;
   return spawnSync("bash", ["-c", script], { env, cwd: cwd || `${t}/cwd`, encoding: "utf8", timeout: 10000 });
@@ -138,13 +138,13 @@ function testappData({ mode = "reset", testData, config, copy = true, cwd }) {
 
 function fakeLive() {
   const t = realpathSync(mkdtempSync(`${tmpdir()}/feedvlt-testdata-`));
-  for (const d of ["home/.config/feedvlt", "cwd", "live/data", "media/creator"]) mkdirSync(`${t}/${d}`, { recursive: true });
+  for (const d of ["home/.config/vlt/feedvlt", "cwd", "live/data", "media/creator"]) mkdirSync(`${t}/${d}`, { recursive: true });
   writeFileSync(`${t}/live/data/feedvlt.db`, "");           // an empty SQLite database
   writeFileSync(`${t}/home/keep`, "mine");
   writeFileSync(`${t}/media/creator/keep`, "mine");
   symlinkSync(`${t}/live/data`, `${t}/link`);
   const json = { data_directory: `${t}/live/data/`, media_roots: [`${t}/media`, `${t}/gone/media`] };
-  writeFileSync(`${t}/home/.config/feedvlt/config.json`, JSON.stringify(json));
+  writeFileSync(`${t}/home/.config/vlt/feedvlt/config.json`, JSON.stringify(json));
   return { root: t, json };
 }
 

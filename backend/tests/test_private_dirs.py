@@ -81,18 +81,20 @@ def test_the_data_directory_and_its_folders_are_private(env, tmp_path, umask002)
 
 def test_feedvlts_own_folders_are_tightened_on_start(env, tmp_path, monkeypatch, capsys, umask002):
     home = tmp_path / "xdg"
-    (home / "feedvlt" / "scripts").mkdir(parents=True)  # as FeedVlt made them under 002
-    for d in (home, home / "feedvlt", home / "feedvlt" / "scripts"):
+    vlt = home / "vlt"
+    fv = vlt / "feedvlt"
+    (fv / "scripts").mkdir(parents=True)  # as FeedVlt made them under 002
+    for d in (home, vlt, fv, fv / "scripts"):
         d.chmod(0o775)
     monkeypatch.delenv("FEEDVLT_CONFIG")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home))
     assert "writable by group or others" in scripts.listing()["dir_refused"]
     changed = scripts.tighten()
-    assert changed == [(str(home / "feedvlt"), 0o775), (str(home / "feedvlt" / "scripts"), 0o775)]
-    assert mode(home / "feedvlt") == 0o755 and mode(home / "feedvlt" / "scripts") == 0o755
+    assert changed == [(str(vlt), 0o775), (str(fv), 0o775), (str(fv / "scripts"), 0o775)]
+    assert mode(vlt) == 0o755 and mode(fv) == 0o755 and mode(fv / "scripts") == 0o755
     assert mode(home) == 0o775                      # above them: never touched
     out = capsys.readouterr().out
-    assert f"[scripts] {home / 'feedvlt'} was writable by group or others (775): now 755" in out
+    assert f"[scripts] {fv} was writable by group or others (775): now 755" in out
     home.chmod(0o755)
     assert scripts.listing()["dir_refused"] is None
     assert scripts.tighten() == []                  # nothing left to do: no line
