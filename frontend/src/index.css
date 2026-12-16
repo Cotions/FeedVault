@@ -3943,6 +3943,16 @@ a.chip.platform-chip:hover { color: var(--accent-hover); border-color: rgba(var(
 .person-banner:has(.pfx) :is(.person-banner-handle, .person-about-text) {
   text-shadow: 0 0 2px var(--bg), 0 0 5px var(--bg), 0 0 9px var(--bg);
 }
+.person-banner:has(.pfx) .person-banner-top {
+  background: rgba(12, 14, 20, 0.56);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  padding: 12px 16px 12px 12px;
+  width: fit-content;
+  max-width: 100%;
+}
 .person-banner-top { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 14px 22px; align-items: center; }
 .person-banner-pic {
   position: relative; display: inline-flex; padding: 0; border: none; background: none; cursor: pointer;
@@ -5528,6 +5538,12 @@ p.setting-note { font-size: var(--fs-xs); }
   padding: 18px 20px; display: flex; align-items: center; gap: 18px;
 }
 .pfx-mock-banner.is-compact { padding: 14px 16px; gap: 12px; align-items: flex-start; }
+.pfx-mock-glass {
+  position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 14px;
+  padding: 10px 16px 10px 10px; border-radius: 14px;
+  background: rgba(12, 14, 20, 0.56); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08); max-width: 100%;
+}
 .pfx-mock-avatar {
   position: relative; z-index: 2; width: 88px; height: 88px; border-radius: 50%; flex: none;
   background: linear-gradient(135deg, rgba(var(--glow-rgb), 0.35), rgba(var(--accent-rgb), 0.16));
