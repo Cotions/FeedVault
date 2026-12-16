@@ -252,8 +252,9 @@ jobs:
         run: npm run build
 
       # The headless shell only: the tests never start a headed Chrome. Its
-      # download is cached by the lock file (Playwright's version); the
-      # system libraries it needs are installed each time.
+      # download is cached by the lock file (Playwright's version). No
+      # --with-deps: the runner image ships Google Chrome, so the system
+      # libraries it needs are there (an apt round of ~15 s a shard saved).
       - name: Cache Chromium
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -262,7 +263,7 @@ jobs:
 
       - name: Install Chromium
         working-directory: frontend
-        run: npx playwright install --with-deps --only-shell chromium
+        run: npx playwright install --only-shell chromium
 
       # The instance's vault and temp dir in RAM (TMPDIR): its database
       # writes do not wait on the runner's disk.
