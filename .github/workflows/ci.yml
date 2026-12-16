@@ -211,7 +211,7 @@ jobs:
   # scratch by its own global setup: no two shards share a vault, a port or
   # a browser, and each starts from the same demo data.
   e2e-shard:
-    name: e2e shard ${{ matrix.shard }}/4
+    name: e2e shard ${{ matrix.shard }}/6
     needs: changes
     if: github.event_name != 'push' && needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-22.04
@@ -220,7 +220,7 @@ jobs:
       # Every shard runs to its end: one failure does not hide another's.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 

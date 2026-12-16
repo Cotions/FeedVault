@@ -9,14 +9,17 @@
 //   node e2e/shards.js <n>   prints shard n's --project arguments
 import { pathToFileURL } from "node:url";
 
-// CI seconds per project (run of 2026-12-15): layout 136, states 93, phone
-// 84, layout-zoom 73, themes 30, desktop 111, desktop-links 84,
-// desktop-menus 31, desktop-more 222. About 215 a shard.
+// CI seconds per project (run of 2026-12-15): layout 136, desktop 111,
+// states 93, phone 84, desktop-links 84, layout-zoom 73, desktop-more 76,
+// desktop-people 74, desktop-edits 72, desktop-menus 31, themes 30. About
+// 150 a shard.
 export const SHARDS = [
-  ["layout", "desktop-links"],
-  ["states", "phone", "desktop-menus"],
-  ["layout-zoom", "themes", "desktop"],
-  ["desktop-more"],
+  ["layout"],
+  ["desktop", "themes"],
+  ["desktop-links", "desktop-edits"],
+  ["states", "desktop-menus"],
+  ["phone", "desktop-people"],
+  ["layout-zoom", "desktop-more"],
 ];
 
 export function shardArgs(n) {

@@ -93,10 +93,27 @@ def front(env, monkeypatch, tool_guard):
     handle = native.start_front(public, server.server_port, stopped.append)
     public_port = public.getsockname()[1]
     public.close()
+    has_library(public_port)
     yield {"front": public_port, "flask": server.server_port, "handle": handle, "ids": ids,
            "stopped": stopped, "env": env}
     handle.stop()
     server.shutdown()
+
+
+def has_library(port):
+    """Waits until the front has the library: it reads it from its stdin
+    after it starts, and until then sends every request to the backend. On
+    a busy machine (CI's parallel tests) a test's first request can come
+    before that. At most 5 s; a test that wants the backend's answer still
+    gets it after."""
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        try:
+            if ask(port, "GET", "/api/stats", {"X-FeedVlt": "1"})[1].get("x-feedvlt-front") == "native":
+                return
+        except OSError:
+            pass
+        time.sleep(0.02)
 
 
 def ask(port, method, path, headers=None):
@@ -550,6 +567,7 @@ def _serve(env, monkeypatch, tool_guard):
     handle = native.start_front(public, server.server_port, stopped.append)
     public_port = public.getsockname()[1]
     public.close()
+    has_library(public_port)
     return {"front": public_port, "flask": server.server_port, "handle": handle, "stopped": stopped,
             "env": env, "server": server}
 

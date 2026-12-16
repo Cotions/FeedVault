@@ -225,7 +225,7 @@ source and built HTML and CSS point at no other origin.
 
 | Project | Spec | Viewport | Checks |
 |---|---|---|---|
-| `desktop`, `desktop-links`, `desktop-menus`, `desktop-more` | `desktop.spec.js`; `links.spec.js`; `menus.spec.js`; the other desktop specs (`profiles.spec.js`, `personprofiles.spec.js`, `search.spec.js`, `trash.spec.js`, `rating.spec.js` and more): four projects with the same settings, split only so the CI shards come out even | 1440×900 (the ⋯ menus at 1280×800) | Every page loads without errors, the Feed shows posts, Review keeps, trashes and undoes from the keyboard (the Last: line beside the title, the toast naming what came back, the Restored mark, no Loading…), a delete's Undo on the Feed, the post page, a single item and Storage brings the post back and says so (Open post for one, an older Undo refused once a later delete took the same post), a re-review goes through a creator's kept posts and leaves them kept, and K on a new post takes one off the sidebar's New count at once and Z puts it back; saved links added, edited, reordered and deleted, a link shared by two people (Also link…, a chip for each in the edit form, shown on both their pages, Remove from one person with Undo, the other keeping it), a link's whole notes in view when editing, Tab out of a picker; a second library made in Settings → Libraries, switched to and back from the header (a long name never reaching the search field, 1024 to 1440 wide), then removed with its files left on disk; the ⋯ menus of cards, rows and the person page opened and closed by mouse and keyboard, focus given back to ⋯, in the window and on top, turned upward near the bottom, and the Muted and Not synced markers; the header search staying on Creators as its one search box (the cards narrowed in place, the links that match under them, kept through a reload and Back, dropped by Esc), an account card's Sync in its ⋯ menu and one "needs a look" mark for a failed source, listed in Sources, and opening the Feed elsewhere, a person's page included (the Feed's placeholder there); a person's Accounts (an account and its source as one row, an account's two sources under it, an account alone, a source alone, the details folded, a failure in a few words, Copy, Unlink taking the account and its sources, the other ways to add folded behind a line that counts the suggestions), their newest posts (two rows at most, See all to the Feed) and their head's ⋯ menu holding Review … Trash and Add picture; the Trash page's History showing a post trashed from its page as in the trash, restoring it from there and opening it, and a restore on the trash's list marked on its entry at once (Restoring…, then Restored) with the rest usable and no list loaded again; a person rated from their page (the left half of a star for half, arrows and Delete, a second click clearing it), their Creators card's border color and stars after it, sorted by rating and filtered to rated at least 4 stars or not rated, and a band's color changed in Settings → Appearance → Rating colors followed by the card's border (switched off: the plain border, the stars kept), each at 1024 to 1920 wide with no overlap |
+| `desktop`, `desktop-links`, `desktop-menus`, `desktop-edits`, `desktop-people`, `desktop-more` | The desktop specs (`desktop.spec.js`, `links.spec.js`, `menus.spec.js`, `profiles.spec.js`, `personprofiles.spec.js`, `search.spec.js`, `trash.spec.js`, `rating.spec.js` and more), grouped by file in `DESKTOP` in `playwright.config.js`: six projects with the same settings, split only so the CI shards come out even | 1440×900 (the ⋯ menus at 1280×800) | Every page loads without errors, the Feed shows posts, Review keeps, trashes and undoes from the keyboard (the Last: line beside the title, the toast naming what came back, the Restored mark, no Loading…), a delete's Undo on the Feed, the post page, a single item and Storage brings the post back and says so (Open post for one, an older Undo refused once a later delete took the same post), a re-review goes through a creator's kept posts and leaves them kept, and K on a new post takes one off the sidebar's New count at once and Z puts it back; saved links added, edited, reordered and deleted, a link shared by two people (Also link…, a chip for each in the edit form, shown on both their pages, Remove from one person with Undo, the other keeping it), a link's whole notes in view when editing, Tab out of a picker; a second library made in Settings → Libraries, switched to and back from the header (a long name never reaching the search field, 1024 to 1440 wide), then removed with its files left on disk; the ⋯ menus of cards, rows and the person page opened and closed by mouse and keyboard, focus given back to ⋯, in the window and on top, turned upward near the bottom, and the Muted and Not synced markers; the header search staying on Creators as its one search box (the cards narrowed in place, the links that match under them, kept through a reload and Back, dropped by Esc), an account card's Sync in its ⋯ menu and one "needs a look" mark for a failed source, listed in Sources, and opening the Feed elsewhere, a person's page included (the Feed's placeholder there); a person's Accounts (an account and its source as one row, an account's two sources under it, an account alone, a source alone, the details folded, a failure in a few words, Copy, Unlink taking the account and its sources, the other ways to add folded behind a line that counts the suggestions), their newest posts (two rows at most, See all to the Feed) and their head's ⋯ menu holding Review … Trash and Add picture; the Trash page's History showing a post trashed from its page as in the trash, restoring it from there and opening it, and a restore on the trash's list marked on its entry at once (Restoring…, then Restored) with the rest usable and no list loaded again; a person rated from their page (the left half of a star for half, arrows and Delete, a second click clearing it), their Creators card's border color and stars after it, sorted by rating and filtered to rated at least 4 stars or not rated, and a band's color changed in Settings → Appearance → Rating colors followed by the card's border (switched off: the plain border, the stars kept), each at 1024 to 1920 wide with no overlap |
 | `layout` | `layout.spec.js` | 1024×768, 1280×800, 1440×900, 1920×1080 | 23 views and 7 dialogs: nothing overlaps, no text is clipped without a title, nothing is off screen, no sideways scroll, click targets of at least 24×24; every page title sits in the same place; the person page's and Links page's parts line up (1280 to 1920) |
 | `layout-zoom` | `layout.spec.js` | 1152×720 at 1.25 device pixels (1440×900 at 125% zoom) | The same layout rules (the title test is skipped) |
 | `states` | `states.spec.js` | 1280×800, 1440×900 | Focus rings (and Tab never dropping focus on `<body>`) on every page in the nav, a post and a person, hover, popovers, scrolled pages, jumps landing below the header |
@@ -234,18 +234,20 @@ source and built HTML and CSS point at no other origin.
 
 ### Shards
 
-CI runs the projects in 4 shards, one job each (`frontend/e2e/shards.js`):
+CI runs the projects in 6 shards, one job each (`frontend/e2e/shards.js`):
 
 | Shard | Projects |
 |---|---|
-| 1 | `layout`, `desktop-links` |
-| 2 | `states`, `phone`, `desktop-menus` |
-| 3 | `layout-zoom`, `themes`, `desktop` |
-| 4 | `desktop-more` |
+| 1 | `layout` |
+| 2 | `desktop`, `themes` |
+| 3 | `desktop-links`, `desktop-edits` |
+| 4 | `states`, `desktop-menus` |
+| 5 | `phone`, `desktop-people` |
+| 6 | `layout-zoom`, `desktop-more` |
 
-Each shard takes about 3.5 minutes of tests; `e2e/shards.js` has each
+Each shard takes about 2.5 minutes of tests; `e2e/shards.js` has each
 project's CI time. A project is whole spec files, so a slow one can be
-split by file into two (as `desktop` was) to even the shards out.
+split by file into two (as the desktop specs are, in `DESKTOP`) to even the shards out.
 
 `node e2e/shards.js <n>` prints shard n's `--project=…` arguments, and
 fails for a shard that does not exist. Keep it a step of its own, as above
@@ -258,7 +260,7 @@ To add a project:
 1. Add it to `projects` in `playwright.config.js`.
 2. Add it to a shard in `SHARDS` in `e2e/shards.js` (or add a shard).
 3. If the number of shards changed, update the `e2e-shard` job in
-   `.github/workflows/ci.yml`: its `matrix.shard` list and the `/4` in its
+   `.github/workflows/ci.yml`: its `matrix.shard` list and the `/6` in its
    name.
 
 `npm test` (`scripts/e2eShards.test.js`) fails until every project is in
@@ -629,7 +631,7 @@ build, else built (and, in `backend`, tested with `cargo test` and saved).
 | `backend` | `pip install -r backend/requirements-dev.txt`, the native part, then `python -m pytest -q -n auto --basetemp=/dev/shm/feedvlt-tests backend/tests` |
 | `frontend` | `npm ci`, `npm run lint`, `npm test`, `npm run build` |
 | `bundle` | `npm ci`, `./bundle.sh` (PyInstaller, `packaging/feedvlt.spec`), then `scripts/smoke_test.sh ./dist/feedvlt`: the binary started on a demo vault in a temp dir, with its own `HOME` and no downloader on its `PATH`. The release workflow runs the same two before it publishes |
-| `e2e shard 1/4` … `4/4` | Builds the UI, installs Chromium's headless shell, then `npm run e2e -- $(node e2e/shards.js <n>)` with `FEEDVLT_E2E_PYTHON` set and `TMPDIR=/dev/shm` (the instance in RAM). Chromium's download is cached. Each shard has its own runner and instance; one failing does not stop the others. On failure, the Playwright report, traces and the backend log are uploaded as `playwright-report-shard-<n>` |
+| `e2e shard 1/6` … `6/6` | Builds the UI, installs Chromium's headless shell, then `npm run e2e -- $(node e2e/shards.js <n>)` with `FEEDVLT_E2E_PYTHON` set and `TMPDIR=/dev/shm` (the instance in RAM). Chromium's download is cached. Each shard has its own runner and instance; one failing does not stop the others. On failure, the Playwright report, traces and the backend log are uploaded as `playwright-report-shard-<n>` |
 | `e2e` | The one e2e result for the PR: green if every shard passed, or if the change could not affect them |
 | `cache` | On `main` only, see above |
 

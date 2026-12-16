@@ -814,7 +814,7 @@ npm test                                             # Node unit tests
 npm run build                                        # the UI, into frontend/dist
 npx playwright install chromium                      # once
 npm run e2e                                          # browser tests on a throwaway instance
-projects=$(node e2e/shards.js 2) && npm run e2e -- $projects   # one CI shard (1 to 4)
+projects=$(node e2e/shards.js 2) && npm run e2e -- $projects   # one CI shard (1 to 6)
 ```
 
 - **Backend tests** run under a guard (`backend/tests/toolguard.py`): each
@@ -828,8 +828,9 @@ projects=$(node e2e/shards.js 2) && npm run e2e -- $projects   # one CI shard (1
   and delete it all afterwards. They refuse ports 3380 and 3389 and never
   touch `~/.config/feedvlt` or `~/.cache/feedvlt-demo`. Build the UI
   first. `FEEDVLT_E2E_PYTHON` picks the Python that runs the backend
-  (default `backend/venv/bin/python`). Nine projects: `desktop`,
-  `desktop-links`, `desktop-menus`, `desktop-more`, `layout`,
+  (default `backend/venv/bin/python`). Eleven projects: six of
+  desktop specs (`desktop`, `desktop-links`, … grouped in
+  `playwright.config.js` so CI's shards are even), `layout`,
   `layout-zoom`, `states`, `themes` and `phone`. A new project goes into a
   shard in `frontend/e2e/shards.js`, or `npm test` fails. The checks measure
   layout and contrast instead of comparing screenshots, because CI's font
@@ -844,8 +845,8 @@ projects=$(node e2e/shards.js 2) && npm run e2e -- $projects   # one CI shard (1
 - **CI** (`.github/workflows/ci.yml`) runs, on a pull request, the jobs
   its change can affect (`.github/scripts/ci-changes.sh`): `backend`,
   `mcp`, `frontend` (lint, `npm test`, build), `bundle` (builds the binary
-  and runs the smoke test on it) and the browser tests in four shards,
-  `e2e shard 1/4` to `4/4`. The `e2e` job is the one result for them:
+  and runs the smoke test on it) and the browser tests in six shards,
+  `e2e shard 1/6` to `6/6`. The `e2e` job is the one result for them:
   green when every shard passed or none was needed. A push to `main` runs
   no test, only refreshes the caches when `native/` or a dependency list
   changed. Details in docs/TESTING.md.
