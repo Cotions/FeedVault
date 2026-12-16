@@ -46,6 +46,8 @@ export function protectedDirs(env = process.env, home = os.homedir()) {
   const configHome = env.XDG_CONFIG_HOME || path.join(home, ".config");
   const cacheHome = env.XDG_CACHE_HOME || path.join(home, ".cache");
   return [...new Set([
+    path.join(home, ".config", "vlt", "feedvlt"),
+    path.join(configHome, "vlt", "feedvlt"),
     path.join(home, ".config", "feedvlt"),
     path.join(configHome, "feedvlt"),
     path.join(home, ".cache", "feedvlt-demo"),

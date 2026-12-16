@@ -13,7 +13,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/feedvlt"
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/vlt/feedvlt"
+[ -f "$CONFIG_HOME/config.json" ] || [ ! -f "${XDG_CONFIG_HOME:-$HOME/.config}/feedvlt/config.json" ] || CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/feedvlt"
 LIVE_CONFIG="$CONFIG_HOME/config.json"
 TEST_CONFIG="$CONFIG_HOME/config.test.json"
 DEMO_DIR="${FEEDVLT_DEMO_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/feedvlt-demo}"

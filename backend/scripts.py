@@ -1138,7 +1138,11 @@ def tighten():
     never a folder above them. Returns [(folder, its mode before)]."""
     folders = [scripts_dir()]
     if not os.environ.get("FEEDVLT_CONFIG"):
-        folders.insert(0, os.path.dirname(config.config_path()))
+        cfg_dir = os.path.dirname(config.config_path())
+        vlt_dir = os.path.dirname(cfg_dir)
+        folders.insert(0, cfg_dir)
+        if os.path.basename(vlt_dir) == "vlt":
+            folders.insert(0, vlt_dir)
     out = []
     for folder in folders:
         before = config.tighten_private_dir(folder)

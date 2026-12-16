@@ -74,6 +74,7 @@ test("a tmp dir on a free port passes", async () => {
 
 test("the protected folders", () => {
   assert.deepEqual(protectedDirs(ENV, HOME), [
+    path.join(HOME, ".config", "vlt", "feedvlt"),
     path.join(HOME, ".config", "feedvlt"),
     path.join(HOME, ".cache", "feedvlt-demo"),
   ]);

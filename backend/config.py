@@ -61,6 +61,7 @@ __version__ = "0.0.0-dev"
 
 DEFAULT_DATA = os.path.join(
     os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share"),
+    "vlt",
     "feedvlt",
 )
 
@@ -74,7 +75,21 @@ def config_path():
     if override:
         return os.path.abspath(override)
     base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
-    return os.path.join(base, "feedvlt", "config.json")
+    new_dir = os.path.join(base, "vlt", "feedvlt")
+    new_path = os.path.join(new_dir, "config.json")
+    if not os.path.exists(new_path):
+        legacy_dir = os.path.join(base, "feedvlt")
+        legacy_path = os.path.join(legacy_dir, "config.json")
+        if os.path.exists(legacy_path):
+            try:
+                os.makedirs(os.path.dirname(new_dir), exist_ok=True)
+                if not os.path.exists(new_dir):
+                    os.replace(legacy_dir, new_dir)
+                else:
+                    os.replace(legacy_path, new_path)
+            except OSError:
+                return legacy_path
+    return new_path
 
 
 def static_dir():
