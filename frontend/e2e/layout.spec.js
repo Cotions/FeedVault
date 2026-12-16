@@ -438,7 +438,12 @@ test("the person page and the Links page line up", async ({ page }, testInfo) =>
     const m = await page.evaluate(() => {
       const box = e => e.getBoundingClientRect();
       const nav = box(document.querySelector(".person-banner-handle"));
-      const top = box(document.querySelector(".person-banner-top"));
+      const topEl = document.querySelector(".person-banner-top");
+      const top = box(topEl);
+      // With a profile effect the head sits on a padded glass plate: line the
+      // marker up with the plate's content, not its outer edge.
+      const topCs = getComputedStyle(topEl);
+      const topContentRight = top.right - parseFloat(topCs.paddingRight) - parseFloat(topCs.borderRightWidth);
       const mute = box(document.querySelector(".person-state .state-chip"));
       const sections = [...document.querySelectorAll(".person-section")];
       const accounts = sections.find(x => x.querySelector(".card-title")?.textContent.startsWith("Accounts"));
@@ -446,7 +451,7 @@ test("the person page and the Links page line up", async ({ page }, testInfo) =>
       const bio = document.querySelector(".bio-import"), add = document.querySelector(".person-link-add");
       const title = box(add.querySelector(".link-form-title input")), button = box(add.querySelector(".link-form-actions > :last-child"));
       return {
-        nav: nav.top + nav.height / 2, mute: mute.top + mute.height / 2, muteRight: mute.right, sectionRight: top.right,
+        nav: nav.top + nav.height / 2, mute: mute.top + mute.height / 2, muteRight: mute.right, sectionRight: topContentRight,
         rules: sections.slice(1).map((x, i) => ({ border: parseFloat(style(x).borderTopWidth), top: box(x).top, above: box(sections[i]).bottom })),
         bioInAccounts: accounts.contains(bio), bio: box(bio), add: box(add),
         dashed: [style(bio).borderTopStyle, style(add).borderTopStyle],
