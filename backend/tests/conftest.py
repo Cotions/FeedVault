@@ -1,4 +1,5 @@
 import os
+import platform
 import shutil
 import sys
 import tempfile
@@ -62,6 +63,9 @@ ALLOWED = {sys.executable: "this Python: every fake's shebang (#!sys.executable)
 # Only as the shebang of a script a test wrote: they run whatever they are given.
 INTERPRETERS = {"/bin/sh": "test_sync_tools' Python wrapper (exec this Python with a PYTHONPATH)"}
 
+# pytest-xdist's workers ask platform.platform() at session start, and the
+# processor name in it runs uname once: asked here, before the guard, it is cached.
+platform.processor()
 toolguard.install(toolguard.Guard([TESTS], ALLOWED, INTERPRETERS))    # between tests: nothing but the fakes
 
 

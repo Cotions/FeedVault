@@ -5,6 +5,22 @@ import { defineConfig, devices } from "@playwright/test";
 // the UI first (npm run build): the backend serves frontend/dist.
 const CI = !!process.env.CI;
 
+// The desktop specs (1440x900), in projects of whole files only so CI's
+// shards (e2e/shards.js) come out even: each project runs on one instance.
+const DESKTOP = {
+  "desktop": ["desktop"],
+  "desktop-links": ["links"],
+  "desktop-menus": ["menus"],
+  "desktop-edits": ["unsaved", "scripts", "nosync"],
+  "desktop-people": ["duplicates", "personprofiles", "rating", "defaults"],
+  "desktop-more": ["profileonly", "lists", "trash", "search", "openin", "icons", "profiles", "linkimport", "slim"],
+};
+const desktopProjects = Object.entries(DESKTOP).map(([name, specs]) => ({
+  name,
+  testMatch: new RegExp(`/(${specs.join("|")})\\.spec\\.js$`),
+  use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+}));
+
 export default defineConfig({
   testDir: "./e2e",
   globalSetup: "./e2e/global-setup.js",
@@ -22,11 +38,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [
-    {
-      name: "desktop",
-      testMatch: /(desktop|icons|links|linkimport|openin|lists|duplicates|unsaved|scripts|profiles|personprofiles|slim|defaults|nosync|profileonly|menus|search|trash|rating)\.spec\.js$/,
-      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
-    },
+    ...desktopProjects,
     {
       // Layout rules at four desktop sizes (the spec sets each in turn).
       name: "layout",
