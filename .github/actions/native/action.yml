@@ -1,0 +1,62 @@
+name: Native part
+description: >
+  native/ built in release mode (the front server and the dHash library),
+  from the cache when its sources and the toolchain did not change.
+inputs:
+  test:
+    description: >
+      Run cargo test too when it has to be built, and save the build for
+      the next runs (only a tested build is saved).
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Toolchain
+      id: rustc
+      shell: bash
+      run: echo "version=$(rustc --version | tr -c 'A-Za-z0-9.\n' -)" >> "$GITHUB_OUTPUT"
+
+    # Keyed by the sources: a hit is the very build these sources make.
+    # On a miss, the closest older build gives its dependencies.
+    - name: Restore the build
+      id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index/
+          ~/.cargo/registry/cache/
+          ~/.cargo/git/db/
+          native/target/
+        key: native-${{ runner.os }}-${{ steps.rustc.outputs.version }}-${{ hashFiles('native/Cargo.toml', 'native/Cargo.lock', 'native/src/**') }}
+        restore-keys: native-${{ runner.os }}-${{ steps.rustc.outputs.version }}-
+
+    # A fresh checkout makes the sources newer than the restored build, and
+    # cargo would build it again (bundle.sh runs cargo build). Only on an
+    # exact hit: there the build is of these very sources.
+    - name: Mark the restored build current
+      if: steps.cache.outputs.cache-hit == 'true'
+      shell: bash
+      run: find native -path native/target -prune -o -type f -exec touch -d '2000-01-01' {} +
+
+    - name: Test
+      if: steps.cache.outputs.cache-hit != 'true' && inputs.test == 'true'
+      shell: bash
+      run: cargo test --release --locked --manifest-path native/Cargo.toml
+
+    - name: Build
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: cargo build --release --locked --manifest-path native/Cargo.toml
+
+    # Saved only once cargo test passed: a hit skips the tests, so a build
+    # whose tests failed must never be one.
+    - name: Save the build
+      if: steps.cache.outputs.cache-hit != 'true' && inputs.test == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index/
+          ~/.cargo/registry/cache/
+          ~/.cargo/git/db/
+          native/target/
+        key: ${{ steps.cache.outputs.cache-primary-key }}

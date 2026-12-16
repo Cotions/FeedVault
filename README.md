@@ -806,7 +806,7 @@ these). Full details, including what each browser test project checks:
 [docs/TESTING.md](docs/TESTING.md).
 
 ```bash
-backend/venv/bin/python -m pytest -q backend/tests   # backend, about 5 minutes
+backend/venv/bin/python -m pytest -q -n auto --basetemp=/dev/shm/feedvlt-tests backend/tests   # backend, about a minute
 ./bundle.sh && scripts/smoke_test.sh ./dist/feedvlt   # the binary, on a demo vault
 cd frontend
 npx eslint .                                         # lint (npm run lint)
@@ -828,7 +828,8 @@ projects=$(node e2e/shards.js 2) && npm run e2e -- $projects   # one CI shard (1
   and delete it all afterwards. They refuse ports 3380 and 3389 and never
   touch `~/.config/feedvlt` or `~/.cache/feedvlt-demo`. Build the UI
   first. `FEEDVLT_E2E_PYTHON` picks the Python that runs the backend
-  (default `backend/venv/bin/python`). Six projects: `desktop`, `layout`,
+  (default `backend/venv/bin/python`). Nine projects: `desktop`,
+  `desktop-links`, `desktop-menus`, `desktop-more`, `layout`,
   `layout-zoom`, `states`, `themes` and `phone`. A new project goes into a
   shard in `frontend/e2e/shards.js`, or `npm test` fails. The checks measure
   layout and contrast instead of comparing screenshots, because CI's font
@@ -840,11 +841,14 @@ projects=$(node e2e/shards.js 2) && npm run e2e -- $projects   # one CI shard (1
   and nothing else, and asks it for the dashboard, a font, the userscript,
   a few `/api` routes, a picture and its thumbnail, then quits it. What the
   frozen app does differently from source is in `backend/tests/test_frozen.py`.
-- **CI** (`.github/workflows/ci.yml`) runs `backend`, `frontend` (lint,
-  `npm test`, build), `bundle` (builds the binary and runs the smoke test
-  on it) and the browser tests in four shards, `e2e shard 1/4`
-  to `4/4`. The `e2e` job is the one result for them: green only when every
-  shard passed.
+- **CI** (`.github/workflows/ci.yml`) runs, on a pull request, the jobs
+  its change can affect (`.github/scripts/ci-changes.sh`): `backend`,
+  `mcp`, `frontend` (lint, `npm test`, build), `bundle` (builds the binary
+  and runs the smoke test on it) and the browser tests in four shards,
+  `e2e shard 1/4` to `4/4`. The `e2e` job is the one result for them:
+  green when every shard passed or none was needed. A push to `main` runs
+  no test, only refreshes the caches when `native/` or a dependency list
+  changed. Details in docs/TESTING.md.
 
 **Rules for contributors and coding agents:**
 

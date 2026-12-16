@@ -1,2 +1,5 @@
 -r requirements.txt
 pytest==8.4.2
+# Runs the tests on every core (CI: pytest -n auto).
+pytest-xdist==3.9.0
+execnet==2.1.2

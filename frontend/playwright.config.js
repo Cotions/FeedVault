@@ -22,9 +22,26 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [
+    // The desktop specs, in four projects only so CI's shards (e2e/shards.js)
+    // come out even: one project is a set of whole files, on one instance.
     {
       name: "desktop",
-      testMatch: /(desktop|icons|links|linkimport|openin|lists|duplicates|unsaved|scripts|profiles|personprofiles|slim|defaults|nosync|profileonly|menus|search|trash|rating)\.spec\.js$/,
+      testMatch: /\/desktop\.spec\.js$/,
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
+    {
+      name: "desktop-links",
+      testMatch: /\/links\.spec\.js$/,
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
+    {
+      name: "desktop-menus",
+      testMatch: /\/menus\.spec\.js$/,
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
+    {
+      name: "desktop-more",
+      testMatch: /\/(icons|linkimport|openin|lists|duplicates|unsaved|scripts|profiles|personprofiles|slim|defaults|nosync|profileonly|search|trash|rating)\.spec\.js$/,
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     {
