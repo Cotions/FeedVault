@@ -76,6 +76,24 @@ export function positions(placement, heightOf, gap = 0) {
   return { tops, height: placement.keys.length ? height : 0 };
 }
 
+/* Keys whose box [y, y + h] overlaps [top, bottom] (container coordinates),
+   plus any ``pinned`` keys (e.g. the card holding keyboard focus), kept in
+   feed order so Tab order and selection ranges never shift. */
+export function visibleKeys(keys, tops, heightOf, top, bottom, pinned = null) {
+  const out = [];
+  for (const k of keys) {
+    if (pinned?.has(k)) {
+      out.push(k);
+      continue;
+    }
+    const y = tops.get(k);
+    if (y === undefined) continue;
+    const h = heightOf(k);
+    if (y + h >= top && y <= bottom) out.push(k);
+  }
+  return out;
+}
+
 /* A post card's height before it is measured, at ``width``: the cover's
    box from the media's size (the 4:5 default when unknown, clamped as
    .post-cover-media is), or the text of a text-only post, plus the line
