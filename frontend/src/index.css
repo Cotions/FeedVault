@@ -584,7 +584,7 @@ input[type="text"].header-search:focus {
   padding: 40px;
   text-align: center;
   background: var(--bg);
-  animation: pageIn 0.4s ease both;
+  animation: pageIn 0.4s ease backwards;
 }
 .quit-screen h2 { font-family: var(--display); font-size: 22px; font-weight: 700; }
 .quit-screen p { color: var(--muted); font-size: var(--fs-md); max-width: 420px; }
@@ -599,13 +599,16 @@ main {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  animation: pageIn 0.4s ease both;
+  animation: pageIn 0.4s ease backwards;
 }
+/* pageIn, statRise and modalRise fill backwards only: the start pose holds
+   during any delay, and once done the element keeps no transform. Filling
+   forwards (or both) leaves an identity transform behind even with none in
+   the to frame, and that makes <main> the containing block for every fixed
+   overlay inside it: the Effect Studio and Style Bank sized themselves to the
+   whole page instead of the window and opened off-screen. */
 @keyframes pageIn {
   from { opacity: 0; transform: translateY(8px); }
-  /* No transform in the resting (to) state: with animation-fill-mode:both a
-     translateY(0) here would persist and make <main> a stacking context,
-     trapping fixed descendants inside it. */
   to   { opacity: 1; }
 }
 @keyframes pageFade { from { opacity: 0; } }
@@ -1255,7 +1258,7 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
   color: #ffd0d2;
   font-size: var(--fs-md);
   line-height: 1.5;
-  animation: statRise 0.35s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation: statRise 0.35s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
 }
 .offline-banner > span { flex: 1; }
 .offline-banner code { color: #ffd0d2; }
@@ -1599,7 +1602,7 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
   font-size: var(--fs-md);
   line-height: 1.6;
   color: var(--text-dim);
-  animation: statRise 0.45s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation: statRise 0.45s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
 }
 .feed-empty-mark { color: var(--accent-hover); filter: drop-shadow(0 0 10px rgba(var(--glow-rgb), 0.5)); }
 .feed-empty h3 { font-family: var(--display); font-size: 19px; font-weight: 800; color: var(--text); letter-spacing: -0.4px; }
@@ -1638,7 +1641,7 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
   display: flex;
   flex-direction: column;
   gap: 12px;
-  animation: statRise 0.4s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation: statRise 0.4s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
 }
 .carousel-stage {
   position: relative;
@@ -1760,7 +1763,7 @@ input[type="text"].page-filter { flex: 0 1 220px; font-family: var(--body); padd
 .carousel-dot.is-active::before { width: 16px; border-radius: 4px; background: var(--glow); box-shadow: 0 0 10px rgba(var(--glow-rgb), 0.7); }
 .carousel-dot.is-missing::before { background: rgba(229, 72, 77, 0.6); }
 
-.post-head-card { display: flex; flex-direction: column; gap: 16px; animation: statRise 0.4s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+.post-head-card { display: flex; flex-direction: column; gap: 16px; animation: statRise 0.4s cubic-bezier(0.2, 0.7, 0.3, 1) backwards; }
 .post-byline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .post-byline-id { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 160px; }
 .post-byline-handle {
@@ -2468,6 +2471,10 @@ button.post-byline-person:focus-visible { outline: 2px solid var(--accent); outl
 .ok-text { color: #a5f0bf; }
 
 /* ── Modal / confirm ────────────────────────────────────── */
+/* The page under an open modal or the Effect Studio stays put: the overlay is
+   its own scroll container with contained overscroll, so wheel and touch
+   scrolling stop there instead of chaining to the page behind. */
+.modal-overlay, .pfx-studio-overlay { overflow-y: auto; overscroll-behavior: contain; }
 .modal-overlay {
   position: fixed; inset: 0;
   z-index: 100;
@@ -2479,7 +2486,7 @@ button.post-byline-person:focus-visible { outline: 2px solid var(--accent); outl
   background: rgba(5, 7, 11, 0.72);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
-  animation: pageIn 0.18s ease both;
+  animation: pageIn 0.18s ease backwards;
 }
 .modal {
   width: 480px; max-width: 100%;
@@ -2491,7 +2498,7 @@ button.post-byline-person:focus-visible { outline: 2px solid var(--accent); outl
   border: 1px solid var(--border);
   border-radius: 14px;
   box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.9);
-  animation: modalRise 0.24s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation: modalRise 0.24s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
 }
 @keyframes modalRise {
   from { opacity: 0; transform: translateY(14px) scale(0.98); }
@@ -2528,7 +2535,7 @@ button.post-byline-person:focus-visible { outline: 2px solid var(--accent); outl
   border-radius: 10px;
   box-shadow: var(--lift);
   backdrop-filter: blur(10px);
-  animation: statRise 0.3s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation: statRise 0.3s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
 }
 .toast .icon { color: var(--glow); }
 .toast-err { border-color: rgba(229, 72, 77, 0.5); }
@@ -2605,7 +2612,7 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
   border-radius: 12px;
   box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.95);
   backdrop-filter: blur(14px);
-  animation: statRise 0.25s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation: statRise 0.25s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
 }
 .select-count { font-size: var(--fs-md); color: var(--text-dim); margin-right: 6px; }
 .select-count b { font-family: var(--mono); color: var(--glow); font-size: 15px; }
@@ -2817,7 +2824,7 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
 .review-back {
   gap: 5px; color: var(--accent-text);
   border-color: rgba(var(--glow-rgb), 0.45); background: rgba(var(--accent-rgb), 0.14);
-  animation: statRise 0.3s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation: statRise 0.3s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
 }
 .review-meta { font-size: var(--fs-sm); color: var(--text-dim); line-height: 1.9; }
 .review-meta .chip { margin-left: 8px; }
@@ -2858,7 +2865,7 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
   display: flex; flex-direction: column; gap: 14px;
   padding: 22px 24px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
-  animation: modalRise 0.22s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation: modalRise 0.22s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
 }
 .review-help-box dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 14px; font-size: var(--fs-md); }
 .review-help-box dl > div { display: contents; }
@@ -2897,7 +2904,7 @@ a.review-link { display: inline-flex; align-items: center; gap: 7px; border-radi
     padding: 14px;
     background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
     box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.85);
-    animation: modalRise 0.16s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+    animation: modalRise 0.16s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
   }
 }
 /* A post with one item has nothing for "Trash this item" to do: no slot. */
@@ -3323,7 +3330,7 @@ a.trash-event-title { line-height: 24px; }
   padding: 12px 14px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
   box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.9);
-  animation: modalRise 0.22s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation: modalRise 0.22s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
   outline: none;
 }
 .dup-compare-head, .dup-compare-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: var(--fs-md); color: var(--text-dim); }

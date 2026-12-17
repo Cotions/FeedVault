@@ -1,7 +1,7 @@
 // Checks for lib/masonry.js: the Feed's stable masonry placement. Run with `npm test`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { columnCount, columnWidth, place, positions, estimatePostHeight } from "../src/lib/masonry.js";
+import { columnCount, columnWidth, place, positions, visibleKeys, estimatePostHeight } from "../src/lib/masonry.js";
 
 const H = { a: 100, b: 300, c: 120, d: 80, e: 200, f: 50, g: 90 };
 const hOf = k => H[k];
@@ -66,4 +66,14 @@ test("estimates: the cover's ratio, clamped, and text-only posts", () => {
   const short = estimatePostHeight({ cover: null, text: "hi" }, 250);
   const long = estimatePostHeight({ cover: null, text: "word ".repeat(400) }, 250);
   assert.ok(long > short && long < 400);
+});
+
+test("visibleKeys keeps only items overlapping the band plus pinned keys, in feed order", () => {
+  const keys = ["a", "b", "c", "d", "e"];
+  const p = place(null, keys, 2, hOf, 10);
+  const { tops } = positions(p, hOf, 10);
+  // a:[0,100], b:[0,300], c:[110,230], d:[240,320], e:[310,510]
+  assert.deepEqual(visibleKeys(keys, tops, hOf, 250, 350), ["b", "d", "e"]);
+  assert.deepEqual(visibleKeys(keys, tops, hOf, 250, 350, new Set(["a"])), ["a", "b", "d", "e"]);
+  assert.deepEqual(visibleKeys(keys, tops, hOf, 600, 900), []);
 });
