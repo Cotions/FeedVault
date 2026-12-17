@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import Icon from "./Icon";
 import EffectStudio from "./EffectStudio";
 import PackImportModal from "./PackImportModal";
+import "vlt-ui/styles/pack.css";
 import {
   PRESETS, ROLES, DEFAULT_THEME_ID, PHOSPHOR_PINS, applyTheme, getActiveId, getActiveTheme,
   getCustomThemes, palette, saveCustomThemes, setActiveTheme, themeColors,
